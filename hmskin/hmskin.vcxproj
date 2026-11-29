@@ -342,6 +342,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClCompile Include="src\win\resource_system\hm_rs_uires_text.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_wndmark.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_bkgnd.cpp" />
+    <ClCompile Include="src\win\wmp\hm_wmp_static.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_bkgnd_nca.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_button.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_button_nca.cpp" />
@@ -423,6 +424,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClInclude Include="inc\win\resource_system\hm_rs_uires_text.h" />
     <ClInclude Include="inc\win\resource_system\hm_rs_wndmark.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_bkgnd.h" />
+    <ClInclude Include="inc\win\wmp\hm_wmp_static.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_bkgnd_nca.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_button.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_button_nca.h" />

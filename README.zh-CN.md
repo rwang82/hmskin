@@ -109,7 +109,8 @@ click_keelobj(3) -> WM_LBUTTONDOWN/UP 经消息 trace 实证
 | 聊天消息列表 | `hm_wmp_msgout` | MsgOutEditor v1b：自持滚动（同一个 `hm_scroll_core`，直接驱动滚动条）、条目可扩展（text / image 经 `hm_msgout_item_i`）、微信风格气泡（对方/自己/系统）、贴底、免打扰、惯性滚轮、拖选 + Ctrl+A / Ctrl+C |
 | 根菜单栏 | `hm_wmp_rootmenu` | 标签直接读 HMENU（`GetMenuItemInfo`） |
 | 弹出菜单 | `hm_wmp_popupmenu` | 引擎自建弹窗、自适尺寸、自绘条目、边缘翻转、键盘导航、禁用项、发丝分隔线；字体/颜色可 manifest 配置；透明接管或主动调用 |
-| 静态面/文本 | `hm_wmp_bkgnd` | 文字走 `hm_wmp_set_text()`/`_at()` 实时刷新，像素缓存自动失效 |
+| 背景面 | `hm_wmp_bkgnd` | 纯面：纯色 / 九宫格位图 district |
+| 静态文本 | `hm_wmp_static` | 带文字的静态面（Win32 STATIC 的角色），可带背景；文字走 `hm_wmp_set_text()`/`_at()` 实时刷新，像素缓存自动失效 |
 | 非客户区 | `button_nca` / `bkgnd_nca` / `drawtrigger_nca` | 皮肤标题栏、边框、最小化/最大化/关闭三钮 |
 | 进度条 | 纯 manifest 拼装 | 轨道 + 填充 dock 厚度即百分比，零引擎改动 |
 
@@ -143,7 +144,7 @@ hm_wmp_loader_base (抽象基类)
 ├── hm_wmp_radio_loader
 ├── hm_wmp_scrollbar_loader
 ├── hm_wmp_popupmenu_loader
-├── ... ( 16 个控件加载器 )
+├── ... ( 17 个控件加载器 )
 └── hm_wmp_loader_depot     ← 按类名分发（"hm_wmp_button" → button_loader）
 ```
 

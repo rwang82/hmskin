@@ -1806,7 +1806,7 @@
     },
     {
       "idWMP": 22,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -1860,7 +1860,7 @@
     },
     {
       "idWMP": 31,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -1895,7 +1895,7 @@
     },
     {
       "idWMP": 32,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -1949,7 +1949,7 @@
     },
     {
       "idWMP": 34,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -1984,7 +1984,7 @@
     },
     {
       "idWMP": 35,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2038,7 +2038,7 @@
     },
     {
       "idWMP": 37,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2161,7 +2161,7 @@
     },
     {
       "idWMP": 41,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2196,7 +2196,7 @@
     },
     {
       "idWMP": 42,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "DistrictObjs": [
         {
@@ -2224,7 +2224,7 @@
     },
     {
       "idWMP": 43,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "DistrictObjs": [
         {
@@ -2252,7 +2252,7 @@
     },
     {
       "idWMP": 44,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "DistrictObjs": [
         {
@@ -2280,7 +2280,7 @@
     },
     {
       "idWMP": 45,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "DistrictObjs": [
         {
@@ -2308,7 +2308,7 @@
     },
     {
       "idWMP": 46,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "DistrictObjs": [
         {
@@ -2336,7 +2336,7 @@
     },
     {
       "idWMP": 47,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "DistrictObjs": [
         {
@@ -2364,7 +2364,7 @@
     },
     {
       "idWMP": 48,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "DistrictObjs": [
         {
@@ -2392,7 +2392,7 @@
     },
     {
       "idWMP": 49,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2427,7 +2427,7 @@
     },
     {
       "idWMP": 50,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2470,7 +2470,7 @@
     },
     {
       "idWMP": 51,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2513,7 +2513,7 @@
     },
     {
       "idWMP": 52,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2556,7 +2556,7 @@
     },
     {
       "idWMP": 53,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2599,7 +2599,7 @@
     },
     {
       "idWMP": 54,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2642,7 +2642,7 @@
     },
     {
       "idWMP": 55,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2685,7 +2685,7 @@
     },
     {
       "idWMP": 56,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2728,7 +2728,7 @@
     },
     {
       "idWMP": 57,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -2771,7 +2771,7 @@
     },
     {
       "idWMP": 60,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "BufStrategy": "CACHE_SIZE",
       "DistrictObjs": [
@@ -4402,7 +4402,7 @@
     },
     {
       "idWMP": 76,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "DistrictObjs": [
         {
@@ -5373,7 +5373,7 @@
     },
     {
       "idWMP": 86,
-      "WMPClsName": "hm_wmp_bkgnd",
+      "WMPClsName": "hm_wmp_static",
       "DrawTool": "Gdiplus",
       "DistrictObjs": [
         {

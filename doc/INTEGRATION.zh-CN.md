@@ -109,7 +109,8 @@ KeelObj          [{idKeelObj, WndMsgSource, ParentKeelObjId, LayoutObj{CSId, Lay
 
 | WMPClsName | 用途 | 关键 API / 备注 |
 | --- | --- | --- |
-| `hm_wmp_bkgnd` | 静态面/文本/位图 | 文字走公共 API `hm_wmp_set_text`/`_at`（像素缓存自动失效） |
+| `hm_wmp_bkgnd` | 纯面（纯色 / 九宫格位图） | 单 district，无文字语义 |
+| `hm_wmp_static` | 带文字的静态面（Win32 STATIC 的角色），可带背景 | 文字走公共 API `hm_wmp_set_text`/`_at`（像素缓存自动失效） |
 | `hm_wmp_button` | 按钮 | 三态位图 |
 | `hm_wmp_checkbox` | 复选框/开关 | `setCheck(BOOL)`（保留交互子态跨勾选族）；`setRadioStyle` 已被 radio 类取代 |
 | `hm_wmp_radio` | 单选（继承 checkbox） | 已选中点击不翻转（无中间态闪屏）；点击发独立 RADIO_CLICK；组语义（选一灭兄弟）由应用层驱动 |

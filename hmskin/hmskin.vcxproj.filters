@@ -183,6 +183,9 @@
     <ClCompile Include="src\win\wmp\hm_wmp_bkgnd.cpp">
       <Filter>wndmsgprocessor\src</Filter>
     </ClCompile>
+    <ClCompile Include="src\win\wmp\hm_wmp_static.cpp">
+      <Filter>wndmsgprocessor\src</Filter>
+    </ClCompile>
     <ClCompile Include="src\win\wmp\hm_wmp_bkgnd_nca.cpp">
       <Filter>wndmsgprocessor\src</Filter>
     </ClCompile>
@@ -411,6 +414,9 @@
       <Filter>resource_system\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\wmp\hm_wmp_bkgnd.h">
+      <Filter>wndmsgprocessor\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\wmp\hm_wmp_static.h">
       <Filter>wndmsgprocessor\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\wmp\hm_wmp_bkgnd_nca.h">

@@ -31,8 +31,8 @@
 │  ┌─ WMP 层（消息处理器 = 控件行为）───────────────────────────────────┐  │
 │  │ hm_wndmsgprocessor_i（基类 + MSGBIND 宏族）                        │   │
 │  │ hm_wmp_display（显示基类: district/showobj/三档缓冲/leave 跟踪）   │   │
-│  │ 具体控件: bkgnd/button/checkbox/radio/scrollbar/scrollview(编排)/  │   │
-│  │           msgout(自持滚动,内嵌 hm_scroll_core)/                  │   │
+│  │ 具体控件: bkgnd/static/button/checkbox/radio/scrollbar/            │   │
+│  │           scrollview(编排)/msgout(自持滚动,内嵌 hm_scroll_core)/   │   │
 │  │           tab/rootmenu/popupmenu/movewnd/drawtrigger/            │   │
 │  │           layouttrigger                                         │   │
 │  └────────────────────────────────────────────────────────────────────┘   │
@@ -49,7 +49,7 @@
 │  │ hm_event_defs.h（17 个事件,全部 observer 总线 id,p1/p2 逐条注释）                        │   │
 │  │ hmskin_event_listener_base（宿主事件监听面）                       │   │
 │  └────────────────────────────────────────────────────────────────────┘   │
-│  公共 API: hmskin.h 21 函数正门（宿主只说 manifest id,不碰引擎内部）      │
+│  公共 API: hmskin.h 24 函数正门（宿主只说 manifest id,不碰引擎内部）      │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 

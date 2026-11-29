@@ -4,6 +4,7 @@
 #include "win\hm_win_misc.h"
 #include "win\wmp\hm_wndmsgprocessor_i.h"
 #include "win\wmp\hm_wmp_bkgnd.h"
+#include "win\wmp\hm_wmp_static.h"
 #include "win\wmp\hm_wmp_bkgnd_nca.h"
 #include "win\wmp\hm_wmp_button.h"
 #include "win\wmp\hm_wmp_button_nca.h"
@@ -611,6 +612,18 @@ hm_wmp_bkgnd_loader::~hm_wmp_bkgnd_loader() {
 
 hm_wndmsgprocessor_i* hm_wmp_bkgnd_loader::_createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot ) {
 	HM_WMP_X_LOADER_IMPL( hm_wmp_bkgnd );
+}
+//////////////////////////////////////////////////////////////////////////
+hm_wmp_static_loader::hm_wmp_static_loader() {
+
+}
+
+hm_wmp_static_loader::~hm_wmp_static_loader() {
+
+}
+
+hm_wndmsgprocessor_i* hm_wmp_static_loader::_createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot ) {
+	HM_WMP_X_LOADER_IMPL( hm_wmp_static );
 }
 //////////////////////////////////////////////////////////////////////////
 hm_wmp_bkgnd_nca_loader::hm_wmp_bkgnd_nca_loader() {

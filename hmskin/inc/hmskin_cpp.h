@@ -15,6 +15,7 @@
 #include "win\frame\hm_keel_obj.h"
 #include "win\frame\hm_msg_sink.h"
 #include "win\wmp\hm_wmp_bkgnd.h"
+#include "win\wmp\hm_wmp_static.h"
 #include "win\wmp\hm_wmp_bkgnd_nca.h"
 #include "win\wmp\hm_wmp_button.h"
 #include "win\wmp\hm_wmp_button_nca.h"

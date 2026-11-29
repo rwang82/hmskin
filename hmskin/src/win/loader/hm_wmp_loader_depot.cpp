@@ -37,6 +37,7 @@ hm_wmp_loader_base* hm_wmp_loader_depot::getWMPLoader( const Json::Value& valWMP
 void hm_wmp_loader_depot::_init() {
 
 	ADD_WMP_LOADER( hm_wmp_bkgnd );
+	ADD_WMP_LOADER( hm_wmp_static );
 	ADD_WMP_LOADER( hm_wmp_bkgnd_nca );
 	ADD_WMP_LOADER( hm_wmp_button );
 	ADD_WMP_LOADER( hm_wmp_button_nca );

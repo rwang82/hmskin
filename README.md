@@ -120,7 +120,8 @@ them ( see `tools/hmskin_mcp.py --selftest` ).
 | Chat message list | `hm_wmp_msgout` | MsgOutEditor v1b: self-owns its scrolling ( same `hm_scroll_core`, drives the scrollbar directly ), extensible items ( text / image through `hm_msgout_item_i` ), WeChat-style bubbles ( peer/self/system ), stick-to-bottom, do-not-disturb, inertial wheel, drag-select + Ctrl+A / Ctrl+C |
 | Root menu bar | `hm_wmp_rootmenu` | labels read directly from HMENU (`GetMenuItemInfo`) |
 | Popup menu | `hm_wmp_popupmenu` | engine-created window, auto-sized, self-drawn items, work-area edge flip, keyboard navigation, disabled items, hairline separators; label font/colors manifest-configurable; takeover or direct call |
-| Static / text | `hm_wmp_bkgnd` | text refreshes live via `hm_wmp_set_text()` / `hm_wmp_set_text_at()` — pixel cache invalidates itself |
+| Background surface | `hm_wmp_bkgnd` | pure surface: solid color / 9-patch bitmap district |
+| Static / text | `hm_wmp_static` | text-bearing static ( the Win32 STATIC role ) with optional background; text refreshes live via `hm_wmp_set_text()` / `hm_wmp_set_text_at()` — pixel cache invalidates itself |
 | Non-client area | `button_nca` / `bkgnd_nca` / `drawtrigger_nca` | skins the title bar, borders, min/max/close buttons |
 | Progress bar | pure manifest assembly | track + docked fill thickness = percentage, zero engine changes |
 
@@ -157,7 +158,7 @@ hm_wmp_loader_base (abstract base)
 ├── hm_wmp_radio_loader
 ├── hm_wmp_scrollbar_loader
 ├── hm_wmp_popupmenu_loader
-├── ... ( 16 control loaders )
+├── ... ( 17 control loaders )
 └── hm_wmp_loader_depot     ← dispatches by class name ("hm_wmp_button" → button_loader)
 ```
 

@@ -43,6 +43,15 @@ public:
 
 };
 //
+class hm_wmp_static_loader : public hm_wmp_display_loader {
+public:
+	hm_wmp_static_loader();
+	virtual ~hm_wmp_static_loader();
+
+public:
+	virtual hm_wndmsgprocessor_i* _createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot );
+};
+//
 class hm_wmp_bkgnd_nca_loader : public hm_wmp_display_loader {
 public:
 	hm_wmp_bkgnd_nca_loader();

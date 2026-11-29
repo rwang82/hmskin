@@ -127,7 +127,8 @@ rects; fixed ).
 
 | WMPClsName | Purpose | Key API / notes |
 | --- | --- | --- |
-| `hm_wmp_bkgnd` | static surface / text / bitmap | text via the public API `hm_wmp_set_text`/`_at` ( pixel cache invalidates itself ) |
+| `hm_wmp_bkgnd` | pure surface ( solid color / 9-patch bitmap ) | one district, no text semantics |
+| `hm_wmp_static` | text-bearing static ( the Win32 STATIC role ) with optional background | text via the public API `hm_wmp_set_text`/`_at` ( pixel cache invalidates itself ) |
 | `hm_wmp_button` | button | tri-state bitmaps |
 | `hm_wmp_checkbox` | checkbox / toggle | `setCheck(BOOL)` ( interactive substates kept across the check family ); `setRadioStyle` superseded by the radio class |
 | `hm_wmp_radio` | radio ( inherits checkbox ) | a checked radio does not flip on re-click ( no mid-state flicker ); fires its own RADIO_CLICK; group semantics ( select one, uncheck siblings ) is app-driven |
