@@ -73,6 +73,10 @@ case WM_COMMAND:
 ]
 ```
 
+想像写网页一样写皮肤？`tools/htmlskin.py` 可把良构 HTML 皮肤（`demo/assets/demo.hm.html`，契约见
+`doc/HTMLSKIN.md`）转换成 manifest，且**字节一致**——HTML 语法 + CSS 风格几何
+（`style="left:16px; top:48px; width:150px; height:42px"`），构建期转换，引擎零改动；回归门禁断言往返一致。
+
 ### 组合式控件（一份状态机，多种控件）
 
 checkbox 的八态状态机 + 位图族 + 继承钩子 = 复选框 / 开关(Toggle) / 单选(Radio) 三种控件。
@@ -268,8 +272,8 @@ E2E 套件经 demo 内嵌 agent 服务驱动运行中的 demo——章节金图 
 |---|---|
 | `hmskin/` | 核心 DLL（hook × DirectUI 换肤引擎） |
 | `demo/` | 集成示例（「基准台」Gallery：四章节控件标本 + 事件日志 + token 表） |
-| `tools/` | `gen_skin.py` 位图生成器 + `smoke_test.py` 冒烟测试 + `hmskin_mcp.py` agent 桥 |
-| `doc/` | `INTEGRATION.zh-CN.md` 集成指南 + `BUILDING.zh-CN.md` 构建指南（均有英文版）+ `img/` 截图 |
+| `tools/` | `gen_skin.py` 位图生成器 + `smoke_test.py` 冒烟测试 + `hmskin_mcp.py` agent 桥 + `htmlskin.py` HTML 皮肤转换器 |
+| `doc/` | `INTEGRATION.zh-CN.md` 集成指南 + `BUILDING.zh-CN.md` 构建指南 + `HTMLSKIN.md` HTML 皮肤契约（均有英文版）+ `img/` 截图 |
 | `tools/golden/` | 金图回归基线（冒烟守护的渲染外观） |
 | `DESIGN.zh-CN.md` | 设计系统（色板/字阶/布局/组件规范，[英文版](DESIGN.md)） |
 

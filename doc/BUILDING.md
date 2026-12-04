@@ -52,8 +52,10 @@ and VS builds alike ).
 ## Headless regression gate
 
 `run_regression.cmd` ( repo root ) is a second, session-independent check:
-it builds only hmskin + the HMSkinRegression console project and runs 22
-headless engine-logic assertions ( lifecycle, DPI math, contracts ). Exit
+it first runs the HTML-skin round-trip selftest ( `tools/htmlskin.py`, the
+demo skin must convert byte-identically ), then builds only hmskin + the
+HMSkinRegression console project and runs the headless engine-logic
+assertions ( lifecycle, DPI math, contracts, scroll, msgout ). Exit
 code = number of failed cases; output lands in `regression.log`. Unlike
 `tools/smoke_test.py` / `e2e_test.py` ( which drive the GUI demo and need
 an interactive desktop session ), this gate runs anywhere - even over ssh.

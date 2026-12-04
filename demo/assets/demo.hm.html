@@ -1,0 +1,1449 @@
+<hmskin>
+  <events>
+    <event name="HM_EVENT_WND_MSG">2</event>
+    <event name="HM_EVENT_COORDSYS_CHANGE">3</event>
+    <event name="HM_EVENT_DRAW_KEELOBJ">4</event>
+    <event name="HM_EVENT_DRAW_SUBKEELOBJ">5</event>
+    <event name="HM_EVENT_DRAW_SELF">6</event>
+    <event name="HM_EVNET_LAYOUTOBJ_CHANGED">7</event>
+    <event name="HM_EVENT_MOVE_VIEWCONTENT">8</event>
+    <event name="HM_EVENT_TRACKTHUMB_MOVED">9</event>
+    <event name="HM_EVENT_MOUSEWHELL">10</event>
+    <event name="HM_EVENT_KEELOBJ_POSCHANGED">11</event>
+  </events>
+  <pics dir="image">
+    <pic id="1" name="btn_nor.png"/>
+    <pic id="2" name="btn_hov.png"/>
+    <pic id="3" name="btn_pre.png"/>
+    <pic id="4" name="tabheader.png"/>
+    <pic id="5" name="nc_bk_caption.png"/>
+    <pic id="6" name="nc_bk_left.png"/>
+    <pic id="7" name="nc_bk_right.png"/>
+    <pic id="8" name="nc_bk_bottom.png"/>
+    <pic id="9" name="root_menu_bk.png"/>
+    <pic id="10" name="root_mi_nor.png"/>
+    <pic id="11" name="root_mi_hov.png"/>
+    <pic id="12" name="root_mi_pre.png"/>
+    <pic id="13" name="root_mi_nor.png"/>
+    <pic id="14" name="NoCheckNor.png"/>
+    <pic id="15" name="NoCheckHov.png"/>
+    <pic id="16" name="NoCheckPre.png"/>
+    <pic id="17" name="NoCheckDisable.png"/>
+    <pic id="18" name="CheckNor.png"/>
+    <pic id="19" name="CheckHov.png"/>
+    <pic id="20" name="CheckPre.png"/>
+    <pic id="21" name="CheckDisable.png"/>
+    <pic id="22" name="btn_pri_nor.png"/>
+    <pic id="23" name="btn_pri_hov.png"/>
+    <pic id="24" name="btn_pri_pre.png"/>
+    <pic id="25" name="capbtn_min_nor.png"/>
+    <pic id="26" name="capbtn_min_hov.png"/>
+    <pic id="27" name="capbtn_min_pre.png"/>
+    <pic id="28" name="capbtn_max_nor.png"/>
+    <pic id="29" name="capbtn_max_hov.png"/>
+    <pic id="30" name="capbtn_max_pre.png"/>
+    <pic id="31" name="capbtn_close_nor.png"/>
+    <pic id="32" name="capbtn_close_hov.png"/>
+    <pic id="33" name="capbtn_close_pre.png"/>
+    <pic id="34" name="pop_menu_bk.png"/>
+    <pic id="35" name="sbtrack_nor.png"/>
+    <pic id="36" name="sbthumb_nor.png"/>
+    <pic id="37" name="sbthumb_hov.png"/>
+    <pic id="38" name="sbthumb_pre.png"/>
+    <pic id="39" name="sbbtn_up_nor.png"/>
+    <pic id="40" name="sbbtn_up_hov.png"/>
+    <pic id="41" name="sbbtn_up_pre.png"/>
+    <pic id="42" name="sbbtn_down_nor.png"/>
+    <pic id="43" name="sbbtn_down_hov.png"/>
+    <pic id="44" name="sbbtn_down_pre.png"/>
+    <pic id="45" name="tgl_off_nor.png"/>
+    <pic id="46" name="tgl_off_hov.png"/>
+    <pic id="47" name="tgl_off_pre.png"/>
+    <pic id="48" name="tgl_off_dis.png"/>
+    <pic id="49" name="tgl_on_nor.png"/>
+    <pic id="50" name="tgl_on_hov.png"/>
+    <pic id="51" name="tgl_on_pre.png"/>
+    <pic id="52" name="tgl_on_dis.png"/>
+    <pic id="53" name="rad_off_nor.png"/>
+    <pic id="54" name="rad_off_hov.png"/>
+    <pic id="55" name="rad_off_pre.png"/>
+    <pic id="56" name="rad_off_dis.png"/>
+    <pic id="57" name="rad_on_nor.png"/>
+    <pic id="58" name="rad_on_hov.png"/>
+    <pic id="59" name="rad_on_pre.png"/>
+    <pic id="60" name="rad_on_dis.png"/>
+    <pic id="61" name="prg_track_nor.png"/>
+    <pic id="62" name="prg_fill_nor.png"/>
+  </pics>
+  <popupskin propid="21"/>
+  <wndstyle corner="DEFAULT"/>
+  <enums>
+    <enum name="hm_wmp_button">
+      <id name="EDISTRICTID_BK_NOR">0</id>
+      <id name="EDISTRICTID_BK_HOV">1</id>
+      <id name="EDISTRICTID_BK_PRE">2</id>
+      <id name="EDISTRICTID_BK_DIS">3</id>
+    </enum>
+    <enum name="hm_wmp_tabheader">
+      <id name="EDISTRICTID_BK">0</id>
+      <id name="EDISTRICTID_TABBTN_NOR">1</id>
+      <id name="EDISTRICTID_TABBTN_HOV">2</id>
+      <id name="EDISTRICTID_TABBTN_PRE">3</id>
+      <id name="EDISTRICTID_TABBTN_SEL">4</id>
+    </enum>
+    <enum name="hm_wmp_bkgnd">
+      <id name="ESISTRICTID_BK">0</id>
+    </enum>
+    <enum name="hm_wmp_bkgnd_nca">
+      <id name="EDISTRICTID_CAPTION_ACTIVE">0</id>
+      <id name="EDISTRICTID_BOTTOM_ACTIVE">1</id>
+      <id name="EDISTRICTID_LEFT_ACTIVE">2</id>
+      <id name="EDISTRICTID_RIGHT_ACTIVE">3</id>
+      <id name="EDISTRICTID_CAPTION_INACTIVE">4</id>
+      <id name="EDISTRICTID_BOTTOM_INACTIVE">5</id>
+      <id name="EDISTRICTID_LEFT_INACTIVE">6</id>
+      <id name="EDISTRICTID_RIGHT_INACTIVE">7</id>
+    </enum>
+    <enum name="hm_wmp_checkbox">
+      <id name="EDISTRICTID_BK_NOCHECK_NOR">0</id>
+      <id name="EDISTRICTID_BK_NOCHECK_HOV">1</id>
+      <id name="EDISTRICTID_BK_NOCHECK_PRE">2</id>
+      <id name="EDISTRICTID_BK_NOCHECK_DIS">3</id>
+      <id name="EDISTRICTID_BK_CHECK_NOR">4</id>
+      <id name="EDISTRICTID_BK_CHECK_HOV">5</id>
+      <id name="EDISTRICTID_BK_CHECK_PRE">6</id>
+      <id name="EDISTRICTID_BK_CHECK_DIS">7</id>
+    </enum>
+  </enums>
+  <fonts>
+    <font id="0" face="Microsoft YaHei UI" style="REGULAR" unit="POINT" size="12"/>
+    <font id="1" face="Microsoft YaHei UI" style="BOLD" unit="POINT" size="16"/>
+    <font id="2" face="Microsoft YaHei UI" style="REGULAR" unit="POINT" size="13"/>
+    <font id="3" face="Cascadia Code" style="REGULAR" unit="POINT" size="12"/>
+    <font id="4" face="Microsoft YaHei UI" style="BOLD" unit="POINT" size="22"/>
+    <font id="5" face="Cascadia Code" style="REGULAR" unit="POINT" size="11"/>
+    <font id="6" face="Microsoft YaHei UI" style="REGULAR" unit="POINT" size="9"/>
+  </fonts>
+  <colors>
+    <color id="0" value="#FF5C1F"/>
+    <color id="1" value="#E8ECF1"/>
+    <color id="2" value="#D8E0E7"/>
+    <color id="3" value="#8B939E"/>
+    <color id="4" value="#3DDC97"/>
+    <color id="5" value="#5B636E"/>
+    <color id="6" value="#0F1216"/>
+    <color id="7" value="#161B21"/>
+    <color id="8" value="#11151A"/>
+    <color id="9" value="#262C34"/>
+    <color id="10" value="#141414"/>
+    <color id="11" value="#95EC69"/>
+  </colors>
+  <coords>
+    <coord id="1" mark="PropId:258" type="Client"/>
+    <coord id="2" mark="PropId:258" type="Window"/>
+    <coord id="3" mark="CtrlId:20" type="Client"/>
+    <coord id="4" mark="PropId:21" type="Client"/>
+    <coord id="5" mark="PropId:300" type="Client"/>
+  </coords>
+  <wmps>
+    <wmp id="1" class="hm_wmp_bkgnd">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="6"/>
+      </district>
+    </wmp>
+    <wmp id="2" class="hm_wmp_layouttrigger">
+    </wmp>
+    <wmp id="3" class="hm_wmp_drawtrigger">
+    </wmp>
+    <wmp id="4" class="hm_wmp_button">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="1"/>
+        <show res="text" font="0" color="1" text="查看皮肤清单" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="pic" raw="2"/>
+        <show res="text" font="0" color="1" text="查看皮肤清单" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="pic" raw="3"/>
+        <show res="text" font="0" color="1" text="查看皮肤清单" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="6" class="hm_wmp_tabheader">
+      <TabBtns>
+        <item>
+          <Title>Basics</Title>
+        </item>
+        <item>
+          <Title>Text &amp; Data</Title>
+        </item>
+        <item>
+          <Title>Menus</Title>
+        </item>
+        <item>
+          <Title>Scrolling</Title>
+        </item>
+      </TabBtns>
+      <DefaultBtn>0</DefaultBtn>
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="1">
+        <show res="pic" raw="4" select="58,114,0,33" fix="5,5,5,5"/>
+        <show res="text" font="0" color="1" text="§1" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="pic" raw="4" select="115,170,0,33" fix="5,5,5,5"/>
+        <show res="text" font="0" color="1" text="§2" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="3">
+        <show res="pic" raw="4" select="0,57,0,33" fix="5,5,5,5"/>
+        <show res="text" font="0" color="1" text="§3" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="4">
+        <show res="pic" raw="4" select="171,211,0,33" fix="5,5,5,5"/>
+        <show res="text" font="0" color="1" text="§4" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="7" class="hm_wmp_button">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="1" fix="10,10,10,10"/>
+        <show res="text" font="0" color="1" text="原生接管" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="pic" raw="2" fix="10,10,10,10"/>
+        <show res="text" font="0" color="1" text="原生接管" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="pic" raw="3" fix="10,10,10,10"/>
+        <show res="text" font="0" color="1" text="原生接管" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="8" class="hm_wmp_layouttrigger">
+    </wmp>
+    <wmp id="9" class="hm_wmp_drawtrigger">
+    </wmp>
+    <wmp id="10" class="hm_wmp_drawtrigger_nca">
+    </wmp>
+    <wmp id="11" class="hm_wmp_layouttrigger">
+    </wmp>
+    <wmp id="12" class="hm_wmp_bkgnd_nca">
+      <Thick>
+        <L>10</L>
+        <R>10</R>
+        <T>80</T>
+        <B>10</B>
+      </Thick>
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="5" fix="5,5,5,5"/>
+        <show res="text" font="0" color="2" text="hmskin Gallery — 皮肤基准台" align="1">
+          <pos type="offset" inset="14,9,0,0"/>
+        </show>
+      </district>
+      <district id="4">
+        <show res="pic" raw="5" fix="5,5,5,5"/>
+        <show res="text" font="0" color="2" text="hmskin Gallery — 皮肤基准台" align="1">
+          <pos type="offset" inset="14,9,0,0"/>
+        </show>
+      </district>
+      <district id="3">
+        <show res="pic" raw="7" fix="0,1,0,0"/>
+      </district>
+      <district id="7">
+        <show res="pic" raw="7" fix="0,1,0,0"/>
+      </district>
+      <district id="2">
+        <show res="pic" raw="6" fix="1,0,0,0"/>
+      </district>
+      <district id="6">
+        <show res="pic" raw="6" fix="1,0,0,0"/>
+      </district>
+      <district id="1">
+        <show res="pic" raw="8" fix="10,10,0,10"/>
+      </district>
+      <district id="5">
+        <show res="pic" raw="8" fix="10,10,0,10"/>
+      </district>
+    </wmp>
+    <wmp id="15" class="hm_wmp_button_nca">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="25"/>
+      </district>
+      <district id="1">
+        <show res="pic" raw="26"/>
+      </district>
+      <district id="2">
+        <show res="pic" raw="27"/>
+      </district>
+      <district id="3">
+        <show res="pic" raw="25"/>
+      </district>
+      <district id="4">
+        <show res="pic" raw="25"/>
+      </district>
+      <district id="5">
+        <show res="pic" raw="26"/>
+      </district>
+      <district id="6">
+        <show res="pic" raw="27"/>
+      </district>
+      <district id="7">
+        <show res="pic" raw="25"/>
+      </district>
+    </wmp>
+    <wmp id="62" class="hm_wmp_button_nca">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="28"/>
+      </district>
+      <district id="1">
+        <show res="pic" raw="29"/>
+      </district>
+      <district id="2">
+        <show res="pic" raw="30"/>
+      </district>
+      <district id="3">
+        <show res="pic" raw="28"/>
+      </district>
+      <district id="4">
+        <show res="pic" raw="28"/>
+      </district>
+      <district id="5">
+        <show res="pic" raw="29"/>
+      </district>
+      <district id="6">
+        <show res="pic" raw="30"/>
+      </district>
+      <district id="7">
+        <show res="pic" raw="28"/>
+      </district>
+    </wmp>
+    <wmp id="63" class="hm_wmp_button_nca">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="31"/>
+      </district>
+      <district id="1">
+        <show res="pic" raw="32"/>
+      </district>
+      <district id="2">
+        <show res="pic" raw="33"/>
+      </district>
+      <district id="3">
+        <show res="pic" raw="31"/>
+      </district>
+      <district id="4">
+        <show res="pic" raw="31"/>
+      </district>
+      <district id="5">
+        <show res="pic" raw="32"/>
+      </district>
+      <district id="6">
+        <show res="pic" raw="33"/>
+      </district>
+      <district id="7">
+        <show res="pic" raw="31"/>
+      </district>
+    </wmp>
+    <wmp id="17" class="hm_wmp_rootmenu">
+      <RootMenuCfg>
+        <m_uLenMenuItem>60</m_uLenMenuItem>
+        <m_uSpaceH>5</m_uSpaceH>
+        <m_uSpaceV>2</m_uSpaceV>
+        <FontId>6</FontId>
+        <TextColor>1</TextColor>
+        <TextColorDisabled>5</TextColorDisabled>
+      </RootMenuCfg>
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="9" fix="5,5,0,0"/>
+      </district>
+      <district id="1">
+        <show res="pic" raw="10" fix="5,5,0,0"/>
+      </district>
+      <district id="2">
+        <show res="pic" raw="11" fix="5,5,0,0"/>
+      </district>
+      <district id="3">
+        <show res="pic" raw="12" fix="5,5,0,0"/>
+      </district>
+      <district id="4">
+        <show res="pic" raw="13" fix="5,5,0,0"/>
+      </district>
+    </wmp>
+    <wmp id="19" class="hm_wmp_bkgnd">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="8"/>
+      </district>
+    </wmp>
+    <wmp id="20" class="hm_wmp_movewnd">
+      <WndMark>
+        <CtrlId>20</CtrlId>
+      </WndMark>
+    </wmp>
+    <wmp id="21" class="hm_wmp_checkbox">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="14">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="OFF·NOR" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="15">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="OFF·HOV" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="16">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="OFF·PRE" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="3">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="17">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="OFF·DIS" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="4">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="18">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="ON·NOR" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="5">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="19">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="ON·HOV" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="6">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="20">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="ON·PRE" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="7">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="21">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="ON·DIS" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="22" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="8"/>
+        <show res="text" font="2" color="3" text="CHK-02 · 复选框 8 态标本" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="30" class="hm_wmp_bkgnd">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+      </district>
+    </wmp>
+    <wmp id="31" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="text" font="1" color="1" text="Win32 皮肤基准台" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="32" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="text" font="3" color="2" text="位图拉伸 · ALPHA 混合 · 无阴影控件语法" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="33" class="hm_wmp_bkgnd">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+      </district>
+    </wmp>
+    <wmp id="34" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="text" font="3" color="1" text="SPECIMEN INDEX · 标本索引" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="35" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="text" font="3" color="3" text="='EVT-08 · 事件日志&#10;（等待事件…）'" align="0">
+          <pos type="offset" inset="0,4,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="36" class="hm_wmp_bkgnd">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+      </district>
+    </wmp>
+    <wmp id="37" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="text" font="3" color="5" text="9-PATCH · 3-SEG · ALPHA · GDI+ · DPI 96" align="1">
+          <pos type="offset" inset="16,8,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="40" class="hm_wmp_button">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="22"/>
+        <show res="text" font="0" color="10" text="运行控件测试" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="pic" raw="23"/>
+        <show res="text" font="0" color="10" text="运行控件测试" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="pic" raw="24"/>
+        <show res="text" font="0" color="10" text="运行控件测试" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="41" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="text" font="3" color="3" text="TOK-04 · DESIGN TOKENS" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="42" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="text" font="4" color="1" text="Display 22 — Win32 皮肤基准台" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="43" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="text" font="2" color="1" text="Body 13 — 按钮、复选框、菜单项与滚动视图中的正文" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="44" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="text" font="0" color="3" text="Label 12 — 控件标签与辅助说明" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="45" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="text" font="3" color="0" text="Mono 12 — BTN-01 · #FF5C1F · 9-PATCH" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="46" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="text" font="5" color="1" text="MICRO 11 — SECTION LABEL" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="47" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="text" font="2" color="3" text="多行文本 · 自动换行：滚动视图中的长内容按宽度折行，由 GDI+ DrawString 完成，位图拉伸不参与文字排版。" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="48" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="text" font="3" color="3" text="MENU-05 · 弹出菜单（待接线：点击根菜单触发）" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="49" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="8"/>
+        <show res="text" font="3" color="3" text="SB-07 · 滚动条标本（待接线：与滚动井联动）" align="1">
+          <pos type="offset" inset="0,0,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="50" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="pic" raw="14">
+          <pos type="dock" dock="DOCK_LEFT" space="3,3,3" thick="15"/>
+        </show>
+        <show res="text" font="5" color="3" text="OFF·NOR" align="1">
+          <pos type="offset" inset="22,3,0,3"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="51" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="pic" raw="15">
+          <pos type="dock" dock="DOCK_LEFT" space="3,3,3" thick="15"/>
+        </show>
+        <show res="text" font="5" color="3" text="OFF·HOV" align="1">
+          <pos type="offset" inset="22,3,0,3"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="52" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="pic" raw="16">
+          <pos type="dock" dock="DOCK_LEFT" space="3,3,3" thick="15"/>
+        </show>
+        <show res="text" font="5" color="3" text="OFF·PRE" align="1">
+          <pos type="offset" inset="22,3,0,3"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="53" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="pic" raw="17">
+          <pos type="dock" dock="DOCK_LEFT" space="3,3,3" thick="15"/>
+        </show>
+        <show res="text" font="5" color="3" text="OFF·DIS" align="1">
+          <pos type="offset" inset="22,3,0,3"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="54" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="pic" raw="18">
+          <pos type="dock" dock="DOCK_LEFT" space="3,3,3" thick="15"/>
+        </show>
+        <show res="text" font="5" color="3" text="ON·NOR" align="1">
+          <pos type="offset" inset="22,3,0,3"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="55" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="pic" raw="19">
+          <pos type="dock" dock="DOCK_LEFT" space="3,3,3" thick="15"/>
+        </show>
+        <show res="text" font="5" color="3" text="ON·HOV" align="1">
+          <pos type="offset" inset="22,3,0,3"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="56" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="pic" raw="20">
+          <pos type="dock" dock="DOCK_LEFT" space="3,3,3" thick="15"/>
+        </show>
+        <show res="text" font="5" color="3" text="ON·PRE" align="1">
+          <pos type="offset" inset="22,3,0,3"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="57" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="pic" raw="21">
+          <pos type="dock" dock="DOCK_LEFT" space="3,3,3" thick="15"/>
+        </show>
+        <show res="text" font="5" color="3" text="ON·DIS" align="1">
+          <pos type="offset" inset="22,3,0,3"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="60" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="8"/>
+        <show res="text" font="5" color="3" text="='CONTENT ROW 01 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 02 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 03 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 04 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 05 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 06 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 07 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 08 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 09 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 10 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 11 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 12 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 13 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 14 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 15 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 16 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 17 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 18 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 19 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 20 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 21 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 22 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 23 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 24 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 25 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 26 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 27 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 28 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 29 · SCROLLVIEW DOCUMENT LINE&#10;CONTENT ROW 30 · SCROLLVIEW DOCUMENT LINE'" align="1">
+          <pos type="offset" inset="8,6,0,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="61" class="hm_wmp_bkgnd">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="9"/>
+      </district>
+    </wmp>
+    <wmp id="67" class="hm_wmp_popupmenu">
+      <MenuCfg>
+        <m_uMIHeight>25</m_uMIHeight>
+        <m_uMIWidth>160</m_uMIWidth>
+        <m_uSpace>6</m_uSpace>
+        <FontId>6</FontId>
+        <TextColor>1</TextColor>
+        <TextColorDisabled>5</TextColorDisabled>
+        <SeparatorColor>9</SeparatorColor>
+      </MenuCfg>
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="34" fix="8,8,8,8"/>
+      </district>
+      <district id="2">
+        <show res="pic" raw="11" fix="5,5,5,5"/>
+      </district>
+    </wmp>
+    <wmp id="68" class="hm_wmp_layouttrigger">
+    </wmp>
+    <wmp id="69" class="hm_wmp_drawtrigger">
+    </wmp>
+    <wmp id="70" class="hm_wmp_scrollbar">
+      <ScrollBarCfg>
+        <Direction>T2B</Direction>
+      </ScrollBarCfg>
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="35" fix="6,6,6,6"/>
+      </district>
+      <district id="1">
+        <show res="pic" raw="39"/>
+      </district>
+      <district id="2">
+        <show res="pic" raw="40"/>
+      </district>
+      <district id="3">
+        <show res="pic" raw="41"/>
+      </district>
+      <district id="4">
+        <show res="pic" raw="42"/>
+      </district>
+      <district id="5">
+        <show res="pic" raw="43"/>
+      </district>
+      <district id="6">
+        <show res="pic" raw="44"/>
+      </district>
+      <district id="7">
+        <show res="pic" raw="36"/>
+      </district>
+      <district id="8">
+        <show res="pic" raw="37"/>
+      </district>
+      <district id="9">
+        <show res="pic" raw="38"/>
+      </district>
+    </wmp>
+    <wmp id="88" class="hm_wmp_msgout">
+      <DrawTool>Gdiplus</DrawTool>
+      <MsgOutCfg>
+        <BarWMPId>70</BarWMPId>
+        <BarKeelObjId>47</BarKeelObjId>
+        <FontId>6</FontId>
+        <TextColor>10</TextColor>
+        <SelfBubbleColor>11</SelfBubbleColor>
+        <PeerBubbleColor>1</PeerBubbleColor>
+        <SystemColor>3</SystemColor>
+        <SelfAvatarColor>4</SelfAvatarColor>
+        <PeerAvatarColor>3</PeerAvatarColor>
+        <AvatarLen>40</AvatarLen>
+        <MaxBubblePct>80</MaxBubblePct>
+        <MsgGap>10</MsgGap>
+        <PadH>12</PadH>
+        <PadV>8</PadV>
+        <CornerLen>8</CornerLen>
+        <ArrowLen>20</ArrowLen>
+        <MinThumbLen>20</MinThumbLen>
+        <FixedThumbLen>48</FixedThumbLen>
+        <WheelStep>60</WheelStep>
+      </MsgOutCfg>
+    </wmp>
+    <wmp id="71" class="hm_wmp_checkbox">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="45">
+          <pos type="dock" dock="DOCK_LEFT" space="2,2,3" thick="36"/>
+        </show>
+        <show res="text" font="3" color="3" text="TGL-10 · OFF·NOR" align="0">
+          <pos type="offset" inset="44,3,0,2"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="46">
+          <pos type="dock" dock="DOCK_LEFT" space="2,2,3" thick="36"/>
+        </show>
+        <show res="text" font="3" color="3" text="TGL-10 · OFF·HOV" align="0">
+          <pos type="offset" inset="44,3,0,2"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="47">
+          <pos type="dock" dock="DOCK_LEFT" space="2,2,3" thick="36"/>
+        </show>
+        <show res="text" font="3" color="3" text="TGL-10 · OFF·PRE" align="0">
+          <pos type="offset" inset="44,3,0,2"/>
+        </show>
+      </district>
+      <district id="3">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="48">
+          <pos type="dock" dock="DOCK_LEFT" space="2,2,3" thick="36"/>
+        </show>
+        <show res="text" font="3" color="3" text="TGL-10 · OFF·DIS" align="0">
+          <pos type="offset" inset="44,3,0,2"/>
+        </show>
+      </district>
+      <district id="4">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="49">
+          <pos type="dock" dock="DOCK_LEFT" space="2,2,3" thick="36"/>
+        </show>
+        <show res="text" font="3" color="3" text="TGL-10 · ON·NOR" align="0">
+          <pos type="offset" inset="44,3,0,2"/>
+        </show>
+      </district>
+      <district id="5">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="50">
+          <pos type="dock" dock="DOCK_LEFT" space="2,2,3" thick="36"/>
+        </show>
+        <show res="text" font="3" color="3" text="TGL-10 · ON·HOV" align="0">
+          <pos type="offset" inset="44,3,0,2"/>
+        </show>
+      </district>
+      <district id="6">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="51">
+          <pos type="dock" dock="DOCK_LEFT" space="2,2,3" thick="36"/>
+        </show>
+        <show res="text" font="3" color="3" text="TGL-10 · ON·PRE" align="0">
+          <pos type="offset" inset="44,3,0,2"/>
+        </show>
+      </district>
+      <district id="7">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="52">
+          <pos type="dock" dock="DOCK_LEFT" space="2,2,3" thick="36"/>
+        </show>
+        <show res="text" font="3" color="3" text="TGL-10 · ON·DIS" align="0">
+          <pos type="offset" inset="44,3,0,2"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="72" class="hm_wmp_radio">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="53">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="54">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="55">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="3">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="56">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="4">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="57">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="5">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="58">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="6">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="59">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="7">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="60">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="73" class="hm_wmp_radio">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="53">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI+·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="54">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI+·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="55">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI+·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="3">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="56">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI+·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="4">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="57">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI+·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="5">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="58">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI+·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="6">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="59">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI+·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="7">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="60">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 GDI+·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="74" class="hm_wmp_radio">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="53">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 AUTO·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="54">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 AUTO·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="55">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 AUTO·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="3">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="56">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 AUTO·OFF" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="4">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="57">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 AUTO·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="5">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="58">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 AUTO·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="6">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="59">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 AUTO·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+      <district id="7">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="60">
+          <pos type="dock" dock="DOCK_LEFT" space="5,5,5" thick="15"/>
+        </show>
+        <show res="text" font="3" color="3" text="RAD-11 AUTO·ON" align="0">
+          <pos type="offset" inset="25,3,0,2"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="75" class="hm_wmp_bkgnd">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="pic" raw="61"/>
+        <show res="pic" raw="62">
+          <pos type="dock" dock="DOCK_LEFT" space="1,1,1" thick="166"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="76" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="text" font="3" color="3" text="PRG-12 · 进度条标本 · 64%" align="0"/>
+      </district>
+    </wmp>
+    <wmp id="77" class="hm_wmp_button">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="10" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="accent  ·  可操作/焦点" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#FF5C1F" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="11" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="accent  ·  可操作/焦点" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#FF5C1F" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="12" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="accent  ·  可操作/焦点" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#FF5C1F" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="78" class="hm_wmp_button">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="10" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="success ·  状态为真" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#3DDC97" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="11" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="success ·  状态为真" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#3DDC97" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="12" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="success ·  状态为真" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#3DDC97" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="79" class="hm_wmp_button">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="10" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="surface ·  面板/标题栏" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#161B21" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="11" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="surface ·  面板/标题栏" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#161B21" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="12" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="surface ·  面板/标题栏" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#161B21" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="80" class="hm_wmp_button">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="10" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="hairline ·  发丝线" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#262C34" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="11" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="hairline ·  发丝线" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#262C34" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="12" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="hairline ·  发丝线" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="#262C34" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="81" class="hm_wmp_button">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="10" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="radius  ·  控件圆角" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="4 / 8 px" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="11" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="radius  ·  控件圆角" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="4 / 8 px" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="color" raw="7"/>
+        <show res="pic" raw="12" fix="2,2,0,0"/>
+        <show res="text" font="5" color="3" text="radius  ·  控件圆角" align="0">
+          <pos type="offset" inset="10,0,0,0"/>
+        </show>
+        <show res="text" font="3" color="1" text="4 / 8 px" align="2">
+          <pos type="offset" inset="0,0,10,0"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="82" class="hm_wmp_bkgnd">
+      <DrawTool>Gdiplus</DrawTool>
+      <BufStrategy>CACHE_SIZE</BufStrategy>
+      <district id="0">
+        <show res="color" raw="6"/>
+      </district>
+    </wmp>
+    <wmp id="83" class="hm_wmp_layouttrigger">
+    </wmp>
+    <wmp id="84" class="hm_wmp_drawtrigger">
+    </wmp>
+    <wmp id="85" class="hm_wmp_button">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="pic" raw="1"/>
+        <show res="text" font="0" color="1" text="关闭窗口" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="1">
+        <show res="pic" raw="2"/>
+        <show res="text" font="0" color="1" text="关闭窗口" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+      <district id="2">
+        <show res="pic" raw="3"/>
+        <show res="text" font="0" color="1" text="关闭窗口" align="1">
+          <pos type="offset" inset="5,5,5,5"/>
+        </show>
+      </district>
+    </wmp>
+    <wmp id="86" class="hm_wmp_static">
+      <DrawTool>Gdiplus</DrawTool>
+      <district id="0">
+        <show res="text" font="0" color="1" text="第二窗口标本 · Second Window" align="0"/>
+      </district>
+    </wmp>
+  </wmps>
+  <msgsinks>
+    <sink id="10" mark="PropId:258"/>
+    <sink id="11" mark="CtrlId:20"/>
+    <sink id="12" mark="PropId:21"/>
+    <sink id="13" mark="PropId:300"/>
+  </msgsinks>
+  <keelobjs>
+    <k id="1" msgsource="sink:10" coord="1" layout="clientarea" ref="0" wmp="1:[6],2:[],3:[]"/>
+    <k id="12" msgsource="sink:10" coord="1" style="left:16px; top:48px; right:430px; bottom:40px" ref="1" wmp="30:[6]" parent="1"/>
+    <k id="2" clip="true" msgsource="sink:10" parent="1" coord="1" style="left:20px; top:270px; right:20px; bottom:20px" ref="12" wmp="19:[6],88:[6,11]"/>
+    <k id="3" msgsource="sink:10" parent="12" coord="1" style="left:20px; top:104px; width:150px; height:42px" ref="12" wmp="4:[6]"/>
+    <k id="9" msgsource="sink:10" parent="12" coord="1" style="left:352px; top:104px; width:150px; height:42px" ref="12" wmp="20:[11]"/>
+    <k id="10" msgsource="sink:10" parent="12" coord="1" style="left:20px; top:158px; width:320px; height:25px" ref="12" wmp="21:[6]"/>
+    <k id="11" msgsource="sink:10" parent="12" coord="1" style="left:20px; top:196px; width:340px; height:144px" ref="12" wmp="22:[6]"/>
+    <k id="14" msgsource="sink:10" coord="1" style="left:20px; top:24px; width:520px; height:40px" ref="12" wmp="31:[6]" parent="12"/>
+    <k id="15" msgsource="sink:10" coord="1" style="left:20px; top:70px; width:520px; height:18px" ref="12" wmp="32:[6]" parent="12"/>
+    <k id="19" msgsource="sink:10" coord="1" style="left:186px; top:104px; width:150px; height:42px" ref="12" wmp="40:[6]" parent="12"/>
+    <k id="29" msgsource="sink:10" parent="12" coord="1" style="left:36px; top:228px; width:155px; height:20px" ref="12" wmp="50:[6]"/>
+    <k id="30" msgsource="sink:10" parent="12" coord="1" style="left:190px; top:228px; width:155px; height:20px" ref="12" wmp="51:[6]"/>
+    <k id="31" msgsource="sink:10" parent="12" coord="1" style="left:36px; top:254px; width:155px; height:20px" ref="12" wmp="52:[6]"/>
+    <k id="32" msgsource="sink:10" parent="12" coord="1" style="left:190px; top:254px; width:155px; height:20px" ref="12" wmp="53:[6]"/>
+    <k id="33" msgsource="sink:10" parent="12" coord="1" style="left:36px; top:280px; width:155px; height:20px" ref="12" wmp="54:[6]"/>
+    <k id="34" msgsource="sink:10" parent="12" coord="1" style="left:190px; top:280px; width:155px; height:20px" ref="12" wmp="55:[6]"/>
+    <k id="35" msgsource="sink:10" parent="12" coord="1" style="left:36px; top:306px; width:155px; height:20px" ref="12" wmp="56:[6]"/>
+    <k id="36" msgsource="sink:10" parent="12" coord="1" style="left:190px; top:306px; width:155px; height:20px" ref="12" wmp="57:[6]"/>
+    <k id="21" msgsource="sink:10" parent="12" coord="1" style="top:104px; left:20px; right:40px; height:34px" ref="12" wmp="42:[6]"/>
+    <k id="22" msgsource="sink:10" parent="12" coord="1" style="top:142px; left:20px; right:40px; height:22px" ref="12" wmp="43:[6]"/>
+    <k id="23" msgsource="sink:10" parent="12" coord="1" style="top:168px; left:20px; right:40px; height:20px" ref="12" wmp="44:[6]"/>
+    <k id="24" msgsource="sink:10" parent="12" coord="1" style="top:192px; left:20px; right:40px; height:20px" ref="12" wmp="45:[6]"/>
+    <k id="25" msgsource="sink:10" parent="12" coord="1" style="top:216px; left:20px; right:40px; height:18px" ref="12" wmp="46:[6]"/>
+    <k id="26" msgsource="sink:10" parent="12" coord="1" style="top:244px; left:20px; right:40px; height:64px" ref="12" wmp="47:[6]"/>
+    <k id="27" msgsource="sink:10" parent="12" coord="1" style="left:20px; top:104px; width:520px; height:40px" ref="12" wmp="48:[6]"/>
+    <k id="28" msgsource="sink:10" parent="12" coord="1" style="left:20px; top:110px; width:520px; height:40px" ref="12" wmp="49:[6]"/>
+    <k id="13" msgsource="sink:10" coord="1" style="left:666px; top:48px; right:16px; bottom:56px" ref="1" wmp="33:[6]" parent="1"/>
+    <k id="17" msgsource="sink:10" coord="1" style="left:16px; top:16px; width:360px; height:20px" ref="13" wmp="34:[6]" parent="13"/>
+    <k id="18" msgsource="sink:10" coord="1" style="left:16px; top:52px; width:360px; height:280px" ref="13" wmp="35:[6]" parent="13"/>
+    <k id="20" msgsource="sink:10" coord="1" style="left:16px; top:344px; width:360px; height:24px" ref="13" wmp="41:[6]" parent="13"/>
+    <k id="16" msgsource="sink:10" coord="1" style="bottom:0px; left:0px; right:0px; height:30px" ref="1" wmp="36:[6],37:[6]" parent="1"/>
+    <k id="4" msgsource="keelobj:1" parent="1" coord="1" style="top:6px; left:8px; right:8px; height:34px" ref="1" wmp="6:[6]"/>
+    <k id="5" msgsource="sink:11" coord="3" layout="clientarea" wmp="7:[6],8:[],9:[]"/>
+    <k id="6" msgsource="sink:10" coord="2" layout="wndarea" wmp="10:[],11:[],12:[6]">
+    <k id="8" msgsource="keelobj:6" coord="2" DecoderType="hm_layoutdecoder_dock" RefKeelObjId="6" m_eDockType="DOCK_TOP" m_space1="54" m_thickness="26" m_space2="20" m_space3="20" wmp="17:[6]"/>
+    </k>
+    <k id="39" msgsource="sink:10" parent="1" coord="1" style="left:0px; bottom:31px; width:2400px; height:1px" ref="1" wmp="61:[6]"/>
+    <k id="40" msgsource="keelobj:6" parent="6" coord="2" style="right:0px; top:92px; width:46px; height:32px" ref="6" wmp="15:[6]"/>
+    <k id="41" msgsource="keelobj:6" parent="6" coord="2" style="right:0px; top:46px; width:46px; height:32px" ref="6" wmp="62:[6]"/>
+    <k id="42" msgsource="keelobj:6" parent="6" coord="2" style="right:0px; top:0px; width:46px; height:32px" ref="6" wmp="63:[6]"/>
+    <k id="46" msgsource="sink:12" coord="4" layout="clientarea" ref="0" wmp="68:[],69:[],67:[6]"/>
+    <k id="47" msgsource="sink:10" parent="2" coord="1" style="right:0px; top:0px; bottom:0px; width:18px" ref="2" wmp="70:[6]"/>
+    <k id="48" msgsource="sink:10" parent="12" coord="1" style="left:20px; top:356px; width:320px; height:25px" ref="12" wmp="71:[6]"/>
+    <k id="49" msgsource="sink:10" parent="12" coord="1" style="left:20px; top:388px; width:180px; height:25px" ref="12" wmp="72:[6]"/>
+    <k id="50" msgsource="sink:10" parent="12" coord="1" style="left:210px; top:388px; width:180px; height:25px" ref="12" wmp="73:[6]"/>
+    <k id="51" msgsource="sink:10" parent="12" coord="1" style="left:400px; top:388px; width:180px; height:25px" ref="12" wmp="74:[6]"/>
+    <k id="52" msgsource="sink:10" parent="12" coord="1" style="left:20px; top:340px; width:260px; height:20px" ref="12" wmp="76:[6]"/>
+    <k id="53" msgsource="sink:10" parent="12" coord="1" style="left:20px; top:360px; width:260px; height:8px" ref="12" wmp="75:[6]"/>
+    <k id="54" msgsource="sink:10" parent="13" coord="1" style="left:8px; top:382px; width:344px; height:24px" ref="13" wmp="77:[6]"/>
+    <k id="55" msgsource="sink:10" parent="13" coord="1" style="left:8px; top:408px; width:344px; height:24px" ref="13" wmp="78:[6]"/>
+    <k id="56" msgsource="sink:10" parent="13" coord="1" style="left:8px; top:434px; width:344px; height:24px" ref="13" wmp="79:[6]"/>
+    <k id="57" msgsource="sink:10" parent="13" coord="1" style="left:8px; top:460px; width:344px; height:24px" ref="13" wmp="80:[6]"/>
+    <k id="58" msgsource="sink:10" parent="13" coord="1" style="left:8px; top:486px; width:344px; height:24px" ref="13" wmp="81:[6]"/>
+    <k id="59" msgsource="sink:13" coord="5" layout="clientarea" ref="0" wmp="82:[6],83:[],84:[]">
+    <k id="60" msgsource="sink:13" coord="5" style="left:20px; top:20px; width:150px; height:42px" ref="59" wmp="85:[6]"/>
+    <k id="61" msgsource="sink:13" coord="5" style="left:20px; top:80px; width:320px; height:28px" ref="59" wmp="86:[]"/>
+    </k>
+  </keelobjs>
+</hmskin>

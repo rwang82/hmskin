@@ -10,6 +10,18 @@ set "PLAT=%~1"
 if not defined PLAT set "PLAT=ARM64"
 cd /d "%~dp0"
 
+rem HTML skin syntax layer ( tools/htmlskin.py, doc/HTMLSKIN.md ): the HTML
+rem skin must round-trip the demo manifest byte-identically. stdlib only.
+python tools\htmlskin.py --selftest > htmlskin_selftest.tmp 2>&1
+if errorlevel 1 (
+    type htmlskin_selftest.tmp
+    del htmlskin_selftest.tmp
+    echo hmskin: REGRESS harness FAIL - htmlskin selftest failed
+    exit /b 100
+)
+del htmlskin_selftest.tmp
+echo hmskin: htmlskin selftest ok
+
 set "MSBUILD="
 for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe 2^>nul`) do set "MSBUILD=%%i"
 if not defined MSBUILD (

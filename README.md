@@ -80,6 +80,13 @@ lives in JSON. Artists change skins without touching C++ or rebuilding the engin
 ]
 ```
 
+Prefer writing skins as a web page? `tools/htmlskin.py` converts a
+well-formed HTML skin (`demo/assets/demo.hm.html`, profile in
+`doc/HTMLSKIN.md`) to the manifest **byte-identically** — HTML syntax with
+CSS-style geometry (`style="left:16px; top:48px; width:150px; height:42px"`),
+build-time conversion, zero engine change. The regression gate asserts the
+round-trip.
+
 ### Composable Controls (one state machine, several controls)
 
 The checkbox's eight-state state machine + bitmap families + inheritance
@@ -292,8 +299,8 @@ button/toggle/radio/menu interactions asserted by event log and pixel diff.
 |---|---|
 | `hmskin/` | core DLL (hook × DirectUI skinning engine) |
 | `demo/` | integration sample (the "benchmark bench" gallery: four chapters of control specimens + event log + token table) |
-| `tools/` | `gen_skin.py` bitmap generator + `smoke_test.py` smoke tests + `hmskin_mcp.py` agent bridge |
-| `doc/` | `INTEGRATION.md` integration guide + `BUILDING.md` build guide + `img/` screenshots |
+| `tools/` | `gen_skin.py` bitmap generator + `smoke_test.py` smoke tests + `hmskin_mcp.py` agent bridge + `htmlskin.py` HTML skin converter |
+| `doc/` | `INTEGRATION.md` integration guide + `BUILDING.md` build guide + `HTMLSKIN.md` HTML skin profile + `img/` screenshots |
 | `tools/golden/` | golden-image regression baseline (the appearance the smoke test guards) |
 | `DESIGN.md` | design system (palette / type scale / layout / component specs) |
 

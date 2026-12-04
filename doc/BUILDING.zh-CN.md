@@ -47,8 +47,9 @@ demo 运行需 `demo.exe + hmskin.dll + demo.hm.manifest + image\` 同目录
 
 ## 无头回归门禁
 
-`run_regression.cmd`（仓库根）是第二道、不依赖会话的检查：只构建 hmskin +
-HMSkinRegression 控制台项目并运行 22 条无头引擎断言（生命周期/DPI 数学/契约）。
+`run_regression.cmd`（仓库根）是第二道、不依赖会话的检查：先跑 HTML 皮肤往返自测
+（`tools/htmlskin.py`，demo 皮肤必须转换字节一致），再只构建 hmskin +
+HMSkinRegression 控制台项目并运行无头引擎断言（生命周期/DPI 数学/契约/滚动/消息列表）。
 退出码 = 失败用例数；输出落 `regression.log`。与 `tools/smoke_test.py` /
 `e2e_test.py`（驱动 GUI demo、必须交互桌面会话）不同，这道门禁随处可跑——
 ssh 直连也行。
