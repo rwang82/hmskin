@@ -300,6 +300,8 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClCompile Include="src\win\resource_system\hm_rs_uires_pic.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_checkbox.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_radio.cpp" />
+    <ClCompile Include="src\win\wcmp\hm_wxss.cpp" />
+    <ClCompile Include="src\win\wcmp\hm_css_layout.cpp" />
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -425,6 +427,8 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClInclude Include="inc\win\resource_system\hm_rs_wndmark.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_bkgnd.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_static.h" />
+    <ClInclude Include="inc\win\wcmp\hm_wxss.h" />
+    <ClInclude Include="inc\win\wcmp\hm_css_layout.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_bkgnd_nca.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_button.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_button_nca.h" />

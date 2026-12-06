@@ -11,6 +11,10 @@
 #include "win\frame\hm_keel_obj.h"
 #include "win\wmp\hm_wndmsgprocessor_i.h"
 #include "win\hm_wndmsg_defs.h"
+#include "win\wcmp\hm_wxss.h"
+#include "win\wcmp\hm_css_layout.h"
+#include <string>
+#include <math.h>
 
 static int s_nFail = 0;
 static int s_nPass = 0;
@@ -76,6 +80,123 @@ static bool _find_node_rect( const TCHAR* szPath, int nId, RECT* prc ) {
 	}
 	fclose( fp );
 	return bFound;
+}
+
+// ---- wcmp step 1 helpers: WXSS + CSS layout ( lllclient pages/parking/parking ) ----
+static bool _read_utf8_file( const TCHAR* szPath, std::wstring& strOut ) {
+	FILE* fp = _tfopen( szPath, _T( "rb" ) );
+	if ( !fp )
+		return false;
+	std::string bytes;
+	char szBuf[ 4096 ];
+	size_t n;
+	while ( ( n = fread( szBuf, 1, sizeof( szBuf ), fp ) ) > 0 )
+		bytes.append( szBuf, n );
+	fclose( fp );
+	int nWide = ::MultiByteToWideChar( CP_UTF8, 0, bytes.data(), (int)bytes.size(), NULL, 0 );
+	strOut.resize( nWide );
+	if ( nWide > 0 )
+		::MultiByteToWideChar( CP_UTF8, 0, bytes.data(), (int)bytes.size(), &strOut[ 0 ], nWide );
+	return true;
+}
+
+// element with a space separated class list, optional raw text ( the node
+// becomes a text leaf ) and children created by the caller
+static hm_css_node* _el( hm_css_node* pParent, const TCHAR* szTag, const TCHAR* szCls, const TCHAR* szText = NULL ) {
+	hm_css_node* pNode = pParent ? pParent->AddChild() : new hm_css_node();
+	pNode->m_strTag = szTag;
+	if ( szCls && *szCls ) {
+		const TCHAR* p = szCls;
+		while ( *p ) {
+			while ( *p == _T(' ') ) ++p;
+			const TCHAR* s = p;
+			while ( *p && *p != _T(' ') ) ++p;
+			if ( p > s )
+				pNode->m_containerCls.push_back( hm_wxss_string( s, p - s ) );
+		}
+	}
+	if ( szText )
+		pNode->m_strText = szText;
+	return pNode;
+}
+
+// the static shape of parking.wxml with two cards ( wx:if/for expanded )
+static hm_css_node* _build_parking_page() {
+	hm_css_node* page = _el( NULL, _T( "page" ), NULL );
+	hm_css_node* nav = _el( page, _T( "view" ), _T( "weui-navigation-bar" ) );
+	hm_css_node* inner = _el( nav, _T( "view" ), _T( "weui-navigation-bar__inner ios" ) );
+	_el( inner, _T( "view" ), _T( "weui-navigation-bar__left" ) );
+	hm_css_node* center = _el( inner, _T( "view" ), _T( "weui-navigation-bar__center" ) );
+	_el( center, _T( "text" ), NULL, _T( "\u8f66\u4f4d" ) );                 // "che wei" = parking
+	_el( inner, _T( "view" ), _T( "weui-navigation-bar__right" ) );
+	hm_css_node* container = _el( page, _T( "view" ), _T( "page-container" ) );
+	hm_css_node* bar = _el( container, _T( "view" ), _T( "filter-bar" ) );
+	_el( _el( bar, _T( "view" ), _T( "filter-item active" ) ), _T( "text" ), NULL, _T( "\u5168\u90e8" ) );  //  ( activeType === 0 )
+	_el( _el( bar, _T( "view" ), _T( "filter-item" ) ), _T( "text" ), NULL, _T( "\u51fa\u79df" ) );
+	_el( _el( bar, _T( "view" ), _T( "filter-item" ) ), _T( "text" ), NULL, _T( "\u51fa\u552e" ) );
+	hm_css_node* box = _el( bar, _T( "view" ), _T( "search-box" ) );
+	_el( box, _T( "input" ), _T( "search-input" ) );
+	_el( _el( bar, _T( "view" ), _T( "search-btn" ) ), _T( "text" ), NULL, _T( "\u641c\u7d22" ) );
+	hm_css_node* area = _el( container, _T( "scroll-view" ), _T( "scrollarea" ) );
+	area->m_bScrollY = true;
+	hm_css_node* list = _el( area, _T( "view" ), _T( "parking-list" ) );
+	static const TCHAR* s_aryType[] = { _T( "type-1" ), _T( "type-2" ) };
+	static const TCHAR* s_aryTypeText[] = { _T( "\u51fa\u79df" ), _T( "\u51fa\u552e" ) };  //  / 
+	static const TCHAR* s_aryPrice[] = { _T( "2500" ), _T( "120" ) };
+	static const TCHAR* s_aryUnit[] = { _T( "\u5143/\u6708" ), _T( "\u4e07" ) };                // yuan/month, wan
+	for ( int i = 0; i < 2; ++i ) {
+		hm_css_node* card = _el( list, _T( "view" ), _T( "parking-card" ) );
+		_el( card, _T( "image" ), _T( "parking-image" ) );
+		hm_css_node* info = _el( card, _T( "view" ), _T( "parking-info" ) );
+		_el( info, _T( "view" ), _T( "parking-title" ), _T( "A\u533a 123" ) );  // A 123
+		hm_css_node* loc = _el( info, _T( "view" ), _T( "parking-location" ) );
+		_el( loc, _T( "text" ), _T( "location-icon" ), _T( "\xd83d\xdccc" ) );
+		_el( loc, _T( "text" ), NULL, _T( "\u9633\u5149\u5c0f\u533a" ) );
+		hm_css_node* meta = _el( info, _T( "view" ), _T( "parking-meta" ) );
+		hm_css_node* type = _el( meta, _T( "view" ), NULL );
+		type->m_containerCls.push_back( _T( "parking-type" ) );
+		type->m_containerCls.push_back( s_aryType[ i ] );
+		type->m_strText = s_aryTypeText[ i ];
+		hm_css_node* price = _el( meta, _T( "view" ), _T( "parking-price" ) );
+		_el( price, _T( "text" ), _T( "price-value" ), s_aryPrice[ i ] );
+		_el( price, _T( "text" ), _T( "price-unit" ), s_aryUnit[ i ] );
+	}
+	_el( _el( area, _T( "view" ), _T( "load-more" ) ), _T( "text" ), NULL, _T( "\u6ca1\u6709\u66f4\u591a\u4e86" ) );
+	_el( area, _T( "view" ), _T( "safe-bottom" ) );
+	return page;
+}
+
+// child index path lookup
+static hm_css_node* _at( hm_css_node* pNode, int idx ) {
+	return ( idx >= 0 && idx < (int)pNode->m_containerChildren.size() ) ? pNode->m_containerChildren[ idx ] : NULL;
+}
+
+// absolute position of a node's border box ( the tree stores parent-content-relative rects )
+static void _abs_pos( hm_css_node* pNode, double& x, double& y ) {
+	if ( !pNode->m_pParent ) {
+		x = pNode->m_dX;
+		y = pNode->m_dY;
+		return;
+	}
+	double px, py;
+	_abs_pos( pNode->m_pParent, px, py );
+	px += pNode->m_pParent->m_style.m_padding.m_left.m_dValue;
+	py += pNode->m_pParent->m_style.m_padding.m_top.m_dValue;
+	x = px + pNode->m_dX;
+	y = py + pNode->m_dY;
+}
+
+static bool _near( double a, double b ) {
+	return fabs( a - b ) < 0.02;
+}
+
+static bool _check_rect( const char* szWhat, hm_css_node* pNode, double x, double y, double w, double h ) {
+	double ax, ay;
+	_abs_pos( pNode, ax, ay );
+	bool bOk = _near( ax, x ) && _near( ay, y ) && _near( pNode->m_dW, w ) && _near( pNode->m_dH, h );
+	if ( !bOk )
+		printf( "      %s: got (%.2f, %.2f, %.2f x %.2f) want (%.2f, %.2f, %.2f x %.2f)\n", szWhat, ax, ay, pNode->m_dW, pNode->m_dH, x, y, w, h );
+	return bOk;
 }
 
 int main() {
@@ -486,6 +607,156 @@ int main() {
 		CHECK( hm_wndpropid_disconnect( pRoot, hWndPop, 21 ) == true,
 		       "popupcase disconnect" );
 		::DestroyWindow( hWndOwner );
+	}
+
+	// ---- wcmp step 1: WXSS + CSS layout on the real parking page styles ----
+	{
+		printf( "csslayoutcase: begin\n" );
+		hm_wxss_sheet sheet;
+		bool bParsed = true;
+		const TCHAR* s_aryCss[] = { _T( "wxss\\app.wxss" ), _T( "wxss\\navigation-bar.wxss" ), _T( "wxss\\parking.wxss" ) };
+		for ( int i = 0; i < 3; ++i ) {
+			std::wstring strCss;
+			if ( !_read_utf8_file( s_aryCss[ i ], strCss ) || !hm_wxss_parse( strCss.c_str(), sheet ) )
+				bParsed = false;
+		}
+		CHECK( bParsed && sheet.m_containerRules.size() >= 40, "csslayoutcase parsed the three real wxss files" );
+		bool bNoSkippedSelector = true;
+		for ( size_t i = 0; i < sheet.m_containerDiagnostics.size(); ++i ) {
+			if ( sheet.m_containerDiagnostics[ i ].compare( 0, 16, "skipped selector" ) == 0 ) {
+				bNoSkippedSelector = false;
+				printf( "      %s\n", sheet.m_containerDiagnostics[ i ].c_str() );
+			}
+		}
+		CHECK( bNoSkippedSelector, "csslayoutcase every selector in the real files is supported" );
+
+		// viewports: iPhone 6/7/8, iPhone 12-14, a Xiaomi/Huawei-class Android, a Pixel
+		static const double s_aryView[ 4 ][ 2 ] = { { 375, 667 }, { 390, 844 }, { 360, 780 }, { 412, 915 } };
+		for ( int v = 0; v < 4; ++v ) {
+			const double W = s_aryView[ v ][ 0 ], H = s_aryView[ v ][ 1 ];
+			const double r = W / 750.0;   // 1rpx in logical px
+			char szName[ 160 ];
+			hm_css_node* page = _build_parking_page();
+			hm_wxss_compute( sheet, page, W, H );
+			hm_css_metrics_fake fake;
+			hm_css_layout_ctx ctx;
+			ctx.m_pMetrics = &fake;
+			CHECK( hm_css_layout( page, W, H, ctx ), "csslayoutcase layout runs" );
+
+			// navigation bar: 44px ( --height via var(), calc(), env() ), title centered
+			hm_css_node* nav = _at( page, 0 );
+			hm_css_node* inner = _at( nav, 0 );
+			hm_css_node* left = _at( inner, 0 );
+			hm_css_node* center = _at( inner, 1 );
+			hm_css_node* title = _at( center, 0 );
+			sprintf_s( szName, "csslayoutcase %dx%d page + navigation bar", (int)W, (int)H );
+			CHECK( _check_rect( "page", page, 0, 0, W, H )
+			       && _check_rect( "nav", nav, 0, 0, W, 44 )
+			       && _check_rect( "inner", inner, 0, 0, W, 44 )
+			       && _check_rect( "left", left, 0, 0, 16, 44 )
+			       && _check_rect( "center", center, 16, 0, W - 16, 44 )
+			       && _check_rect( "title", title, 16 + ( W - 16 - 34 ) / 2, ( 44 - 23.8 ) / 2, 34, 23.8 ), szName );
+
+			// page container ( flex: 1 of the page minus the nav bar, above the 50px tab area )
+			hm_css_node* container = _at( page, 1 );
+			hm_css_node* bar = _at( container, 0 );
+			hm_css_node* item0 = _at( bar, 0 );
+			hm_css_node* item1 = _at( bar, 1 );
+			hm_css_node* item2 = _at( bar, 2 );
+			hm_css_node* box = _at( bar, 3 );
+			hm_css_node* input = _at( box, 0 );
+			hm_css_node* btn = _at( bar, 4 );
+			const double dBarH = 88 * r, dItemY = 44 + 12 * r + 2.4 * r;   // items sit inside the bar padding
+			sprintf_s( szName, "csslayoutcase %dx%d filter bar ( flex row, grow, center )", (int)W, (int)H );
+			CHECK( _check_rect( "container", container, 0, 44, W, H - 94 )
+			       && _check_rect( "bar", bar, 0, 44, W, dBarH )
+			       && _check_rect( "item0", item0, 24 * r, dItemY, 104 * r, 59.2 * r )
+			       && _check_rect( "item1", item1, 144 * r, dItemY, 104 * r, 59.2 * r )
+			       && _check_rect( "item2", item2, 264 * r, dItemY, 104 * r, 59.2 * r )
+			       && _check_rect( "search-box", box, 392 * r, 44 + 12 * r, W - 532 * r, 64 * r )
+			       && _check_rect( "search-input", input, 408 * r, 44 + 12 * r, W - 564 * r, 64 * r )
+			       && _check_rect( "search-btn", btn, W - 128 * r, dItemY, 104 * r, 59.2 * r ), szName );
+
+			// scroll area: flex: 1 under the bar, content taller than the box is reported as the extent
+			hm_css_node* area = _at( container, 1 );
+			hm_css_node* list = _at( area, 0 );
+			const double dAreaY = 44 + dBarH;
+			sprintf_s( szName, "csslayoutcase %dx%d scroll area ( flex: 1 + content extent )", (int)W, (int)H );
+			CHECK( _check_rect( "scrollarea", area, 0, dAreaY, W, H - 94 - dBarH )
+			       && _near( area->m_dContentH, 604.4 * r )
+			       && _near( list->m_dH, 484 * r ), szName );   // the last card margin counts ( list has padding )
+
+			// card: image fixed, info flex: 1, space-between column, baseline-aligned price
+			hm_css_node* card0 = _at( list, 0 );
+			hm_css_node* image = _at( card0, 0 );
+			hm_css_node* info = _at( card0, 1 );
+			hm_css_node* ttl = _at( info, 0 );
+			hm_css_node* loc = _at( info, 1 );
+			hm_css_node* meta = _at( info, 2 );
+			hm_css_node* type = _at( meta, 0 );
+			hm_css_node* price = _at( meta, 1 );
+			hm_css_node* value = _at( price, 0 );
+			hm_css_node* unit = _at( price, 1 );
+			const double dCardY = dAreaY + 20 * r, dInfoY = dCardY + 24 * r, dInfoW = W - 320 * r;
+			const double dMetaY = dInfoY + 103.6 * r;
+			sprintf_s( szName, "csslayoutcase %dx%d card ( shrink:0 image, flex:1 info, space-between )", (int)W, (int)H );
+			CHECK( _check_rect( "card0", card0, 24 * r, dCardY, W - 48 * r, 202 * r )
+			       && _check_rect( "image", image, 48 * r, dInfoY, 200 * r, 150 * r )
+			       && _check_rect( "info", info, 272 * r, dInfoY, dInfoW, 154 * r )
+			       && _check_rect( "title", ttl, 272 * r, dInfoY, dInfoW, 42 * r )
+			       && _check_rect( "location", loc, 272 * r, dInfoY + 54 * r, dInfoW, 33.6 * r )
+			       && _check_rect( "location-icon", _at( loc, 0 ), 272 * r, dInfoY + 54 * r, 48 * r, 33.6 * r )
+			       && _check_rect( "location-text", _at( loc, 1 ), 328 * r, dInfoY + 54 * r, 96 * r, 33.6 * r )
+			       && _check_rect( "meta", meta, 272 * r, dMetaY, dInfoW, 50.4 * r )
+			       && _check_rect( "type", type, 272 * r, dMetaY + 3.8 * r, 76 * r, 42.8 * r )
+			       && _check_rect( "price", price, W - 179 * r, dMetaY, 131 * r, 50.4 * r )
+			       && _check_rect( "price-value", value, W - 179 * r, dMetaY, 72 * r, 50.4 * r )
+			       && _check_rect( "price-unit", unit, W - 103 * r, dMetaY + 14 * r, 55 * r, 30.8 * r ), szName );
+
+			// second card + footer inside the scroll content
+			hm_css_node* card1 = _at( list, 1 );
+			hm_css_node* price1 = _at( _at( _at( card1, 1 ), 2 ), 1 );
+			hm_css_node* more = _at( area, 1 );
+			hm_css_node* safe = _at( area, 2 );
+			sprintf_s( szName, "csslayoutcase %dx%d second card + footer", (int)W, (int)H );
+			CHECK( _check_rect( "card1", card1, 24 * r, dCardY + 222 * r, W - 48 * r, 202 * r )
+			       && _check_rect( "card1 price ( 120 wan )", price1, W - 128 * r, dCardY + 222 * r + 24 * r + 103.6 * r, 80 * r, 50.4 * r )
+			       && _check_rect( "load-more", more, 0, dAreaY + 484 * r, W, 100.4 * r )
+			       && _check_rect( "safe-bottom", safe, 0, dAreaY + 584.4 * r, W, 20 * r ), szName );
+
+			if ( v == 0 ) {
+				// cascade: compound selector, inherited text, custom property, rpx
+				CHECK( page->m_style.m_eDisplay == HM_CSS_DISPLAY_FLEX
+				       && page->m_style.m_eFlexDirection == HM_CSS_FLEX_COLUMN
+				       && page->m_style.m_eBoxSizing == HM_CSS_BORDER_BOX
+				       && page->m_style.m_bBackground && page->m_style.m_clrBackground == RGB( 245, 245, 245 )
+				       && _near( page->m_style.m_padding.m_bottom.m_dValue, 50.0 ),
+				       "csslayoutcase page rule ( flex column, #f5f5f5, calc padding )" );
+				CHECK( inner->m_style.m_mapVars.count( _T( "--height" ) ) && inner->m_style.m_mapVars[ _T( "--height" ) ] == _T( "44px" ),
+				       "csslayoutcase custom property --height inherited through the nav tree" );
+				CHECK( item0->m_style.m_bBackground && item0->m_style.m_clrBackground == RGB( 0x07, 0xc1, 0x60 )
+				       && item0->m_style.m_clrText == RGB( 255, 255, 255 )
+				       && _near( item0->m_style.m_dBorderRadius, 16.0 )
+				       && item0->m_style.m_eTextAlign == HM_CSS_TEXT_ALIGN_CENTER
+				       && !item1->m_style.m_bBackground,
+				       "csslayoutcase .filter-item.active ( compound selector ) beats .filter-item" );
+				CHECK( _near( title->m_style.m_dFontSize, 17.0 ) && title->m_style.m_nFontWeight == 700
+				       && _near( _at( item0, 0 )->m_style.m_dFontSize, 14.0 )
+				       && _at( item0, 0 )->m_style.m_clrText == RGB( 255, 255, 255 ),
+				       "csslayoutcase text properties inherit ( 17px bold title, rpx font, white text )" );
+				CHECK( input->m_style.m_dFlexGrow == 1.0 && _near( input->m_style.m_flexBasis.m_dValue, 0.0 )
+				       && image->m_style.m_dFlexShrink == 0.0
+				       && _near( meta->m_style.m_margin.m_top.m_dValue, 8.0 ),
+				       "csslayoutcase flex: 1 / flex-shrink: 0 / margin-top parse" );
+
+				// the engine's own metrics: sanity only ( font dependent )
+				hm_css_metrics_gdiplus gdi;
+				ctx.m_pMetrics = &gdi;
+				CHECK( hm_css_layout( page, W, H, ctx ) && ttl->m_dH > 0.0 && btn->m_dW > 0.0 && price->m_dW > 0.0,
+				       "csslayoutcase GDI+ metrics ( real fonts ) layout" );
+			}
+			delete page;
+		}
 	}
 
 	// ---- shutdown ( must simply complete ) ----

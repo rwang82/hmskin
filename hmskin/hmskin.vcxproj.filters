@@ -91,6 +91,15 @@
     <Filter Include="keelobjs">
       <UniqueIdentifier>{971691b1-be71-4ad5-814a-7ec96554eab3}</UniqueIdentifier>
     </Filter>
+    <Filter Include="wcmp">
+      <UniqueIdentifier>{7d3b1a2e-5c6f-4b8a-9e1d-2f4a6c8b0d11}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="wcmp\inc">
+      <UniqueIdentifier>{8e4c2b3f-6d7a-4c9b-af2e-3a5b7d9c0e22}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="wcmp\src">
+      <UniqueIdentifier>{9f5d3c4a-7e8b-4d0c-ba3f-4b6c8e0d1f33}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp">
@@ -314,6 +323,12 @@
     </ClCompile>
     <ClCompile Include="src\win\wmp\hm_wmp_radio.cpp">
       <Filter>wndmsgprocessor\src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\win\wcmp\hm_wxss.cpp">
+      <Filter>wcmp\src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\win\wcmp\hm_css_layout.cpp">
+      <Filter>wcmp\src</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -580,6 +595,12 @@
     </ClInclude>
     <ClInclude Include="inc\win\wmp\hm_wmp_radio.h">
       <Filter>wndmsgprocessor\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\wcmp\hm_wxss.h">
+      <Filter>wcmp\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\wcmp\hm_css_layout.h">
+      <Filter>wcmp\inc</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

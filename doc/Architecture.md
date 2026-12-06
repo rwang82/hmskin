@@ -35,6 +35,7 @@
 │  │           scrollview(编排)/msgout(自持滚动,内嵌 hm_scroll_core)/   │   │
 │  │           tab/rootmenu/popupmenu/movewnd/drawtrigger/            │   │
 │  │           layouttrigger                                         │   │
+│  │        wcmp: hm_wxss( WXSS 解析/层叠 ) → hm_css_layout( flex )     │   │
 │  └────────────────────────────────────────────────────────────────────┘   │
 │  ┌─ 资源层 ──────────────────────────────────────────────────────────┐   │
 │  │ hm_rs_uires_i（抽象资源,继承 subject,广播 CONTENTCHANGED）         │   │
@@ -367,6 +368,17 @@ virtual void Update( void* pSubject, UINT idEvent, LPARAM p1, LPARAM p2, BOOL* p
 
 约定：pSubject=广播源；p1/p2 语义逐事件见 hm_event_defs.h；`*pbContinue=FALSE` 截断。  
 **Register 非幂等**（重复注册同 observer+event 触发 assert）——订阅一处一责。
+
+### 4.6 wcmp —— WXSS 解析 + CSS 布局引擎（进行中，doc/WCMP.md）
+
+微信小程序作为皮肤源的第 1 步（纯计算层，`inc/win/wcmp/`）：`hm_wxss`（WXSS 子集解析：
+tag / .class / .a.b / .a .b 选择器、var() / calc() / env()、层叠与文字继承）产出 `hm_css_style`；
+`hm_css_layout` 对 `hm_css_node` 树做 **flex 单行子集**布局（内在尺寸、grow/shrink、justify、
+align、margin/padding/box-sizing、relative、scroll-view 内容 extent），文字经 `hm_css_text_metrics_i`
+（确定性假实现供回归、GDI+ 实现供引擎）。全部**逻辑 px**（rpx 按设计宽度换算），引擎缩放只在
+适配层写矩形时乘。接入框架的方式：`hm_layoutdecoder_css` 挂页面根 keelobj 的 layout，重排时把每个
+节点的矩形写进对应 keelobj 的 layout obj（设计见 doc/WCMP.md §3）；`hm_manifest_wcmp` 将取代
+`hm_manifest_xml` 空壳，由 WXML 构建这棵树。
 
 ## 5. manifest 装配契约（声明式皮肤）
 

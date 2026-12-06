@@ -88,7 +88,8 @@
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
-copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
+copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -108,7 +109,8 @@ copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
-copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
+copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
@@ -128,7 +130,8 @@ copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
-copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
+copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -148,7 +151,8 @@ copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
-copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
+copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -168,7 +172,8 @@ copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
-copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
+copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
@@ -188,7 +193,8 @@ copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
-copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"</Command>
+copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>

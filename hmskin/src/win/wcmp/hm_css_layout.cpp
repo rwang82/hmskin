@@ -1,0 +1,577 @@
+#include "stdafx.h"
+#include "win\wcmp\hm_css_layout.h"
+#include "win\resource_system\hm_rs_rawres_base.h"
+#include <gdiplus.h>
+#include <math.h>
+#include <map>
+#include <vector>
+#include <algorithm>
+
+// sizes are doubles in logical px. a node's size always means its BORDER box
+// ( there are no borders yet, so border box = padding box ); the content box
+// is the border box minus the padding. margins live outside and are handled
+// by the parent. a definite length resolves against the available size of the
+// axis it belongs to; "indefinite" ( -1 ) means the parent has not committed
+// to a size on that axis ( auto-height containers, scroll containers ).
+
+static const double kBig = 1.0e9;
+
+struct _Size {
+	double m_dW, m_dH;
+	_Size() : m_dW( 0.0 ), m_dH( 0.0 ) {}
+	_Size( double w, double h ) : m_dW( w ), m_dH( h ) {}
+};
+
+// main axis: only display:flex reads flex-direction; a block container
+// stacks its children vertically ( the column rules with stretch )
+static bool _IsRow( const hm_css_style& s ) {
+	if ( s.m_eDisplay != HM_CSS_DISPLAY_FLEX )
+		return false;
+	return s.m_eFlexDirection == HM_CSS_FLEX_ROW || s.m_eFlexDirection == HM_CSS_FLEX_ROW_REVERSE;
+}
+
+static bool _IsReversed( const hm_css_style& s ) {
+	return s.m_eFlexDirection == HM_CSS_FLEX_ROW_REVERSE || s.m_eFlexDirection == HM_CSS_FLEX_COLUMN_REVERSE;
+}
+
+static bool _IsScrollContainer( const hm_css_node* pNode ) {
+	return pNode->m_bScrollY;
+}
+
+static bool _InFlow( const hm_css_node* pNode ) {
+	return pNode->m_style.m_eDisplay != HM_CSS_DISPLAY_NONE
+		&& pNode->m_style.m_ePosition != HM_CSS_POSITION_ABSOLUTE;
+}
+
+static bool _ClipsMain( const hm_css_style& s, bool bRow ) {
+	HM_CSS_OVERFLOW e = bRow ? s.m_eOverflowX : s.m_eOverflowY;
+	return e != HM_CSS_OVERFLOW_VISIBLE;
+}
+
+// hm_css_len -> px against dblBase ( -1 = indefinite base ), -1 when it stays auto
+static double _Resolve( const hm_css_len& len, double dblBase ) {
+	if ( len.m_eUnit == HM_CSS_UNIT_PX )
+		return len.m_dValue;
+	if ( len.m_eUnit == HM_CSS_UNIT_PERCENT )
+		return dblBase >= 0.0 ? dblBase * len.m_dValue / 100.0 : -1.0;
+	return -1.0;
+}
+
+static double _Max( double a, double b ) {
+	return a > b ? a : b;
+}
+
+static double _Clamp( double v, double lo, double hi ) {
+	return v < lo ? lo : ( v > hi ? hi : v );
+}
+
+static double _LineHeight( const hm_css_style& s, const hm_css_layout_ctx& ctx ) {
+	if ( s.m_dLineHeight > 0.0 )
+		return s.m_dLineHeight;
+	if ( s.m_dLineHeight < 0.0 )
+		return -s.m_dLineHeight * s.m_dFontSize;
+	return ctx.m_dDefaultLineHeightFactor * s.m_dFontSize;
+}
+
+static void _Padding( const hm_css_style& s, double dblRefW, double& l, double& t, double& r, double& b ) {
+	double base = dblRefW >= 0.0 ? dblRefW : 0.0;
+	l = _Max( 0.0, _Resolve( s.m_padding.m_left, base ) );
+	t = _Max( 0.0, _Resolve( s.m_padding.m_top, base ) );
+	r = _Max( 0.0, _Resolve( s.m_padding.m_right, base ) );
+	b = _Max( 0.0, _Resolve( s.m_padding.m_bottom, base ) );
+}
+
+// margins along main ( start / end ) and cross ( start / end )
+static void _Margins( const hm_css_style& s, double dblRefW, bool bRow,
+                      double& mS, double& mE, double& cS, double& cE ) {
+	double base = dblRefW >= 0.0 ? dblRefW : 0.0;
+	double ml = _Resolve( s.m_margin.m_left, base ), mt = _Resolve( s.m_margin.m_top, base );
+	double mr = _Resolve( s.m_margin.m_right, base ), mb = _Resolve( s.m_margin.m_bottom, base );
+	if ( ml < 0 && s.m_margin.m_left.IsAuto() ) ml = 0.0;
+	if ( mt < 0 && s.m_margin.m_top.IsAuto() ) mt = 0.0;
+	if ( mr < 0 && s.m_margin.m_right.IsAuto() ) mr = 0.0;
+	if ( mb < 0 && s.m_margin.m_bottom.IsAuto() ) mb = 0.0;
+	if ( bRow ) {
+		mS = ml; mE = mr; cS = mt; cE = mb;
+	} else {
+		mS = mt; mE = mb; cS = ml; cE = mr;
+	}
+}
+
+// definite border-box width / height ( -1 = auto )
+static double _DefW( const hm_css_style& s, double dblAvailW, double PL, double PR ) {
+	double w = _Resolve( s.m_width, dblAvailW );
+	if ( w < 0.0 )
+		return -1.0;
+	if ( s.m_eBoxSizing == HM_CSS_CONTENT_BOX )
+		w += PL + PR;
+	return _Max( 0.0, w );
+}
+
+static double _DefH( const hm_css_style& s, double dblAvailH, double PT, double PB ) {
+	double h = _Resolve( s.m_height, dblAvailH );
+	if ( h < 0.0 )
+		return -1.0;
+	if ( s.m_eBoxSizing == HM_CSS_CONTENT_BOX )
+		h += PT + PB;
+	return _Max( 0.0, h );
+}
+
+// content width / height a child may use inside this node's content box
+static bool _IsLeaf( const hm_css_node* pNode ) {
+	return pNode->m_containerChildren.empty();
+}
+
+static hm_css_text_size _MeasureText( const hm_css_node* pNode, const hm_css_layout_ctx& ctx, double dblMaxW ) {
+	if ( ctx.m_pMetrics )
+		return ctx.m_pMetrics->Measure( pNode->m_strText.c_str(), pNode->m_style.m_dFontSize,
+		                                 pNode->m_style.m_nFontWeight, dblMaxW );
+	hm_css_text_size empty;
+	return empty;
+}
+
+static double _ChildBase( const hm_css_node* pChild, const hm_css_layout_ctx& ctx, bool bRow,
+                          double dblMainAvail, double dblInnerW, double dblInnerH );
+static double _ChildCrossHyp( const hm_css_node* pChild, const hm_css_layout_ctx& ctx, bool bRow,
+                              double dblCrossAvail, double dblMain, double dblInnerW, double dblInnerH );
+
+// intrinsic ( content-based ) BORDER-box size of a node given the available
+// outer space on each axis ( -1 = indefinite ). definite style sizes win.
+static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx, double dblAvailW, double dblAvailH ) {
+	const hm_css_style& s = pNode->m_style;
+	if ( s.m_eDisplay == HM_CSS_DISPLAY_NONE )
+		return _Size( 0.0, 0.0 );
+	double PL, PT, PR, PB;
+	_Padding( s, dblAvailW, PL, PT, PR, PB );
+	double defW = _DefW( s, dblAvailW, PL, PR );
+	double defH = _DefH( s, dblAvailH, PT, PB );
+	double innerW = defW >= 0.0 ? defW - PL - PR : ( dblAvailW >= 0.0 ? dblAvailW - PL - PR : -1.0 );
+	double innerH = defH >= 0.0 ? defH - PT - PB : -1.0;
+	if ( pNode->IsTextLeaf() ) {
+		// the available width caps the text; an auto width is the text width
+		double dMax = innerW >= 0.0 ? innerW : -1.0;
+		hm_css_text_size ts = _MeasureText( pNode, ctx, dMax );
+		double cw = defW >= 0.0 ? innerW : ts.m_dW;
+		double ch = defH >= 0.0 ? innerH : _LineHeight( s, ctx );
+		return _Size( cw + PL + PR, ch + PT + PB );
+	}
+	if ( _IsLeaf( pNode ) ) {
+		// image / input / empty view without children: definite sizes or the
+		// component defaults, otherwise no content ( padding only )
+		double cw = defW >= 0.0 ? _Max( 0.0, defW - PL - PR ) : 0.0;
+		double ch = defH >= 0.0 ? _Max( 0.0, defH - PT - PB ) : 0.0;
+		return _Size( cw + PL + PR, ch + PT + PB );
+	}
+	bool bRow = _IsRow( s );
+	bool bScroll = _IsScrollContainer( pNode );
+	double mainAvail = bRow ? innerW : ( bScroll ? -1.0 : innerH );
+	double mainSum = 0.0;
+	double crossMax = 0.0;
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+		const hm_css_node* pChild = pNode->m_containerChildren[ i ];
+		if ( !_InFlow( pChild ) )
+			continue;
+		double base = _ChildBase( pChild, ctx, bRow, mainAvail, innerW, innerH );
+		double mS, mE, cS, cE;
+		_Margins( pChild->m_style, innerW, bRow, mS, mE, cS, cE );
+		mainSum += base + mS + mE;
+		double cross = _ChildCrossHyp( pChild, ctx, bRow, bRow ? innerH : innerW, base, innerW, innerH );
+		crossMax = _Max( crossMax, cross + cS + cE );
+	}
+	// an auto size is the content size ( innerW / innerH are only the space
+	// the children may use ); definite sizes win
+	double cw = defW >= 0.0 ? innerW : ( bRow ? mainSum : crossMax );
+	double ch = defH >= 0.0 ? innerH : ( bRow ? crossMax : mainSum );
+	if ( bScroll )
+		ch = defH >= 0.0 ? innerH : mainSum;
+	return _Size( cw + PL + PR, ch + PT + PB );
+}
+
+// flex base size ( border box, main axis ) of a child
+static double _ChildBase( const hm_css_node* pChild, const hm_css_layout_ctx& ctx, bool bRow,
+                          double dblMainAvail, double dblInnerW, double dblInnerH ) {
+	const hm_css_style& s = pChild->m_style;
+	double v = -1.0;
+	if ( s.m_flexBasis.IsDefinite() ) {
+		v = _Resolve( s.m_flexBasis, dblMainAvail );
+		if ( v >= 0.0 && s.m_eBoxSizing == HM_CSS_CONTENT_BOX && s.m_flexBasis.m_eUnit != HM_CSS_UNIT_PERCENT ) {
+			// an explicit px basis is a content size; percent bases are of the container
+			double PL, PT, PR, PB;
+			_Padding( s, dblInnerW, PL, PT, PR, PB );
+			v += ( bRow ? PL + PR : PT + PB );
+		}
+	}
+	if ( v < 0.0 ) {
+		// the main size property
+		hm_css_len mainLen = bRow ? s.m_width : s.m_height;
+		if ( mainLen.IsDefinite() ) {
+			double base = bRow ? dblInnerW : dblInnerH;
+			v = _Resolve( mainLen, base );
+			if ( v >= 0.0 && s.m_eBoxSizing == HM_CSS_CONTENT_BOX ) {
+				double PL, PT, PR, PB;
+				_Padding( s, dblInnerW, PL, PT, PR, PB );
+				v += ( bRow ? PL + PR : PT + PB );
+			}
+		}
+	}
+	if ( v < 0.0 ) {
+		// content
+		_Size sz = _Intrinsic( pChild, ctx, dblInnerW, bRow ? dblInnerH : -1.0 );
+		v = bRow ? sz.m_dW : sz.m_dH;
+	}
+	return _Max( 0.0, v );
+}
+
+// hypothetical cross size ( border box ) of a child whose main size is dblMain
+static double _ChildCrossHyp( const hm_css_node* pChild, const hm_css_layout_ctx& ctx, bool bRow,
+                              double dblCrossAvail, double dblMain, double dblInnerW, double dblInnerH ) {
+	const hm_css_style& s = pChild->m_style;
+	hm_css_len crossLen = bRow ? s.m_height : s.m_width;
+	if ( crossLen.IsDefinite() ) {
+		double base = bRow ? dblCrossAvail : dblInnerW;
+		double v = _Resolve( crossLen, base );
+		if ( v >= 0.0 ) {
+			if ( s.m_eBoxSizing == HM_CSS_CONTENT_BOX ) {
+				double PL, PT, PR, PB;
+				_Padding( s, dblInnerW, PL, PT, PR, PB );
+				v += ( bRow ? PT + PB : PL + PR );
+			}
+			return _Max( 0.0, v );
+		}
+	}
+	_Size sz = _Intrinsic( pChild, ctx, bRow ? dblMain : dblInnerW, bRow ? dblCrossAvail : -1.0 );
+	return bRow ? sz.m_dH : sz.m_dW;
+}
+
+static bool _CrossDefinite( const hm_css_node* pChild, bool bRow ) {
+	return ( bRow ? pChild->m_style.m_height : pChild->m_style.m_width ).IsDefinite();
+}
+
+// distance from the node's border-box top to its first text baseline
+static double _Baseline( const hm_css_node* pNode, const hm_css_layout_ctx& ctx ) {
+	const hm_css_style& s = pNode->m_style;
+	double PL, PT, PR, PB;
+	_Padding( s, -1.0, PL, PT, PR, PB );
+	if ( pNode->IsTextLeaf() )
+		return PT + ( _LineHeight( s, ctx ) - s.m_dFontSize ) * 0.5 + s.m_dFontSize * 0.8;
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+		const hm_css_node* pChild = pNode->m_containerChildren[ i ];
+		if ( !_InFlow( pChild ) )
+			continue;
+		double mS, mE, cS, cE;
+		_Margins( pChild->m_style, -1.0, _IsRow( s ), mS, mE, cS, cE );
+		if ( _IsRow( s ) ) {
+			// cross axis is vertical: the first child sits at its margin unless centered
+			return PT + cS + _Baseline( pChild, ctx );
+		}
+		return PT + cS + _Baseline( pChild, ctx );
+	}
+	return pNode->m_dH;
+}
+
+struct _Item {
+	hm_css_node* m_pNode;
+	double m_dBase, m_dMin, m_dMax, m_dMain;
+	double m_dCrossHyp, m_dCross;
+	bool m_bCrossDef;
+	double m_dMS, m_dME, m_dCS, m_dCE;
+	double m_dPosMain, m_dPosCross;
+	_Item() : m_pNode( NULL ), m_dBase( 0.0 ), m_dMin( 0.0 ), m_dMax( kBig ), m_dMain( 0.0 ),
+	          m_dCrossHyp( 0.0 ), m_dCross( 0.0 ), m_bCrossDef( false ),
+	          m_dMS( 0.0 ), m_dME( 0.0 ), m_dCS( 0.0 ), m_dCE( 0.0 ), m_dPosMain( 0.0 ), m_dPosCross( 0.0 ) {}
+};
+
+// lays pNode out with a definite border-box size; children get their rects
+// relative to pNode's content box
+static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_layout_ctx& ctx ) {
+	const hm_css_style& s = pNode->m_style;
+	pNode->m_dW = dblW;
+	pNode->m_dH = dblH;
+	double PL, PT, PR, PB;
+	_Padding( s, dblW, PL, PT, PR, PB );
+	double cw = _Max( 0.0, dblW - PL - PR );
+	double ch = _Max( 0.0, dblH - PT - PB );
+	pNode->m_dContentW = cw;
+	pNode->m_dContentH = ch;
+	if ( _IsLeaf( pNode ) )
+		return;
+
+	bool bRow = _IsRow( s );
+	bool bScroll = _IsScrollContainer( pNode );
+	double mainSize = bRow ? cw : ( bScroll ? -1.0 : ch );
+	std::vector< _Item > items;
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+		hm_css_node* pChild = pNode->m_containerChildren[ i ];
+		if ( !_InFlow( pChild ) )
+			continue;
+		_Item it;
+		it.m_pNode = pChild;
+		it.m_dBase = _ChildBase( pChild, ctx, bRow, mainSize, cw, ch );
+		// automatic minimum: a clipping item may shrink to 0, otherwise its content size
+		double dMin = _ClipsMain( pChild->m_style, bRow ) ? 0.0
+			: ( bRow ? _Intrinsic( pChild, ctx, cw, -1.0 ).m_dW : _Intrinsic( pChild, ctx, cw, -1.0 ).m_dH );
+		hm_css_len minLen = bRow ? pChild->m_style.m_minWidth : pChild->m_style.m_minHeight;
+		if ( minLen.IsDefinite() ) {
+			double v = _Resolve( minLen, bRow ? cw : ch );
+			if ( v >= 0.0 )
+				dMin = v;
+		}
+		hm_css_len maxLen = bRow ? pChild->m_style.m_maxWidth : pChild->m_style.m_maxHeight;
+		if ( maxLen.IsDefinite() ) {
+			double v = _Resolve( maxLen, bRow ? cw : ch );
+			if ( v >= 0.0 )
+				it.m_dMax = v;
+		}
+		it.m_dMin = dMin;
+		it.m_dBase = _Clamp( it.m_dBase, dMin, it.m_dMax );
+		_Margins( pChild->m_style, cw, bRow, it.m_dMS, it.m_dME, it.m_dCS, it.m_dCE );
+		items.push_back( it );
+	}
+
+	// resolve flexible lengths
+	double dSum = 0.0;
+	for ( size_t i = 0; i < items.size(); ++i )
+		dSum += items[ i ].m_dBase + items[ i ].m_dMS + items[ i ].m_dME;
+	double dFree = mainSize < 0.0 ? 0.0 : mainSize - dSum;
+	for ( size_t i = 0; i < items.size(); ++i )
+		items[ i ].m_dMain = items[ i ].m_dBase;
+	if ( dFree > 0.0 ) {
+		double dGrow = 0.0;
+		for ( size_t i = 0; i < items.size(); ++i )
+			dGrow += items[ i ].m_pNode->m_style.m_dFlexGrow;
+		if ( dGrow > 0.0 ) {
+			for ( size_t i = 0; i < items.size(); ++i ) {
+				double g = items[ i ].m_pNode->m_style.m_dFlexGrow;
+				if ( g > 0.0 )
+					items[ i ].m_dMain = _Clamp( items[ i ].m_dBase + dFree * g / dGrow, items[ i ].m_dMin, items[ i ].m_dMax );
+			}
+		}
+	} else if ( dFree < 0.0 ) {
+		double dScaled = 0.0;
+		for ( size_t i = 0; i < items.size(); ++i ) {
+			double sh = items[ i ].m_pNode->m_style.m_dFlexShrink;
+			if ( sh > 0.0 )
+				dScaled += sh * items[ i ].m_dBase;
+		}
+		if ( dScaled > 0.0 ) {
+			for ( size_t i = 0; i < items.size(); ++i ) {
+				double sh = items[ i ].m_pNode->m_style.m_dFlexShrink;
+				if ( sh > 0.0 ) {
+					double dShrink = -dFree * sh * items[ i ].m_dBase / dScaled;
+					items[ i ].m_dMain = _Clamp( items[ i ].m_dBase - dShrink, items[ i ].m_dMin, items[ i ].m_dMax );
+				}
+			}
+		}
+	}
+
+	// cross sizes: a single line fills the container's definite cross size
+	double dCrossAvail = bRow ? ch : cw;
+	double dLineCross = dCrossAvail;
+	for ( size_t i = 0; i < items.size(); ++i ) {
+		_Item& it = items[ i ];
+		it.m_bCrossDef = _CrossDefinite( it.m_pNode, bRow );
+		it.m_dCrossHyp = _ChildCrossHyp( it.m_pNode, ctx, bRow, dCrossAvail, it.m_dMain, cw, ch );
+		dLineCross = _Max( dLineCross, it.m_dCrossHyp + it.m_dCS + it.m_dCE );
+	}
+	HM_CSS_ALIGN eAlign = s.m_eAlignItems;
+	for ( size_t i = 0; i < items.size(); ++i ) {
+		_Item& it = items[ i ];
+		it.m_dCross = it.m_dCrossHyp;
+		if ( !it.m_bCrossDef && eAlign == HM_CSS_ALIGN_STRETCH )
+			it.m_dCross = _Max( 0.0, dLineCross - it.m_dCS - it.m_dCE );
+	}
+
+	// main positions
+	double dUsed = 0.0;
+	for ( size_t i = 0; i < items.size(); ++i )
+		dUsed += items[ i ].m_dMain + items[ i ].m_dMS + items[ i ].m_dME;
+	double dRemain = mainSize < 0.0 ? 0.0 : mainSize - dUsed;
+	size_t n = items.size();
+	double dCursor = 0.0;
+	double dGap = 0.0;
+	HM_CSS_JUSTIFY eJust = s.m_eJustifyContent;
+	if ( n > 0 ) {
+		if ( eJust == HM_CSS_JUSTIFY_CENTER )
+			dCursor = dRemain / 2.0;
+		else if ( eJust == HM_CSS_JUSTIFY_END )
+			dCursor = dRemain;
+		else if ( eJust == HM_CSS_JUSTIFY_BETWEEN && n > 1 )
+			dGap = dRemain / (double)( n - 1 );
+		else if ( eJust == HM_CSS_JUSTIFY_AROUND ) {
+			dGap = dRemain / (double)n;
+			dCursor = dGap / 2.0;
+		}
+	}
+	double dContentExtent = 0.0;
+	for ( size_t i = 0; i < n; ++i ) {
+		_Item& it = items[ i ];
+		double dPos = dCursor + it.m_dMS;
+		if ( mainSize >= 0.0 && _IsReversed( s ) )
+			dPos = mainSize - dPos - it.m_dMain;
+		it.m_dPosMain = dPos;
+		dCursor += it.m_dMain + it.m_dMS + it.m_dME + dGap;
+		dContentExtent = _Max( dContentExtent, it.m_dPosMain + it.m_dMain + it.m_dME );
+	}
+
+	// cross positions
+	double dMaxBaseline = 0.0;
+	if ( eAlign == HM_CSS_ALIGN_BASELINE ) {
+		for ( size_t i = 0; i < n; ++i ) {
+			_Item& it = items[ i ];
+			it.m_dPosCross = it.m_dCS + _Baseline( it.m_pNode, ctx );   // baseline offset when parked at the margin
+			dMaxBaseline = _Max( dMaxBaseline, it.m_dPosCross );
+		}
+	}
+	for ( size_t i = 0; i < n; ++i ) {
+		_Item& it = items[ i ];
+		double dOuter = it.m_dCross + it.m_dCS + it.m_dCE;
+		if ( eAlign == HM_CSS_ALIGN_BASELINE )
+			it.m_dPosCross = dMaxBaseline - ( it.m_dPosCross - it.m_dCS );
+		else if ( eAlign == HM_CSS_ALIGN_CENTER )
+			it.m_dPosCross = it.m_dCS + ( dLineCross - dOuter ) / 2.0;
+		else if ( eAlign == HM_CSS_ALIGN_END )
+			it.m_dPosCross = dLineCross - dOuter + it.m_dCS;
+		else
+			it.m_dPosCross = it.m_dCS;   // stretch / start
+	}
+
+	// recurse
+	for ( size_t i = 0; i < n; ++i ) {
+		_Item& it = items[ i ];
+		hm_css_node* pChild = it.m_pNode;
+		double dX = bRow ? it.m_dPosMain : it.m_dPosCross;
+		double dY = bRow ? it.m_dPosCross : it.m_dPosMain;
+		if ( pChild->m_style.m_ePosition == HM_CSS_POSITION_RELATIVE ) {
+			double l = _Resolve( pChild->m_style.m_left, cw ), r = _Resolve( pChild->m_style.m_right, cw );
+			double t = _Resolve( pChild->m_style.m_top, ch ), b = _Resolve( pChild->m_style.m_bottom, ch );
+			if ( l >= 0.0 ) dX += l;
+			else if ( r >= 0.0 ) dX -= r;
+			if ( t >= 0.0 ) dY += t;
+			else if ( b >= 0.0 ) dY -= b;
+		}
+		pChild->m_dX = dX;
+		pChild->m_dY = dY;
+		_Layout( pChild, bRow ? it.m_dMain : it.m_dCross, bRow ? it.m_dCross : it.m_dMain, ctx );
+	}
+	// absolute children: sized by their own rules, anchored to the content box
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+		hm_css_node* pChild = pNode->m_containerChildren[ i ];
+		if ( pChild->m_style.m_eDisplay == HM_CSS_DISPLAY_NONE || pChild->m_style.m_ePosition != HM_CSS_POSITION_ABSOLUTE )
+			continue;
+		_Size sz = _Intrinsic( pChild, ctx, cw, ch );
+		double w = sz.m_dW, h = sz.m_dH;
+		double dX = _Resolve( pChild->m_style.m_left, cw ), dY = _Resolve( pChild->m_style.m_top, ch );
+		if ( dX < 0.0 && _Resolve( pChild->m_style.m_right, cw ) >= 0.0 )
+			dX = cw - w - _Resolve( pChild->m_style.m_right, cw );
+		if ( dY < 0.0 && _Resolve( pChild->m_style.m_bottom, ch ) >= 0.0 )
+			dY = ch - h - _Resolve( pChild->m_style.m_bottom, ch );
+		pChild->m_dX = dX < 0.0 ? 0.0 : dX;
+		pChild->m_dY = dY < 0.0 ? 0.0 : dY;
+		_Layout( pChild, w, h, ctx );
+	}
+	if ( bScroll )
+		pNode->m_dContentH = dContentExtent;   // laid-out content, not the visible box
+}
+
+//////////////////////////////////////////////////////////////////////////
+// metrics
+hm_css_text_size hm_css_metrics_fake::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW ) {
+	hm_css_text_size r;
+	double dEm = 0.0;
+	for ( ; szText && *szText; ++szText ) {
+		unsigned short c = *szText;
+		dEm += ( c >= 0x20 && c < 0x80 ) ? 0.5 : 1.0;
+	}
+	r.m_dW = dEm * dblFontPx;
+	if ( dblMaxW >= 0.0 && r.m_dW > dblMaxW )
+		r.m_dW = dblMaxW;
+	r.m_dH = dblFontPx * 1.4;
+	return r;
+}
+
+// GDI+ metrics: fonts are cached per ( px size, weight ) and measured on a
+// NULL-DC graphics ( the engine's text path does the same ).
+namespace {
+struct _GdiFontKey {
+	int m_nPx;
+	int m_nBold;
+	_GdiFontKey() : m_nPx( 0 ), m_nBold( 0 ) {}
+	bool operator<( const _GdiFontKey& o ) const {
+		if ( m_nPx != o.m_nPx ) return m_nPx < o.m_nPx;
+		return m_nBold < o.m_nBold;
+	}
+};
+struct _GdiMetrics {
+	std::map< _GdiFontKey, hm_rs_rawres_font* > m_mapFonts;
+	~_GdiMetrics() {
+		std::map< _GdiFontKey, hm_rs_rawres_font* >::iterator it = m_mapFonts.begin();
+		for ( ; it != m_mapFonts.end(); ++it )
+			delete it->second;
+		m_mapFonts.clear();
+	}
+};
+}
+
+hm_css_metrics_gdiplus::hm_css_metrics_gdiplus()
+: m_pImpl( new _GdiMetrics() ) {
+}
+
+hm_css_metrics_gdiplus::~hm_css_metrics_gdiplus() {
+	delete ( _GdiMetrics* )m_pImpl;
+	m_pImpl = NULL;
+}
+
+hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW ) {
+	hm_css_text_size r;
+	if ( !szText || !m_pImpl )
+		return r;
+	_GdiMetrics* pImpl = ( _GdiMetrics* )m_pImpl;
+	_GdiFontKey key;
+	key.m_nPx = (int)_Max( 1.0, dblFontPx + 0.5 );
+	key.m_nBold = nWeight >= 600 ? 1 : 0;
+	hm_rs_rawres_font* pFont = NULL;
+	std::map< _GdiFontKey, hm_rs_rawres_font* >::iterator it = pImpl->m_mapFonts.find( key );
+	if ( it == pImpl->m_mapFonts.end() ) {
+		hm_rs_font_param param;
+		param.m_strFaceName = _T( "Microsoft YaHei UI" );
+		param.m_uSize = (unsigned int)key.m_nPx;
+		param.m_uFlagSizeUnit = FONTUNIT_PIXEL;
+		param.m_uFlagStyle = key.m_nBold ? FONTSTYLE_BOLD : FONTSTYLE_REGULAR;
+		pFont = new hm_rs_rawres_font( param );
+		pImpl->m_mapFonts[ key ] = pFont;
+	} else {
+		pFont = it->second;
+	}
+	Gdiplus::Font* pGPFont = pFont->getGPFont();
+	if ( !pGPFont )
+		return r;
+	Gdiplus::Graphics graphics( (HDC)NULL );
+	Gdiplus::RectF rcLayout( 0.0f, 0.0f, (Gdiplus::REAL)( dblMaxW >= 0.0 ? dblMaxW : 1.0e6f ), 1.0e6f );
+	Gdiplus::StringFormat sf;
+	sf.SetFormatFlags( Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsMeasureTrailingSpaces );
+	Gdiplus::RectF rcBounds;
+	Gdiplus::Status st = graphics.MeasureString( szText, -1, pGPFont, rcLayout, &sf, &rcBounds );
+	if ( st == Gdiplus::Ok ) {
+		r.m_dW = ceil( rcBounds.GetRight() );
+		if ( dblMaxW >= 0.0 && r.m_dW > dblMaxW )
+			r.m_dW = dblMaxW;
+	}
+	r.m_dH = pGPFont->GetHeight( &graphics );
+	pFont->freeGPFont();
+	return r;
+}
+
+//////////////////////////////////////////////////////////////////////////
+bool HMLIB_API hm_css_layout( hm_css_node* pRoot, double dblViewportW, double dblViewportH,
+                              const hm_css_layout_ctx& ctx ) {
+	if ( !pRoot || !ctx.m_pMetrics )
+		return false;
+	pRoot->m_dX = 0.0;
+	pRoot->m_dY = 0.0;
+	if ( pRoot->m_style.m_eDisplay == HM_CSS_DISPLAY_NONE ) {
+		pRoot->m_dW = pRoot->m_dH = 0.0;
+		return true;
+	}
+	_Layout( pRoot, dblViewportW, dblViewportH, ctx );
+	return true;
+}

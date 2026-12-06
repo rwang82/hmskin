@@ -1,0 +1,967 @@
+#include "stdafx.h"
+#include "win\wcmp\hm_wxss.h"
+#include <math.h>
+#include <assert.h>
+#include <algorithm>
+
+//////////////////////////////////////////////////////////////////////////
+// hm_css_style
+hm_css_style::hm_css_style() {
+	Reset();
+}
+
+void hm_css_style::Reset() {
+	m_eDisplay = HM_CSS_DISPLAY_BLOCK;
+	m_eFlexDirection = HM_CSS_FLEX_ROW;
+	m_eJustifyContent = HM_CSS_JUSTIFY_START;
+	m_eAlignItems = HM_CSS_ALIGN_STRETCH;
+	m_ePosition = HM_CSS_POSITION_STATIC;
+	m_eBoxSizing = HM_CSS_CONTENT_BOX;
+	m_eOverflowX = HM_CSS_OVERFLOW_VISIBLE;
+	m_eOverflowY = HM_CSS_OVERFLOW_VISIBLE;
+	m_eWhiteSpace = HM_CSS_WHITE_SPACE_NORMAL;
+	m_eTextAlign = HM_CSS_TEXT_ALIGN_LEFT;
+	m_bTextEllipsis = false;
+	m_left = hm_css_len::Auto();
+	m_top = hm_css_len::Auto();
+	m_right = hm_css_len::Auto();
+	m_bottom = hm_css_len::Auto();
+	m_width = hm_css_len::Auto();
+	m_height = hm_css_len::Auto();
+	m_minWidth = hm_css_len::Auto();
+	m_maxWidth = hm_css_len::Auto();
+	m_minHeight = hm_css_len::Auto();
+	m_maxHeight = hm_css_len::Auto();
+	m_margin.m_left = m_margin.m_top = m_margin.m_right = m_margin.m_bottom = hm_css_len::Px( 0 );
+	m_padding.m_left = m_padding.m_top = m_padding.m_right = m_padding.m_bottom = hm_css_len::Px( 0 );
+	m_dFlexGrow = 0.0;
+	m_dFlexShrink = 1.0;
+	m_flexBasis = hm_css_len::Auto();
+	m_dFontSize = 16.0;
+	m_nFontWeight = 400;
+	m_dLineHeight = 0.0;
+	m_clrText = RGB( 0, 0, 0 );
+	m_clrBackground = RGB( 0, 0, 0 );
+	m_bBackground = false;
+	m_dBorderRadius = 0.0;
+	m_dOpacity = 1.0;
+	m_mapVars.clear();
+}
+
+//////////////////////////////////////////////////////////////////////////
+// hm_css_node
+hm_css_node::hm_css_node()
+: m_bScrollY( false )
+, m_pParent( NULL )
+, m_dX( 0.0 ), m_dY( 0.0 ), m_dW( 0.0 ), m_dH( 0.0 )
+, m_dContentW( 0.0 ), m_dContentH( 0.0 ) {
+}
+
+hm_css_node::~hm_css_node() {
+	for ( size_t i = 0; i < m_containerChildren.size(); ++i )
+		delete m_containerChildren[ i ];
+	m_containerChildren.clear();
+}
+
+hm_css_node* hm_css_node::AddChild() {
+	hm_css_node* pChild = new hm_css_node();
+	pChild->m_pParent = this;
+	m_containerChildren.push_back( pChild );
+	return pChild;
+}
+
+bool hm_css_node::HasClass( const hm_wxss_string& strCls ) const {
+	for ( size_t i = 0; i < m_containerCls.size(); ++i ) {
+		if ( m_containerCls[ i ] == strCls )
+			return true;
+	}
+	return false;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// text helpers
+static void _Trim( hm_wxss_string& str ) {
+	size_t s = str.find_first_not_of( _T(" \t\r\n\f") );
+	if ( s == hm_wxss_string::npos ) {
+		str.clear();
+		return;
+	}
+	size_t e = str.find_last_not_of( _T(" \t\r\n\f") );
+	str = str.substr( s, e - s + 1 );
+}
+
+static bool _IsSpace( TCHAR c ) {
+	return c == _T(' ') || c == _T('\t') || c == _T('\r') || c == _T('\n') || c == _T('\f');
+}
+
+static std::string _Narrow( const hm_wxss_string& str ) {
+	std::string s;
+	for ( size_t i = 0; i < str.size(); ++i )
+		s += (char)( (unsigned short)str[ i ] & 0xFF );
+	return s;
+}
+
+// split by a separator that is not inside quotes / parentheses
+static void _SplitTopLevel( const hm_wxss_string& str, TCHAR sep, std::vector< hm_wxss_string >& out ) {
+	int depth = 0;
+	TCHAR quote = 0;
+	hm_wxss_string cur;
+	for ( size_t i = 0; i < str.size(); ++i ) {
+		TCHAR c = str[ i ];
+		if ( quote ) {
+			if ( c == _T('\\') && i + 1 < str.size() ) {
+				cur += c;
+				cur += str[ ++i ];
+				continue;
+			}
+			if ( c == quote )
+				quote = 0;
+			cur += c;
+			continue;
+		}
+		if ( c == _T('"') || c == _T('\'') )
+			quote = c;
+		else if ( c == _T('(' ) )
+			++depth;
+		else if ( c == _T(')') )
+			--depth;
+		if ( c == sep && depth == 0 ) {
+			_Trim( cur );
+			if ( !cur.empty() )
+				out.push_back( cur );
+			cur.clear();
+			continue;
+		}
+		cur += c;
+	}
+	_Trim( cur );
+	if ( !cur.empty() )
+		out.push_back( cur );
+}
+
+static void _StripComments( const hm_wxss_string& src, hm_wxss_string& dst ) {
+	dst.clear();
+	for ( size_t i = 0; i < src.size(); ++i ) {
+		if ( src[ i ] == _T('/') && i + 1 < src.size() && src[ i + 1 ] == _T('*') ) {
+			size_t e = src.find( _T("*/"), i + 2 );
+			if ( e == hm_wxss_string::npos )
+				return;
+			dst += _T(' ');
+			i = e + 1;
+			continue;
+		}
+		dst += src[ i ];
+	}
+}
+
+static bool _ParseNumber( const hm_wxss_string& str, double& dOut ) {
+	if ( str.empty() )
+		return false;
+	TCHAR* end = NULL;
+	double d = _tcstod( str.c_str(), &end );
+	if ( end == str.c_str() )
+		return false;
+	while ( *end && _IsSpace( *end ) )
+		++end;
+	if ( *end )
+		return false;
+	dOut = d;
+	return true;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// selectors
+static int _ParseCompound( hm_wxss_string str, hm_wxss_compound& part ) {
+	// tag / .class / .a.b - anything else ( id, pseudo, attribute, * ) is unsupported
+	_Trim( str );
+	int nSpec = 0;
+	size_t i = 0;
+	while ( i < str.size() ) {
+		if ( str[ i ] == _T('.') ) {
+			size_t s = ++i;
+			while ( i < str.size() && ( _istalnum( (unsigned char)str[ i ] ) || str[ i ] == _T('-') || str[ i ] == _T('_') || (unsigned short)str[ i ] > 127 ) )
+				++i;
+			if ( i == s )
+				return -1;
+			part.m_containerCls.push_back( str.substr( s, i - s ) );
+			nSpec += 10;
+		} else if ( _istalpha( (unsigned char)str[ i ] ) || str[ i ] == _T('-') ) {
+			size_t s = i;
+			while ( i < str.size() && ( _istalnum( (unsigned char)str[ i ] ) || str[ i ] == _T('-') ) )
+				++i;
+			if ( !part.m_strTag.empty() )
+				return -1;
+			part.m_strTag = str.substr( s, i - s );
+			nSpec += 1;
+		} else {
+			return -1;
+		}
+	}
+	return nSpec;
+}
+
+static bool _ParseSelector( const hm_wxss_string& str, hm_wxss_selector& sel ) {
+	// descendant combinator only: ".a .b", "view", "page", ".weui-navigation-bar .android"
+	std::vector< hm_wxss_string > parts;
+	hm_wxss_string cur;
+	for ( size_t i = 0; i < str.size(); ++i ) {
+		TCHAR c = str[ i ];
+		if ( _IsSpace( c ) ) {
+			if ( !cur.empty() ) {
+				parts.push_back( cur );
+				cur.clear();
+			}
+			continue;
+		}
+		if ( c == _T('>') || c == _T('+') || c == _T('~') || c == _T('*') || c == _T('[') || c == _T(':') || c == _T('#') )
+			return false;
+		cur += c;
+	}
+	if ( !cur.empty() )
+		parts.push_back( cur );
+	if ( parts.empty() )
+		return false;
+	sel.m_containerParts.clear();
+	sel.m_nSpecificity = 0;
+	for ( size_t i = 0; i < parts.size(); ++i ) {
+		hm_wxss_compound part;
+		int n = _ParseCompound( parts[ i ], part );
+		if ( n < 0 )
+			return false;
+		sel.m_nSpecificity += n;
+		sel.m_containerParts.push_back( part );
+	}
+	return true;
+}
+
+static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& part ) {
+	if ( !part.m_strTag.empty() && pNode->m_strTag != part.m_strTag )
+		return false;
+	for ( size_t i = 0; i < part.m_containerCls.size(); ++i ) {
+		if ( !pNode->HasClass( part.m_containerCls[ i ] ) )
+			return false;
+	}
+	return true;
+}
+
+static bool _MatchSelector( const hm_css_node* pNode, const hm_wxss_selector& sel ) {
+	if ( sel.m_containerParts.empty() )
+		return false;
+	if ( !_MatchCompound( pNode, sel.m_containerParts.back() ) )
+		return false;
+	// ancestors, right to left
+	const hm_css_node* pAnc = pNode->m_pParent;
+	for ( int i = (int)sel.m_containerParts.size() - 2; i >= 0; --i ) {
+		while ( pAnc && !_MatchCompound( pAnc, sel.m_containerParts[ i ] ) )
+			pAnc = pAnc->m_pParent;
+		if ( !pAnc )
+			return false;
+		pAnc = pAnc->m_pParent;
+	}
+	return true;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// values
+static bool _ResolveVar( const hm_wxss_string& str, const hm_wxss_var_map* pVars, hm_wxss_string& out );
+
+// substitute every var(--x) in str with its value ( nested fallbacks unsupported )
+static bool _ResolveVar( const hm_wxss_string& str, const hm_wxss_var_map* pVars, hm_wxss_string& out ) {
+	out = str;
+	size_t pos = 0;
+	while ( ( pos = out.find( _T("var("), pos ) ) != hm_wxss_string::npos ) {
+		size_t e = out.find( _T(')'), pos );
+		if ( e == hm_wxss_string::npos )
+			return false;
+		hm_wxss_string name = out.substr( pos + 4, e - pos - 4 );
+		_Trim( name );
+		hm_wxss_string val;
+		bool bFound = false;
+		if ( pVars ) {
+			hm_wxss_var_map::const_iterator it = pVars->find( name );
+			if ( it != pVars->end() ) {
+				val = it->second;
+				bFound = true;
+			}
+		}
+		if ( !bFound ) {
+			size_t comma = name.find( _T(',') );
+			if ( comma != hm_wxss_string::npos ) {
+				val = name.substr( comma + 1 );
+				_Trim( val );
+				bFound = !val.empty();
+			}
+		}
+		if ( !bFound )
+			return false;
+		out.replace( pos, e - pos + 1, val );
+		pos += val.size();
+	}
+	return true;
+}
+
+// calc( a + b - c ): terms are lengths ( rpx / px / 0 / env() ), no percent
+static bool _ParseCalc( const hm_wxss_string& inner, const hm_wxss_ctx& ctx, hm_css_len& len ) {
+	hm_wxss_string expr = inner;
+	// env( ... ) -> 0 ( desktop skins have no safe area )
+	for ( ; ; ) {
+		size_t p = expr.find( _T("env(") );
+		if ( p == hm_wxss_string::npos )
+			break;
+		size_t e = expr.find( _T(')'), p );
+		if ( e == hm_wxss_string::npos )
+			return false;
+		expr.replace( p, e - p + 1, _T("0") );
+	}
+	double dTotal = 0.0;
+	double dSign = 1.0;
+	size_t i = 0;
+	int nTerms = 0;
+	while ( i < expr.size() ) {
+		TCHAR c = expr[ i ];
+		if ( _IsSpace( c ) ) {
+			++i;
+			continue;
+		}
+		if ( c == _T('+') ) {
+			dSign = 1.0;
+			++i;
+			continue;
+		}
+		if ( c == _T('-') ) {
+			dSign = -1.0;
+			++i;
+			continue;
+		}
+		size_t s = i;
+		while ( i < expr.size() && !_IsSpace( expr[ i ] ) && expr[ i ] != _T('+') && expr[ i ] != _T('-') )
+			++i;
+		hm_wxss_string term = expr.substr( s, i - s );
+		hm_css_len l;
+		if ( !hm_wxss_parse_len( term, ctx, l ) || !l.IsPx() )
+			return false;
+		dTotal += dSign * l.m_dValue;
+		++nTerms;
+	}
+	if ( nTerms == 0 )
+		return false;
+	len = hm_css_len::Px( dTotal );
+	return true;
+}
+
+bool HMLIB_API hm_wxss_parse_len( const hm_wxss_string& strValue, const hm_wxss_ctx& ctx, hm_css_len& len ) {
+	hm_wxss_string v;
+	if ( !_ResolveVar( strValue, ctx.m_pVars, v ) )
+		return false;
+	_Trim( v );
+	if ( v.empty() )
+		return false;
+	if ( v == _T("auto") ) {
+		len = hm_css_len::Auto();
+		return true;
+	}
+	if ( v.size() > 5 && v.compare( 0, 5, _T("calc(") ) == 0 && v[ v.size() - 1 ] == _T(')') )
+		return _ParseCalc( v.substr( 5, v.size() - 6 ), ctx, len );
+	if ( v.size() > 4 && v.compare( 0, 4, _T("env(") ) == 0 && v[ v.size() - 1 ] == _T(')') ) {
+		len = hm_css_len::Px( 0 );
+		return true;
+	}
+	double dNum = 0.0;
+	if ( _ParseNumber( v, dNum ) ) {
+		if ( dNum != 0.0 )
+			return false;   // a non-zero length needs a unit
+		len = hm_css_len::Px( 0 );
+		return true;
+	}
+	// number + unit
+	size_t i = 0;
+	if ( v[ i ] == _T('-') || v[ i ] == _T('+') )
+		++i;
+	size_t s = i;
+	while ( i < v.size() && ( _istdigit( (unsigned char)v[ i ] ) || v[ i ] == _T('.') ) )
+		++i;
+	if ( i == s )
+		return false;
+	dNum = _tcstod( v.substr( 0, i ).c_str(), NULL );
+	hm_wxss_string unit = v.substr( i );
+	_Trim( unit );
+	if ( unit == _T("rpx") ) {
+		if ( ctx.m_dDesignWidth <= 0.0 )
+			return false;
+		len = hm_css_len::Px( dNum * ctx.m_dDesignWidth / 750.0 );
+		return true;
+	}
+	if ( unit == _T("px") ) {
+		len = hm_css_len::Px( dNum );
+		return true;
+	}
+	if ( unit == _T("%") ) {
+		len = hm_css_len::Pct( dNum );
+		return true;
+	}
+	if ( unit == _T("vh") && ctx.m_dViewportH > 0.0 ) {
+		len = hm_css_len::Px( dNum * ctx.m_dViewportH / 100.0 );
+		return true;
+	}
+	if ( unit == _T("vw") && ctx.m_dDesignWidth > 0.0 ) {
+		len = hm_css_len::Px( dNum * ctx.m_dDesignWidth / 100.0 );
+		return true;
+	}
+	return false;
+}
+
+struct _NAMEDCOLOR { const TCHAR* m_szName; COLORREF m_clr; };
+static const _NAMEDCOLOR s_aryNamedColors[] = {
+	{ _T("black"), RGB( 0, 0, 0 ) }, { _T("white"), RGB( 255, 255, 255 ) },
+	{ _T("red"), RGB( 255, 0, 0 ) }, { _T("green"), RGB( 0, 128, 0 ) },
+	{ _T("blue"), RGB( 0, 0, 255 ) }, { _T("gray"), RGB( 128, 128, 128 ) },
+	{ _T("grey"), RGB( 128, 128, 128 ) }, { _T("orange"), RGB( 255, 165, 0 ) },
+	{ _T("yellow"), RGB( 255, 255, 0 ) }, { _T("purple"), RGB( 128, 0, 128 ) },
+	{ _T("pink"), RGB( 255, 192, 203 ) }, { _T("transparent"), RGB( 0, 0, 0 ) },
+	{ NULL, 0 } };
+
+static int _HexDigit( TCHAR c ) {
+	if ( c >= _T('0') && c <= _T('9') ) return c - _T('0');
+	if ( c >= _T('a') && c <= _T('f') ) return c - _T('a') + 10;
+	if ( c >= _T('A') && c <= _T('F') ) return c - _T('A') + 10;
+	return -1;
+}
+
+bool HMLIB_API hm_wxss_parse_color( const hm_wxss_string& strValue, COLORREF& clr ) {
+	hm_wxss_string v = strValue;
+	_Trim( v );
+	if ( v.empty() || v[ 0 ] == _T('#') ) {
+		if ( v.size() == 4 ) {
+			int r = _HexDigit( v[ 1 ] ), g = _HexDigit( v[ 2 ] ), b = _HexDigit( v[ 3 ] );
+			if ( r < 0 || g < 0 || b < 0 )
+				return false;
+			clr = RGB( r * 17, g * 17, b * 17 );
+			return true;
+		}
+		if ( v.size() == 7 ) {
+			int r = ( _HexDigit( v[ 1 ] ) << 4 ) | _HexDigit( v[ 2 ] );
+			int g = ( _HexDigit( v[ 3 ] ) << 4 ) | _HexDigit( v[ 4 ] );
+			int b = ( _HexDigit( v[ 5 ] ) << 4 ) | _HexDigit( v[ 6 ] );
+			if ( r < 0 || g < 0 || b < 0 )
+				return false;
+			clr = RGB( r, g, b );
+			return true;
+		}
+		return false;
+	}
+	if ( v.compare( 0, 4, _T("rgb(") ) == 0 || v.compare( 0, 5, _T("rgba(") ) == 0 ) {
+		size_t off = ( v[ 3 ] == _T('(') ) ? 4 : 5;
+		std::vector< hm_wxss_string > parts;
+		_SplitTopLevel( v.substr( off ), _T(','), parts );
+		if ( parts.size() < 3 )
+			return false;
+		double r = 0, g = 0, b = 0;
+		if ( !_ParseNumber( parts[ 0 ], r ) || !_ParseNumber( parts[ 1 ], g ) || !_ParseNumber( parts[ 2 ], b ) )
+			return false;
+		clr = RGB( (int)r, (int)g, (int)b );
+		return true;
+	}
+	for ( int i = 0; s_aryNamedColors[ i ].m_szName; ++i ) {
+		if ( v == s_aryNamedColors[ i ].m_szName ) {
+			clr = s_aryNamedColors[ i ].m_clr;
+			return true;
+		}
+	}
+	return false;
+}
+
+// 1-4 value shorthand -> left / top / right / bottom ( CSS order )
+static bool _ParseEdges( const hm_wxss_string& strValue, const hm_wxss_ctx& ctx, hm_css_edges& edges ) {
+	std::vector< hm_wxss_string > parts;
+	_SplitTopLevel( strValue, _T(' '), parts );
+	if ( parts.empty() || parts.size() > 4 )
+		return false;
+	hm_css_len v[ 4 ];
+	for ( size_t i = 0; i < parts.size(); ++i ) {
+		if ( !hm_wxss_parse_len( parts[ i ], ctx, v[ i ] ) )
+			return false;
+	}
+	if ( parts.size() == 1 ) {
+		edges.m_left = edges.m_top = edges.m_right = edges.m_bottom = v[ 0 ];
+	} else if ( parts.size() == 2 ) {
+		edges.m_top = edges.m_bottom = v[ 0 ];
+		edges.m_left = edges.m_right = v[ 1 ];
+	} else if ( parts.size() == 3 ) {
+		edges.m_top = v[ 0 ];
+		edges.m_left = edges.m_right = v[ 1 ];
+		edges.m_bottom = v[ 2 ];
+	} else {
+		edges.m_top = v[ 0 ];
+		edges.m_right = v[ 1 ];
+		edges.m_bottom = v[ 2 ];
+		edges.m_left = v[ 3 ];
+	}
+	return true;
+}
+
+static hm_wxss_string _Lower( const hm_wxss_string& s ) {
+	hm_wxss_string r = s;
+	for ( size_t i = 0; i < r.size(); ++i )
+		r[ i ] = (TCHAR)_totlower( (unsigned char)r[ i ] );
+	return r;
+}
+
+bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const hm_wxss_string& strValue,
+                                           const hm_wxss_ctx& ctx, hm_css_style& style,
+                                           std::vector< std::string>* pDiagnostics ) {
+	hm_wxss_string name = _Lower( strName );
+	hm_wxss_string value;
+	if ( !_ResolveVar( strValue, ctx.m_pVars, value ) )
+		return false;
+	_Trim( value );
+	bool bOk = true;
+	if ( name == _T("display") ) {
+		if ( value == _T("flex") ) style.m_eDisplay = HM_CSS_DISPLAY_FLEX;
+		else if ( value == _T("none") ) style.m_eDisplay = HM_CSS_DISPLAY_NONE;
+		else if ( value == _T("block") || value == _T("inline") || value == _T("inline-block") ) style.m_eDisplay = HM_CSS_DISPLAY_BLOCK;
+		else bOk = false;
+	} else if ( name == _T("flex-direction") ) {
+		if ( value == _T("row") ) style.m_eFlexDirection = HM_CSS_FLEX_ROW;
+		else if ( value == _T("row-reverse") ) style.m_eFlexDirection = HM_CSS_FLEX_ROW_REVERSE;
+		else if ( value == _T("column") ) style.m_eFlexDirection = HM_CSS_FLEX_COLUMN;
+		else if ( value == _T("column-reverse") ) style.m_eFlexDirection = HM_CSS_FLEX_COLUMN_REVERSE;
+		else bOk = false;
+	} else if ( name == _T("justify-content") ) {
+		if ( value == _T("flex-start") || value == _T("start") ) style.m_eJustifyContent = HM_CSS_JUSTIFY_START;
+		else if ( value == _T("flex-end") || value == _T("end") ) style.m_eJustifyContent = HM_CSS_JUSTIFY_END;
+		else if ( value == _T("center") ) style.m_eJustifyContent = HM_CSS_JUSTIFY_CENTER;
+		else if ( value == _T("space-between") ) style.m_eJustifyContent = HM_CSS_JUSTIFY_BETWEEN;
+		else if ( value == _T("space-around") ) style.m_eJustifyContent = HM_CSS_JUSTIFY_AROUND;
+		else bOk = false;
+	} else if ( name == _T("align-items") ) {
+		if ( value == _T("stretch") ) style.m_eAlignItems = HM_CSS_ALIGN_STRETCH;
+		else if ( value == _T("flex-start") || value == _T("start") ) style.m_eAlignItems = HM_CSS_ALIGN_START;
+		else if ( value == _T("flex-end") || value == _T("end") ) style.m_eAlignItems = HM_CSS_ALIGN_END;
+		else if ( value == _T("center") ) style.m_eAlignItems = HM_CSS_ALIGN_CENTER;
+		else if ( value == _T("baseline") ) style.m_eAlignItems = HM_CSS_ALIGN_BASELINE;
+		else bOk = false;
+	} else if ( name == _T("position") ) {
+		if ( value == _T("static") ) style.m_ePosition = HM_CSS_POSITION_STATIC;
+		else if ( value == _T("relative") ) style.m_ePosition = HM_CSS_POSITION_RELATIVE;
+		else if ( value == _T("absolute") || value == _T("fixed") ) style.m_ePosition = HM_CSS_POSITION_ABSOLUTE;
+		else bOk = false;
+	} else if ( name == _T("box-sizing") ) {
+		if ( value == _T("border-box") ) style.m_eBoxSizing = HM_CSS_BORDER_BOX;
+		else if ( value == _T("content-box") ) style.m_eBoxSizing = HM_CSS_CONTENT_BOX;
+		else bOk = false;
+	} else if ( name == _T("overflow") || name == _T("overflow-x") || name == _T("overflow-y") ) {
+		HM_CSS_OVERFLOW e;
+		if ( value == _T("visible") ) e = HM_CSS_OVERFLOW_VISIBLE;
+		else if ( value == _T("hidden") ) e = HM_CSS_OVERFLOW_HIDDEN;
+		else if ( value == _T("scroll") || value == _T("auto") ) e = HM_CSS_OVERFLOW_SCROLL;
+		else { bOk = false; e = HM_CSS_OVERFLOW_VISIBLE; }
+		if ( bOk ) {
+			if ( name == _T("overflow") ) style.m_eOverflowX = style.m_eOverflowY = e;
+			else if ( name == _T("overflow-x") ) style.m_eOverflowX = e;
+			else style.m_eOverflowY = e;
+		}
+	} else if ( name == _T("white-space") ) {
+		if ( value == _T("nowrap") ) style.m_eWhiteSpace = HM_CSS_WHITE_SPACE_NOWRAP;
+		else if ( value == _T("normal") ) style.m_eWhiteSpace = HM_CSS_WHITE_SPACE_NORMAL;
+		else bOk = false;
+	} else if ( name == _T("text-overflow") ) {
+		if ( value == _T("ellipsis") ) style.m_bTextEllipsis = true;
+		else if ( value == _T("clip") ) style.m_bTextEllipsis = false;
+		else bOk = false;
+	} else if ( name == _T("text-align") ) {
+		if ( value == _T("left") ) style.m_eTextAlign = HM_CSS_TEXT_ALIGN_LEFT;
+		else if ( value == _T("center") ) style.m_eTextAlign = HM_CSS_TEXT_ALIGN_CENTER;
+		else if ( value == _T("right") ) style.m_eTextAlign = HM_CSS_TEXT_ALIGN_RIGHT;
+		else bOk = false;
+	} else if ( name == _T("left") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_left );
+	} else if ( name == _T("top") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_top );
+	} else if ( name == _T("right") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_right );
+	} else if ( name == _T("bottom") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_bottom );
+	} else if ( name == _T("width") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_width );
+	} else if ( name == _T("height") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_height );
+	} else if ( name == _T("min-width") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_minWidth );
+	} else if ( name == _T("max-width") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_maxWidth );
+	} else if ( name == _T("min-height") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_minHeight );
+	} else if ( name == _T("max-height") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_maxHeight );
+	} else if ( name == _T("margin") ) {
+		bOk = _ParseEdges( value, ctx, style.m_margin );
+	} else if ( name == _T("margin-left") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_margin.m_left );
+	} else if ( name == _T("margin-top") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_margin.m_top );
+	} else if ( name == _T("margin-right") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_margin.m_right );
+	} else if ( name == _T("margin-bottom") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_margin.m_bottom );
+	} else if ( name == _T("padding") ) {
+		bOk = _ParseEdges( value, ctx, style.m_padding );
+	} else if ( name == _T("padding-left") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_padding.m_left );
+	} else if ( name == _T("padding-top") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_padding.m_top );
+	} else if ( name == _T("padding-right") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_padding.m_right );
+	} else if ( name == _T("padding-bottom") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_padding.m_bottom );
+	} else if ( name == _T("flex") ) {
+		// none | <grow> | <grow> <shrink> | <grow> <shrink> <basis>; a bare number is "1 1 0%"
+		if ( value == _T("none") ) {
+			style.m_dFlexGrow = 0.0;
+			style.m_dFlexShrink = 0.0;
+			style.m_flexBasis = hm_css_len::Auto();
+		} else {
+			std::vector< hm_wxss_string > parts;
+			_SplitTopLevel( value, _T(' '), parts );
+			if ( parts.empty() || parts.size() > 3 ) {
+				bOk = false;
+			} else {
+				double dGrow = 0.0, dShrink = 1.0;
+				bOk = _ParseNumber( parts[ 0 ], dGrow );
+				if ( bOk && parts.size() >= 2 )
+					bOk = _ParseNumber( parts[ 1 ], dShrink );
+				if ( bOk ) {
+					style.m_dFlexGrow = dGrow;
+					style.m_dFlexShrink = dShrink;
+					if ( parts.size() == 3 ) {
+						hm_css_len basis;
+						bOk = hm_wxss_parse_len( parts[ 2 ], ctx, basis );
+						if ( bOk )
+							style.m_flexBasis = basis;
+					} else {
+						style.m_flexBasis = hm_css_len::Pct( 0 );
+					}
+				}
+			}
+		}
+	} else if ( name == _T("flex-grow") ) {
+		bOk = _ParseNumber( value, style.m_dFlexGrow );
+	} else if ( name == _T("flex-shrink") ) {
+		bOk = _ParseNumber( value, style.m_dFlexShrink );
+	} else if ( name == _T("flex-basis") ) {
+		bOk = hm_wxss_parse_len( value, ctx, style.m_flexBasis );
+	} else if ( name == _T("font-size") ) {
+		hm_css_len l;
+		bOk = hm_wxss_parse_len( value, ctx, l ) && l.IsPx();
+		if ( bOk )
+			style.m_dFontSize = l.m_dValue;
+	} else if ( name == _T("font-weight") ) {
+		if ( value == _T("bold") ) style.m_nFontWeight = 700;
+		else if ( value == _T("normal") ) style.m_nFontWeight = 400;
+		else {
+			double d = 0.0;
+			bOk = _ParseNumber( value, d );
+			if ( bOk )
+				style.m_nFontWeight = (int)d;
+		}
+	} else if ( name == _T("line-height") ) {
+		if ( value == _T("normal") ) {
+			style.m_dLineHeight = 0.0;
+		} else {
+			double d = 0.0;
+			if ( _ParseNumber( value, d ) ) {
+				// unitless multiplier of the font size
+				style.m_dLineHeight = -d;
+			} else {
+				hm_css_len l;
+				bOk = hm_wxss_parse_len( value, ctx, l ) && l.IsPx();
+				if ( bOk )
+					style.m_dLineHeight = l.m_dValue;
+			}
+		}
+	} else if ( name == _T("color") ) {
+		bOk = hm_wxss_parse_color( value, style.m_clrText );
+	} else if ( name == _T("background") || name == _T("background-color") ) {
+		if ( value == _T("transparent") ) {
+			style.m_bBackground = false;
+			if ( name == _T("background") )
+				style.m_strBackgroundImage.clear();
+		} else if ( value.size() > 4 && value.compare( 0, 4, _T("url(") ) == 0 ) {
+			style.m_strBackgroundImage = value.substr( 4, value.size() - 5 );
+		} else {
+			COLORREF clr = 0;
+			bOk = hm_wxss_parse_color( value, clr );
+			if ( bOk ) {
+				style.m_clrBackground = clr;
+				style.m_bBackground = true;
+			}
+		}
+	} else if ( name == _T("background-image") ) {
+		if ( value == _T("none") )
+			style.m_strBackgroundImage.clear();
+		else if ( value.size() > 4 && value.compare( 0, 4, _T("url(") ) == 0 )
+			style.m_strBackgroundImage = value.substr( 4, value.size() - 5 );
+		else
+			bOk = false;
+	} else if ( name == _T("border-radius") ) {
+		std::vector< hm_wxss_string > parts;
+		_SplitTopLevel( value, _T(' '), parts );
+		hm_css_len l;
+		bOk = !parts.empty() && hm_wxss_parse_len( parts[ 0 ], ctx, l ) && l.IsPx();
+		if ( bOk )
+			style.m_dBorderRadius = l.m_dValue;
+	} else if ( name == _T("opacity") ) {
+		bOk = _ParseNumber( value, style.m_dOpacity );
+	} else if ( name == _T("box-shadow") ) {
+		style.m_strBoxShadow = value;   // rendering only ( step 2 )
+	} else if ( name == _T("font-family") || name == _T("background-size") || name == _T("background-repeat")
+	            || name == _T("background-position") || name == _T("transition") || name == _T("animation")
+	            || name == _T("transform") || name == _T("-webkit-mask") || name == _T("mask") || name == _T("mask-size")
+	            || name == _T("border") || name == _T("animation-fill-mode") || name == _T("animation-iteration-count") ) {
+		// known, not part of the layout: accepted silently ( kept out of the diagnostics )
+	} else {
+		bOk = false;
+	}
+	if ( !bOk && pDiagnostics ) {
+		std::string s = "skipped '";
+		s += _Narrow( strName );
+		s += ": ";
+		s += _Narrow( strValue );
+		s += "'";
+		pDiagnostics->push_back( s );
+	}
+	return bOk;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// parser
+static void _ParseDeclarations( const hm_wxss_string& strBody, std::vector< hm_wxss_declaration>& out ) {
+	std::vector< hm_wxss_string > decls;
+	_SplitTopLevel( strBody, _T(';'), decls );
+	for ( size_t i = 0; i < decls.size(); ++i ) {
+		// the first top-level ':' splits name / value
+		int depth = 0;
+		TCHAR quote = 0;
+		size_t colon = hm_wxss_string::npos;
+		const hm_wxss_string& d = decls[ i ];
+		for ( size_t j = 0; j < d.size(); ++j ) {
+			TCHAR c = d[ j ];
+			if ( quote ) {
+				if ( c == quote )
+					quote = 0;
+				continue;
+			}
+			if ( c == _T('"') || c == _T('\'') )
+				quote = c;
+			else if ( c == _T('(' ) )
+				++depth;
+			else if ( c == _T(')') )
+				--depth;
+			else if ( c == _T(':') && depth == 0 ) {
+				colon = j;
+				break;
+			}
+		}
+		if ( colon == hm_wxss_string::npos )
+			continue;
+		hm_wxss_declaration decl;
+		decl.m_strName = d.substr( 0, colon );
+		decl.m_strValue = d.substr( colon + 1 );
+		_Trim( decl.m_strName );
+		_Trim( decl.m_strValue );
+		// !important is honored implicitly: later rules win anyway per order
+		hm_wxss_string lower = _Lower( decl.m_strValue );
+		size_t imp = lower.find( _T("!important") );
+		if ( imp != hm_wxss_string::npos ) {
+			decl.m_strValue = decl.m_strValue.substr( 0, imp );
+			_Trim( decl.m_strValue );
+		}
+		if ( !decl.m_strName.empty() && !decl.m_strValue.empty() )
+			out.push_back( decl );
+	}
+}
+
+static void _SkipAtRule( const hm_wxss_string& src, size_t& pos, hm_wxss_sheet& sheet, std::vector< std::string>& diags ) {
+	// @keyframes name { ... } / @media ... { ... } / @import ...;  - keyframes are kept, the rest skipped
+	size_t s = pos;
+	size_t brace = src.find( _T('{'), pos );
+	size_t semi = src.find( _T(';'), pos );
+	if ( brace == hm_wxss_string::npos || ( semi != hm_wxss_string::npos && semi < brace ) ) {
+		pos = ( semi == hm_wxss_string::npos ) ? src.size() : semi + 1;
+		hm_wxss_string what = src.substr( s, pos - s );
+		_Trim( what );
+		diags.push_back( "skipped at-rule '" + _Narrow( what ) + "'" );
+		return;
+	}
+	int depth = 0;
+	size_t i = brace;
+	for ( ; i < src.size(); ++i ) {
+		if ( src[ i ] == _T('{') )
+			++depth;
+		else if ( src[ i ] == _T('}') ) {
+			--depth;
+			if ( depth == 0 )
+				break;
+		}
+	}
+	hm_wxss_string head = src.substr( s, brace - s );
+	_Trim( head );
+	hm_wxss_string body = ( i < src.size() ) ? src.substr( brace + 1, i - brace - 1 ) : src.substr( brace + 1 );
+	if ( head.compare( 0, 10, _T("@keyframes") ) == 0 ) {
+		hm_wxss_string name = head.substr( 10 );
+		_Trim( name );
+		sheet.m_mapKeyframes[ name ] = body;
+	} else {
+		diags.push_back( "skipped at-rule '" + _Narrow( head ) + "'" );
+	}
+	pos = ( i < src.size() ) ? i + 1 : src.size();
+}
+
+bool HMLIB_API hm_wxss_parse( const TCHAR* szText, hm_wxss_sheet& sheet ) {
+	if ( !szText )
+		return false;
+	hm_wxss_string src;
+	_StripComments( hm_wxss_string( szText ), src );
+	size_t pos = 0;
+	bool bBalanced = true;
+	while ( pos < src.size() ) {
+		TCHAR c = src[ pos ];
+		if ( _IsSpace( c ) ) {
+			++pos;
+			continue;
+		}
+		if ( c == _T('@') ) {
+			_SkipAtRule( src, pos, sheet, sheet.m_containerDiagnostics );
+			continue;
+		}
+		size_t brace = src.find( _T('{'), pos );
+		if ( brace == hm_wxss_string::npos )
+			break;
+		hm_wxss_string selText = src.substr( pos, brace - pos );
+		int depth = 1;
+		size_t i = brace + 1;
+		for ( ; i < src.size(); ++i ) {
+			if ( src[ i ] == _T('{') ) ++depth;
+			else if ( src[ i ] == _T('}') ) {
+				--depth;
+				if ( depth == 0 )
+					break;
+			}
+		}
+		if ( i >= src.size() ) {
+			bBalanced = false;
+			break;
+		}
+		hm_wxss_string body = src.substr( brace + 1, i - brace - 1 );
+		hm_wxss_rule rule;
+		rule.m_nOrder = sheet.m_nMaxOrder++;
+		std::vector< hm_wxss_string > sels;
+		_SplitTopLevel( selText, _T(','), sels );
+		for ( size_t k = 0; k < sels.size(); ++k ) {
+			hm_wxss_selector sel;
+			if ( _ParseSelector( sels[ k ], sel ) )
+				rule.m_containerSelectors.push_back( sel );
+			else
+				sheet.m_containerDiagnostics.push_back( "skipped selector '" + _Narrow( sels[ k ] ) + "'" );
+		}
+		_ParseDeclarations( body, rule.m_containerDecls );
+		if ( !rule.m_containerSelectors.empty() && !rule.m_containerDecls.empty() )
+			sheet.m_containerRules.push_back( rule );
+		pos = i + 1;
+	}
+	return bBalanced;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// cascade
+struct _MatchedRule {
+	const hm_wxss_rule* m_pRule;
+	int m_nSpecificity;
+};
+struct _MatchedRuleLess {
+	bool operator()( const _MatchedRule& a, const _MatchedRule& b ) const {
+		if ( a.m_nSpecificity != b.m_nSpecificity )
+			return a.m_nSpecificity < b.m_nSpecificity;
+		return a.m_pRule->m_nOrder < b.m_pRule->m_nOrder;
+	}
+};
+
+// component defaults: block-level stacking for containers, the WeChat image
+// default size, text inherits its font. lowest priority ( specificity 0 ).
+static void _ApplyDefaults( const hm_css_node* pNode, hm_css_style& style ) {
+	if ( pNode->m_strTag == _T("image") ) {
+		if ( style.m_width.IsAuto() )
+			style.m_width = hm_css_len::Px( 320.0 );
+		if ( style.m_height.IsAuto() )
+			style.m_height = hm_css_len::Px( 240.0 );
+	}
+}
+
+static void _ComputeNode( const hm_wxss_sheet& sheet, hm_css_node* pNode, const hm_css_style& inherited,
+                          const hm_wxss_ctx& ctxIn, std::vector< std::string>& diags ) {
+	std::vector< _MatchedRule > matches;
+	for ( size_t i = 0; i < sheet.m_containerRules.size(); ++i ) {
+		const hm_wxss_rule& rule = sheet.m_containerRules[ i ];
+		for ( size_t k = 0; k < rule.m_containerSelectors.size(); ++k ) {
+			if ( _MatchSelector( pNode, rule.m_containerSelectors[ k ] ) ) {
+				_MatchedRule m;
+				m.m_pRule = &rule;
+				m.m_nSpecificity = rule.m_containerSelectors[ k ].m_nSpecificity;
+				matches.push_back( m );
+				break;
+			}
+		}
+	}
+	std::sort( matches.begin(), matches.end(), _MatchedRuleLess() );
+
+	// start from the inherited text properties, reset the rest
+	hm_css_style style;
+	style.m_dFontSize = inherited.m_dFontSize;
+	style.m_nFontWeight = inherited.m_nFontWeight;
+	style.m_clrText = inherited.m_clrText;
+	style.m_dLineHeight = inherited.m_dLineHeight;
+	style.m_eTextAlign = inherited.m_eTextAlign;
+	style.m_mapVars = inherited.m_mapVars;
+
+	hm_wxss_ctx ctx = ctxIn;
+	// pass 1: collect custom properties ( they may be referenced earlier in the same rule set )
+	std::vector< hm_wxss_declaration > decls;
+	for ( size_t i = 0; i < matches.size(); ++i ) {
+		const hm_wxss_rule& rule = *matches[ i ].m_pRule;
+		for ( size_t k = 0; k < rule.m_containerDecls.size(); ++k )
+			decls.push_back( rule.m_containerDecls[ k ] );
+	}
+	std::vector< hm_wxss_declaration > inlineDecls;
+	if ( !pNode->m_strStyle.empty() )
+		_ParseDeclarations( pNode->m_strStyle, inlineDecls );
+	decls.insert( decls.end(), inlineDecls.begin(), inlineDecls.end() );
+	for ( size_t i = 0; i < decls.size(); ++i ) {
+		hm_wxss_string name = _Lower( decls[ i ].m_strName );
+		if ( name.size() > 2 && name[ 0 ] == _T('-') && name[ 1 ] == _T('-') ) {
+			hm_wxss_string v;
+			if ( _ResolveVar( decls[ i ].m_strValue, &style.m_mapVars, v ) )
+				style.m_mapVars[ name ] = v;
+		}
+	}
+	ctx.m_pVars = &style.m_mapVars;
+	// pass 2: apply
+	for ( size_t i = 0; i < decls.size(); ++i )
+		hm_wxss_apply_declaration( decls[ i ].m_strName, decls[ i ].m_strValue, ctx, style, &diags );
+	_ApplyDefaults( pNode, style );
+	pNode->m_style = style;
+
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+		_ComputeNode( sheet, pNode->m_containerChildren[ i ], style, ctxIn, diags );
+}
+
+bool HMLIB_API hm_wxss_compute( const hm_wxss_sheet& sheet, hm_css_node* pRoot,
+                                double dblDesignWidth, double dblViewportH ) {
+	if ( !pRoot )
+		return false;
+	hm_wxss_ctx ctx;
+	ctx.m_dDesignWidth = dblDesignWidth;
+	ctx.m_dViewportH = dblViewportH;
+	hm_css_style base;
+	std::vector< std::string > computeDiags;
+	_ComputeNode( sheet, pRoot, base, ctx, computeDiags );
+	return true;
+}

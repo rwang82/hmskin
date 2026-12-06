@@ -300,7 +300,7 @@ button/toggle/radio/menu interactions asserted by event log and pixel diff.
 | `hmskin/` | core DLL (hook × DirectUI skinning engine) |
 | `demo/` | integration sample (the "benchmark bench" gallery: four chapters of control specimens + event log + token table) |
 | `tools/` | `gen_skin.py` bitmap generator + `smoke_test.py` smoke tests + `hmskin_mcp.py` agent bridge + `htmlskin.py` HTML skin converter |
-| `doc/` | `INTEGRATION.md` integration guide + `BUILDING.md` build guide + `HTMLSKIN.md` HTML skin profile + `img/` screenshots |
+| `doc/` | `INTEGRATION.md` integration guide + `BUILDING.md` build guide + `HTMLSKIN.md` HTML skin profile + `WCMP.md` mini-program skin source ( in progress ) + `img/` screenshots |
 | `tools/golden/` | golden-image regression baseline (the appearance the smoke test guards) |
 | `DESIGN.md` | design system (palette / type scale / layout / component specs) |
 
