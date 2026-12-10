@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "win\loader\hm_loader_coordinatesystem.h"
+#include "win\loader\hm_manifest_wcmp.h"
+#include "win\loader\hm_wcmp_ids.h"
 #include "win\frame\hm_coordinate_system_hwnd.h"
 #include "win\frame\hm_uiroot.h"
 #include <string>
@@ -101,6 +103,16 @@ bool hm_loader_coordinatesystem::load( hm_manifest_json* pManifestData, hm_uiroo
 	return true;
 }
 
-bool hm_loader_coordinatesystem::load( hm_manifest_xml* pManifestData, hm_uiroot* pHMUIRoot ) {
+bool hm_loader_coordinatesystem::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot ) {
+	if ( !pManifestData || !pHMUIRoot ) return false;
+	// the page fills one window: the client area of the host's main window
+	hm_rs_wndmark wndMark;
+	wndMark.m_eflag = hm_rs_wndmark::WNDMARK_WNDPROPID;
+	wndMark.m_uWndPropID = pHMUIRoot->m_cfg.m_uPageWndPropId;   // the host's window ( hm_startup_param )
+	if ( !pHMUIRoot->m_pWndMark2CSIdTable->bindObjId2WndMark( HM_WCMP_CSID, wndMark ) )
+		return false;
+	if ( !pHMUIRoot->m_pCoordSysFactory->createObj< coordinate_system_hwnd, coordinate_system_hwnd::ENUMCSHTYPE >(
+	         HM_WCMP_CSID, coordinate_system_hwnd::CSH_CLIENT_TYPE ) )
+		return false;
 	return true;
 }

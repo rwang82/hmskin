@@ -16,15 +16,22 @@ struct hm_startup_param {
 	// uDpi: the DPI the skin should be laid out for ( manifests are
 	// authored on a 96dpi baseline, the loader scales geometry up ).
 	// default 96 = no scaling.
-	hm_startup_param( HINSTANCE hInst, hmskin_event_listener_base* pHMSkinEventListener, unsigned int uDpi = 96 )
+	// uPageWndPropId: the window property id a PAGE skin ( wcmp ) binds its
+	// coordinate system and message sink to - the id the host connects its
+	// window with. JSON skins declare theirs inside the document, a page
+	// file cannot; default 258 = the main-window convention of the demo.
+	hm_startup_param( HINSTANCE hInst, hmskin_event_listener_base* pHMSkinEventListener, unsigned int uDpi = 96,
+	                  unsigned int uPageWndPropId = 258 )
 		: m_hInst( hInst )
 		, m_pHMSkinEventListener( pHMSkinEventListener )
-		, m_uDpi( uDpi ) {}
+		, m_uDpi( uDpi )
+		, m_uPageWndPropId( uPageWndPropId ) {}
 	~hm_startup_param(){}
 
 	HINSTANCE m_hInst;	
 	hmskin_event_listener_base* m_pHMSkinEventListener;
 	unsigned int m_uDpi;
+	unsigned int m_uPageWndPropId;
 };
 class hm_uiroot;
 // one skin session per process: a second hm_lib_startup is refused
@@ -62,6 +69,12 @@ HMLIB_API bool hm_keelobj_set_clip_children( hm_uiroot* pHMUIRoot, unsigned int 
 // system - directly usable with InvalidateRect for client-area systems ).
 // returns false when the keelobj or its layout is absent.
 HMLIB_API bool hm_keelobj_get_layout_rect( hm_uiroot* pHMUIRoot, unsigned int uKeelObjId, RECT* prc );
+//////////////////////////////////////////////////////////////////////////
+// wcmp skins ( mini-program pages ): current rect of the nIndex-th element
+// in document order carrying the css class szClass - how hosts and the gate
+// address page nodes ( pages carry no manifest ids ). false when no page is
+// loaded or the element does not exist.
+HMLIB_API bool hm_wcmp_query_rect( hm_uiroot* pHMUIRoot, const TCHAR* szClass, int nIndex, RECT* prc );
 //////////////////////////////////////////////////////////////////////////
 // agent/debug aid: dump the live keelobj tree as JSON - one node per
 // keelobj { id, parentId, visible, rect } where rect is mapped into the

@@ -15,6 +15,7 @@ public:
 
 public:
 	virtual bool _fillWMP( const Json::Value& valWMP, hm_wndmsgprocessor_i* pWMPLoading );
+	virtual bool _fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor_i* pWMPLoading );
 
 private:
 	bool _fillDrawTool( const Json::Value& valWMP, hm_wmp_display* pWMPDest );
@@ -40,6 +41,7 @@ public:
 
 public:
 	virtual hm_wndmsgprocessor_i* _createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot );
+	virtual hm_wndmsgprocessor_i* _createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot );
 
 };
 //
@@ -50,6 +52,7 @@ public:
 
 public:
 	virtual hm_wndmsgprocessor_i* _createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot );
+	virtual hm_wndmsgprocessor_i* _createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot );
 };
 //
 class hm_wmp_bkgnd_nca_loader : public hm_wmp_display_loader {
@@ -70,6 +73,9 @@ public:
 
 public:
 	virtual hm_wndmsgprocessor_i* _createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot );
+	// page skins: the four states come typed, the disabled flag with them
+	virtual hm_wndmsgprocessor_i* _createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot );
+	virtual bool _fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor_i* pWMPLoading );
 
 };
 //
@@ -89,6 +95,7 @@ public:
 
 public:
 	virtual hm_wndmsgprocessor_i* _createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot );
+	virtual hm_wndmsgprocessor_i* _createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot );
 };
 //
 class hm_wmp_drawtrigger_nca_loader : public hm_wmp_loader_base {
@@ -107,6 +114,7 @@ public:
 
 public:
 	virtual hm_wndmsgprocessor_i* _createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot );
+	virtual hm_wndmsgprocessor_i* _createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot );
 };
 //
 class hm_wmp_movewnd_loader : public hm_wmp_loader_base {

@@ -4,7 +4,6 @@
 #include "tchar.h"
 #include <assert.h>
 #include "win\loader\hm_manifest_json.h"
-#include "win\loader\hm_manifest_xml.h"
 
 // manifest parse failure with a Release-visible breadcrumb: the file:line
 // pinpoints the exact parse site ( a bare assert left Release builds with
@@ -31,6 +30,7 @@
 
 //
 class hm_uiroot;
+class hm_manifest_wcmp;
 //
 class hm_loader_base {
 public:
@@ -40,7 +40,7 @@ public:
 	// interface of hm_loader_base
 public:
 	virtual bool load( hm_manifest_json* pManifestData, hm_uiroot* pHMUIRoot ) = 0;
-	virtual bool load( hm_manifest_xml* pManifestData, hm_uiroot* pHMUIRoot ) = 0;
+	virtual bool load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot ) = 0;
 
 };
 

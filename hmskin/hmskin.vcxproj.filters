@@ -297,7 +297,10 @@
     <ClCompile Include="src\win\loader\hm_manifest_loader.cpp">
       <Filter>loader\src</Filter>
     </ClCompile>
-    <ClCompile Include="src\win\loader\hm_manifest_xml.cpp">
+    <ClCompile Include="src\win\loader\hm_manifest_wcmp.cpp">
+      <Filter>loader\src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\win\loader\hm_wcmp_ids.cpp">
       <Filter>loader\src</Filter>
     </ClCompile>
     <ClCompile Include="src\win\keelobjs\hm_keelobj_canvas.cpp">
@@ -328,6 +331,9 @@
       <Filter>wcmp\src</Filter>
     </ClCompile>
     <ClCompile Include="src\win\wcmp\hm_css_layout.cpp">
+      <Filter>wcmp\src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\win\wcmp\hm_wxml.cpp">
       <Filter>wcmp\src</Filter>
     </ClCompile>
   </ItemGroup>
@@ -563,7 +569,10 @@
     <ClInclude Include="inc\win\loader\hm_manifest_loader.h">
       <Filter>loader\inc</Filter>
     </ClInclude>
-    <ClInclude Include="inc\win\loader\hm_manifest_xml.h">
+    <ClInclude Include="inc\win\loader\hm_manifest_wcmp.h">
+      <Filter>loader\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\loader\hm_wcmp_ids.h">
       <Filter>loader\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\keelobjs\hm_keelobj_canvas.h">
@@ -600,6 +609,9 @@
       <Filter>wcmp\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\wcmp\hm_css_layout.h">
+      <Filter>wcmp\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\wcmp\hm_wxml.h">
       <Filter>wcmp\inc</Filter>
     </ClInclude>
   </ItemGroup>

@@ -1,0 +1,73 @@
+<!--index.wxml - 登录页-->
+<page-meta>
+  <navigation-bar title="邻邻邻" back="{{false}}" color="black" background="#FFF"></navigation-bar>
+</page-meta>
+<scroll-view class="scrollarea" scroll-y type="list">
+  <view class="login-container">
+    <!-- 品牌展示区 -->
+    <view class="brand-section">
+      <view class="brand-logo"></view>
+      <text class="brand-name">邻邻邻</text>
+      <text class="brand-slogan">车位信息分享 让生活更便捷</text>
+    </view>
+
+    <!-- 一键登录 -->
+    <view class="login-section">
+      <button class="btn-wechat-login" bindtap="onWechatLogin" loading="{{isLoggingIn}}">
+        <text>{{isLoggingIn ? '登录中...' : '一键登录'}}</text>
+      </button>
+    </view>
+
+    <!-- 用户协议 -->
+    <view class="agreement-section">
+      <view class="agreement-row">
+        <view class="agreement-checkbox" bindtap="toggleAgreement">
+          <view class="checkbox {{agreedToTerms ? 'checked' : ''}}">
+            <text wx:if="{{agreedToTerms}}" class="check-icon">✓</text>
+          </view>
+          <text class="agreement-text">我已阅读并同意</text>
+        </view>
+      </view>
+      <view class="agreement-links">
+        <text class="link" bindtap="openAgreement" data-type="user">《用户协议》</text>
+        <text class="separator">|</text>
+        <text class="link" bindtap="openPrivacy">《隐私政策》</text>
+        <text class="separator">|</text>
+        <text class="link guest-link" bindtap="onGuestEnter">暂不登录</text>
+      </view>
+    </view>
+  </view>
+</scroll-view>
+
+<!-- 手机号验证弹窗 -->
+<view class="phone-verify-mask" wx:if="{{showPhoneVerify}}" bindtap="preventClose"></view>
+<view class="phone-verify-popup {{showPhoneVerify ? 'show' : ''}}" wx:if="{{showPhoneVerify}}">
+  <view class="popup-header">
+    <text class="popup-title">绑定手机号</text>
+    <text class="popup-subtitle">绑定手机号可更好地保护您的账号安全</text>
+  </view>
+  <view class="popup-content">
+    <view class="input-group">
+      <text class="input-label">手机号</text>
+      <input class="input-field" type="number" placeholder="请输入手机号" maxlength="11"
+             value="{{phoneNumber}}" bindinput="onPhoneInput"/>
+    </view>
+    <view class="input-group">
+      <text class="input-label">验证码</text>
+      <input class="input-field code-input" type="number" placeholder="请输入验证码" maxlength="6"
+             value="{{smsCode}}" bindinput="onSmsCodeInput"/>
+      <button class="btn-send-code" disabled="{{countdown > 0 || phoneNumber.length !== 11}}"
+              bindtap="onSendSmsCode">
+        {{countdown > 0 ? countdown + 's' : '获取验证码'}}
+      </button>
+    </view>
+  </view>
+  <view class="popup-footer">
+    <button class="btn-skip" bindtap="onSkipPhoneVerify">跳过</button>
+    <button class="btn-confirm" bindtap="onConfirmPhoneVerify" loading="{{isVerifying}}"
+            disabled="{{phoneNumber.length !== 11 || smsCode.length !== 6}}">
+      确认绑定
+    </button>
+  </view>
+</view>
+

@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "win\loader\hm_loader_rawpic.h"
+#include "win\loader\hm_manifest_wcmp.h"
+#include "win\loader\hm_wcmp_ids.h"
 #include <string>
 #include "tchar.h"
 #include <io.h>
@@ -104,7 +106,25 @@ BOOL getRealPath( const std::string& strDirPathFromManifest, std::basic_string< 
 	return ( 0 == _taccess( strRealPath.c_str(), 0 ) );
 }
 
-bool hm_loader_rawpic::load( hm_manifest_xml* pManifestData, hm_uiroot* pHMUIRoot ) {
+// the page's images: background images and <image> srcs that exist on disk
+// ( data bindings and data: urls resolve to nothing )
+static void _CreatePic( hm_manifest_wcmp* pManifestData, const hm_wxss_string& strSrc ) {
+	if ( strSrc.empty() )
+		return;
+	hm_wxss_string strPath = pManifestData->resolvePath( strSrc );
+	unsigned int uIdPic = hm_wcmp_pic_id( strPath.c_str() );   // 0 = not on disk
+	if ( uIdPic && !RAWPICFACTORY_INSTANCE->getObj( uIdPic ) )
+		RAWPICFACTORY_INSTANCE->createObj< hm_rs_rawres_pic, const TCHAR* >( uIdPic, strPath.c_str() );
+}
 
+bool hm_loader_rawpic::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot ) {
+	if ( !pManifestData || !pHMUIRoot ) return false;
+	for ( size_t i = 0; i < pManifestData->getNodeCount(); ++i ) {
+		hm_css_node* pNode = pManifestData->getNode( i );
+		if ( !pNode->m_style.m_strBackgroundImage.empty() )
+			_CreatePic( pManifestData, pNode->m_style.m_strBackgroundImage );
+		if ( pNode->m_strTag == _T( "image" ) )
+			_CreatePic( pManifestData, pNode->m_strSrc );
+	}
 	return true;
 }

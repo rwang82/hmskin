@@ -1,0 +1,44 @@
+<view class="card">
+  <image class="cover" src="{{images[0]}}" mode="aspectFill" wx:if="{{images[0]}}"></image>
+  <view class="header">
+    <text class="tag {{typeLabel === '出租' ? 'tag-rent' : 'tag-sell'}}">{{typeLabel}}</text>
+    <text class="title">{{block}} {{parkingNo}}</text>
+  </view>
+  <view class="price-row">
+    <text class="price">{{price}}{{priceUnit}}</text>
+    <text class="deposit" wx:if="{{deposit > 0}}">押金 {{deposit}}元</text>
+  </view>
+  <view class="meta">
+    <view class="meta-item">
+      <text class="meta-label">小区</text>
+      <text class="meta-value">{{communityName}}</text>
+    </view>
+    <view class="meta-item" wx:if="{{floor}}">
+      <text class="meta-label">楼层</text>
+      <text class="meta-value">{{floor}}层</text>
+    </view>
+    <view class="meta-item" wx:if="{{isParentChild}}">
+      <text class="meta-label">类型</text>
+      <text class="meta-value">子母车位</text>
+    </view>
+  </view>
+  <view class="desc" wx:if="{{description}}">
+    <text>{{description}}</text>
+  </view>
+  <view class="publisher">
+    <image class="avatar" src="{{publisherAvatar}}" wx:if="{{publisherAvatar}}"></image>
+    <view class="avatar avatar-placeholder" wx:else></view>
+    <view class="publisher-info">
+      <text class="publisher-name">{{publisherNick}}</text>
+      <text class="publisher-stats">{{viewCount}}次浏览 · {{favoriteCount}}次收藏</text>
+    </view>
+  </view>
+  <view class="actions">
+    <view class="btn btn-call" bindtap="onTapCall" wx:if="{{contactMobile}}">
+      <text>联系发布者</text>
+    </view>
+    <view class="btn btn-detail" bindtap="onTapViewFull">
+      <text>查看完整详情</text>
+    </view>
+  </view>
+</view>

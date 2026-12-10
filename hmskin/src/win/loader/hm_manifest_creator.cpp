@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include "win\loader\hm_manifest_creator.h"
 #include "win\loader\hm_manifest_json.h"
-#include "win\loader\hm_manifest_xml.h"
+#include "win\loader\hm_manifest_wcmp.h"
 
 #define CHECK_MANIFEST_BEGIN() \
 	hm_manifest_base* pManifestData = NULL;
@@ -21,7 +21,7 @@ hm_manifest_base* CreateManifestData( const TCHAR* szManifestFilePath ) {
 	CHECK_MANIFEST_BEGIN();
 
 	CHECK_MANIFEST_FORMAT( hm_manifest_json )
-	CHECK_MANIFEST_FORMAT( hm_manifest_xml )
+	CHECK_MANIFEST_FORMAT( hm_manifest_wcmp )
 	
 	CHECK_MANIFEST_END();
 }

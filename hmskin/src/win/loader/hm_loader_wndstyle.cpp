@@ -41,7 +41,6 @@ bool hm_loader_wndstyle::load( hm_manifest_json* pManifestData, hm_uiroot* pHMUI
 	return true;
 }
 
-bool hm_loader_wndstyle::load( hm_manifest_xml* pManifestData, hm_uiroot* pHMUIRoot ) {
-
-	return true;
+bool hm_loader_wndstyle::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot ) {
+	return true;   // nothing of ours in a page skin
 }

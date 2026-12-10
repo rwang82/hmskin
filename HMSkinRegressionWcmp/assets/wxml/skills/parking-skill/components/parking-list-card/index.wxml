@@ -1,0 +1,20 @@
+<view class="card">
+  <view class="title">车位信息</view>
+  <view class="list">
+    <view class="item" wx:for="{{items}}" wx:key="spotId" data-item="{{item}}" bindtap="onTapItem">
+      <image class="thumb" src="{{item.imageUrl}}" mode="aspectFill" wx:if="{{item.imageUrl}}"></image>
+      <view class="thumb thumb-placeholder" wx:else></view>
+      <view class="info">
+        <view class="name">{{item.block}} {{item.parkingNo}}</view>
+        <view class="tags">
+          <text class="tag {{item.type === 'rent' ? 'tag-rent' : 'tag-sell'}}">{{item.type === 'rent' ? '出租' : '出售'}}</text>
+          <text class="tag tag-pc" wx:if="{{item.isParentChild}}">子母车位</text>
+        </view>
+        <view class="price">{{item.price}}{{item.type === 'rent' ? '元/月' : '万'}}</view>
+      </view>
+    </view>
+  </view>
+  <view class="footer" wx:if="{{hasMore}}" bindtap="onTapViewMore">
+    <text class="footer-text">查看全部 {{total}} 个车位</text>
+  </view>
+</view>

@@ -1,0 +1,187 @@
+<!--parking-publish.wxml - 发布车位页-->
+<page-meta>
+  <navigation-bar title="{{isEdit ? '编辑车位' : '发布车位'}}" back="{{true}}" color="black" background="#FFF"></navigation-bar>
+</page-meta>
+
+<scroll-view class="scrollarea" scroll-y type="list">
+  <!-- 图片上传 -->
+  <view class="section">
+    <view class="section-header">
+      <text class="section-title">车位照片</text>
+      <text class="section-tip">最多{{maxImages}}张，第一张为封面，单张不超过2M</text>
+    </view>
+    <view class="image-upload">
+      <view class="image-item" wx:for="{{formData.images}}" wx:key="index">
+        <image class="preview-image" src="{{item}}" mode="aspectFill" bindtap="onPreviewImage" data-src="{{item}}"></image>
+        <view class="delete-btn" bindtap="onDeleteImage" data-index="{{index}}">×</view>
+        <view class="cover-tag" wx:if="{{index === 0}}">封面</view>
+      </view>
+      <view class="add-image-btn" bindtap="onChooseImage" wx:if="{{formData.images.length < maxImages}}">
+        <text class="add-icon">+</text>
+        <text class="add-text">添加图片</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 出租/出售类型 -->
+  <view class="section">
+    <view class="section-title">类型</view>
+    <view class="type-selector">
+      <view class="type-item {{formData.type === 1 ? 'active' : ''}}" bindtap="onTypeChange" data-type="{{1}}">
+        出租
+      </view>
+      <view class="type-item {{formData.type === 2 ? 'active' : ''}}" bindtap="onTypeChange" data-type="{{2}}">
+        出售
+      </view>
+    </view>
+  </view>
+
+  <!-- 必填信息 -->
+  <view class="section">
+    <view class="section-title">必填信息</view>
+    <view class="form-group">
+      <view class="form-item">
+        <text class="form-label required">价格</text>
+        <view class="form-input-wrapper">
+          <input class="form-input" type="digit" placeholder="{{formData.type === 1 ? '99-1000' : '3-26'}}"
+                 value="{{formData.price}}" data-field="price" bindinput="onInputChange"/>
+          <text class="input-suffix">{{formData.type === 1 ? '元/月' : '万'}}</text>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label required">车位号</text>
+        <input class="form-input" placeholder="请输入车位号"
+               value="{{formData.parking_no}}" data-field="parking_no" bindinput="onInputChange"/>
+      </view>
+      <view class="form-item" bindtap="showBlockPicker">
+        <text class="form-label required">街区</text>
+        <view class="form-picker">
+          <text class="{{formData.block ? 'form-picker-value' : 'form-picker-placeholder'}}">
+            {{formData.block || '请选择街区'}}
+          </text>
+          <text class="picker-arrow">></text>
+        </view>
+      </view>
+      <view class="form-item" bindtap="onContactMobileTap">
+        <text class="form-label required">联系电话</text>
+        <input class="form-input" type="number" placeholder="点击验证手机号" maxlength="11"
+               value="{{formData.contact_mobile}}" disabled="{{true}}"/>
+        <text class="picker-arrow">></text>
+      </view>
+      <view class="form-item switch-item">
+        <text class="form-label required">子母车位</text>
+        <switch checked="{{formData.is_parent_child}}" color="#07c160" bindchange="onParentChildChange"/>
+      </view>
+      <view class="form-item" bindtap="onContactNameTap">
+        <text class="form-label required">联系人</text>
+        <text class="form-value">{{formData.contact_name || '请完善个人信息'}}</text>
+      </view>
+      <view class="form-item">
+        <text class="form-label required">小区名称</text>
+        <text class="form-value">{{formData.community_name}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 选填信息 -->
+  <view class="section">
+    <view class="section-title">选填信息</view>
+    <view class="form-group">
+      <view class="form-item" wx:if="{{formData.type === 1}}">
+        <text class="form-label">押金</text>
+        <view class="form-input-wrapper">
+          <input class="form-input" type="digit" placeholder="请输入押金金额"
+                 value="{{formData.deposit}}" data-field="deposit" bindinput="onInputChange"/>
+          <text class="input-suffix">元</text>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">楼层</text>
+        <input class="form-input" placeholder="请输入楼层"
+               value="{{formData.floor}}" data-field="floor" bindinput="onInputChange"/>
+      </view>
+      <textarea class="form-textarea desc-textarea" placeholder="请描述车位详情，如车位特点、周边配套等"
+                value="{{formData.description}}" data-field="description" bindinput="onInputChange"
+                maxlength="500"/>
+    </view>
+  </view>
+
+  <!-- 底部安全区 -->
+  <view class="safe-bottom"></view>
+</scroll-view>
+
+<!-- 提交按钮 -->
+<view class="submit-bar">
+  <button class="cancel-btn" bindtap="onClose">取消</button>
+  <button class="submit-btn" bindtap="onSubmit" loading="{{isSubmitting}}">
+    {{isEdit ? '保存修改' : '立即发布'}}
+  </button>
+</view>
+
+<!-- 自定义街区选择弹窗 -->
+<view class="block-picker-mask" wx:if="{{showBlockPicker}}" bindtap="hideBlockPicker"></view>
+<view class="block-picker-popup {{showBlockPicker ? 'show' : ''}}">
+  <view class="block-picker-header">
+    <text class="block-picker-cancel" bindtap="hideBlockPicker">取消</text>
+    <text class="block-picker-title">选择街区</text>
+    <text class="block-picker-confirm" bindtap="confirmBlockPicker">确定</text>
+  </view>
+  <picker-view class="block-picker-view" value="{{[tempBlockIndex]}}" bindchange="onBlockPickerChange">
+    <picker-view-column>
+      <view class="block-picker-item" wx:for="{{blockList}}" wx:key="index">{{item}}</view>
+    </picker-view-column>
+  </picker-view>
+</view>
+
+<!-- 手机号验证弹窗 -->
+<view class="phone-verify-mask" wx:if="{{showPhoneVerify}}" bindtap="preventClose"></view>
+<view class="phone-verify-popup {{showPhoneVerify ? 'show' : ''}}" wx:if="{{showPhoneVerify}}">
+  <view class="popup-header">
+    <text class="popup-title">绑定手机号</text>
+    <text class="popup-subtitle">绑定手机号后可直接填写联系电话</text>
+  </view>
+  <view class="popup-content">
+    <view class="input-group">
+      <text class="input-label">手机号</text>
+      <input class="input-field" type="number" placeholder="请输入手机号" maxlength="11"
+             value="{{phoneNumber}}" bindinput="onPhoneInput"/>
+    </view>
+    <view class="input-group">
+      <text class="input-label">验证码</text>
+      <input class="input-field code-input" type="number" placeholder="请输入验证码" maxlength="6"
+             value="{{smsCode}}" bindinput="onSmsCodeInput"/>
+      <button class="btn-send-code" disabled="{{countdown > 0 || phoneNumber.length !== 11}}"
+              bindtap="onSendSmsCode">
+        {{countdown > 0 ? countdown + 's' : '获取验证码'}}
+      </button>
+    </view>
+  </view>
+  <view class="popup-footer">
+    <button class="btn-skip" bindtap="onSkipPhoneVerify">跳过</button>
+    <button class="btn-confirm" bindtap="onConfirmPhoneVerify" loading="{{isVerifying}}"
+            disabled="{{phoneNumber.length !== 11 || smsCode.length !== 6}}">
+      确认绑定
+    </button>
+  </view>
+</view>
+
+<!-- 发布成功 - 分享引导弹窗 -->
+<view class="share-guide-mask" wx:if="{{showShareGuide}}" bindtap="onShareGuideClose"></view>
+<view class="share-guide-popup {{showShareGuide ? 'show' : ''}}" wx:if="{{showShareGuide}}">
+  <view class="share-guide-icon-wrap">
+    <view class="share-guide-icon">✓</view>
+  </view>
+  <view class="share-guide-title">发布成功</view>
+  <view class="share-guide-desc">快把车位信息分享给有需要的朋友吧</view>
+  <view class="share-guide-tip-bar">
+    <text class="share-guide-tip-icon">i</text>
+    <text class="share-guide-tip-text">交易成功后，可在「我的」→「我的车位」中下架</text>
+  </view>
+  <view class="share-guide-actions">
+    <button class="share-guide-back" bindtap="onShareGuideClose">返回列表</button>
+    <button class="share-guide-btn" open-type="share">
+      <text class="wr wr-share share-guide-btn-icon"></text>
+      <text>分享给朋友</text>
+    </button>
+  </view>
+</view>

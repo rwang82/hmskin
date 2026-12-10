@@ -1,0 +1,483 @@
+<page-meta page-style="height: 100vh; overflow: hidden;" />
+<navigation-bar title="小区浮生记" back="{{false}}" />
+
+<view class="game-container">
+
+  <!-- Instrument Panel -->
+  <view class="status-bar" wx:if="{{state}}">
+    <view class="stat">
+      <text class="stat-label">DAY</text>
+      <text class="stat-value">{{state.day}}/{{state.maxDays}}</text>
+    </view>
+    <view class="stat stat--float {{showDebtHint ? 'stat--hint-debt' : ''}}">
+      <text class="stat-label">DEBT</text>
+      <text class="stat-value stat-value--danger">{{state.debt}}</text>
+      <text class="stat-float stat-float--{{floats.debt.type}}" wx:if="{{floats.debt.text}}">{{floats.debt.text}}</text>
+    </view>
+    <view class="stat stat--tapable {{showBagHint ? 'stat--hint' : ''}}" bindtap="tapBag">
+      <text class="stat-label">BAG 📦</text>
+      <text class="stat-value">{{usedBackpack}}/{{backpackCapacity}}</text>
+      <text class="stat-float stat-float--{{floats.bag.type}}" wx:if="{{floats.bag.text}}">{{floats.bag.text}}</text>
+    </view>
+    <view class="stat stat--float {{state.health < 30 && state.health > 0 ? 'stat--health-warn' : ''}}">
+      <text class="stat-label">HEALTH</text>
+      <text class="stat-value {{state.health <= 20 ? 'stat-value--danger' : ''}}"><text class="health-heart">❤️</text> {{state.health}}</text>
+      <text class="stat-float stat-float--{{floats.health.type}}" wx:if="{{floats.health.text}}">{{floats.health.text}}</text>
+    </view>
+    <view class="stat stat--float">
+      <text class="stat-label">MOVES</text>
+      <text class="stat-value">{{state.movesLeft}}/4</text>
+      <text class="stat-float stat-float--{{floats.moves.type}}" wx:if="{{floats.moves.text}}">{{floats.moves.text}}</text>
+    </view>
+    <view class="stat stat--cash">
+      <text class="stat-label">CASH</text>
+      <text class="stat-value stat-value--gold">{{state.cash}}</text>
+      <text class="stat-float stat-float--{{floats.cash.type}}" wx:if="{{floats.cash.text}}">{{floats.cash.text}}</text>
+    </view>
+  </view>
+
+  <!-- Won -->
+  <view class="game-over" wx:if="{{state.state === 'won'}}">
+    <!-- Weekly leaderboard -->
+    <view class="lb-board">
+      <view class="lb-board-header">
+        <text class="lb-label">👑 周排行</text>
+        <view class="lb-pages" wx:if="{{top10List.length > 5}}">
+          <text class="lb-page-arrow" bindtap="prevLeaderboard">‹</text>
+          <text class="lb-page-indicator">{{lbPage}}/2</text>
+          <text class="lb-page-arrow" bindtap="nextLeaderboard">›</text>
+        </view>
+      </view>
+      <view wx:if="{{top10List.length > 0}}">
+        <view class="lb-row" wx:for="{{top10Page}}" wx:key="rank">
+          <text class="lb-rank-num {{item.rank <= 3 ? 'lb-rank-num--top' : ''}}">
+            <text wx:if="{{item.is_me}}" class="lb-me-dot">●</text>{{item.rank}}
+          </text>
+          <image class="lb-avatar" src="{{item.avatar}}" />
+          <view class="lb-info">
+            <text class="lb-player">{{item._displayName}}</text>
+            <text class="lb-time">{{item._displayTime}}</text>
+            <text class="lb-block" wx:if="{{item.block}}">[{{item.block}}]</text>
+          </view>
+          <text class="lb-score">{{item._displayAssets}}</text>
+        </view>
+      </view>
+      <text class="lb-empty" wx:else>暂无排行数据</text>
+    </view>
+    <!-- Hero form: top 10 entry -->
+    <view class="hero-form" wx:if="{{showHeroForm && !heroSubmitted}}">
+      <text class="hero-form-rank">第{{heroRank}}名</text>
+      <input class="hero-form-input" placeholder="英雄名" maxlength="15" value="{{heroName}}" bindinput="onHeroNameInput" />
+      <view class="hero-form-block" bindtap="onShowBlockPicker">
+        <text>{{heroBlockList[heroBlockIndex]}}</text>
+      </view>
+      <view class="hero-form-submit {{heroSubmitting ? 'hero-form-submit--loading' : ''}}" bindtap="onSubmitHero">
+        {{heroSubmitting ? '...' : '提交记录'}}
+      </view>
+    </view>
+    <text class="game-over-title">恭喜通关</text>
+    <view class="game-over-hero">
+      <text class="game-over-score">{{wonCashDisplay}}</text>
+      <text class="game-over-unit">元</text>
+    </view>
+    <text class="game-over-text">第{{wonDay}}天还清所有债务</text>
+    <view class="bottom-actions">
+      <button open-type="share" class="btn btn-secondary btn-share" wx:if="{{isLoggedIn}}">分享成就</button>
+      <view class="btn btn-secondary" wx:if="{{!isLoggedIn}}" bindtap="goToLogin">登录后分享</view>
+      <view class="btn btn-primary" bindtap="restartGame" wx:if="{{canRestart}}">重新开始</view>
+    </view>
+    <text class="daily-limit-tip" wx:if="{{!canRestart}}">今日已通关2次，欢迎改日再来挑战</text>
+  </view>
+
+  <!-- Lost -->
+  <view class="game-over" wx:elif="{{state.state === 'lost'}}">
+    <text class="game-over-title">挑战失败</text>
+    <view class="game-over-hero">
+      <text class="game-over-score game-over-score--danger">{{lostDebtDisplay}}</text>
+      <text class="game-over-unit">欠款</text>
+    </view>
+    <text class="game-over-text">30天到期，还欠{{lostDebtDisplay}}元</text>
+    <view class="btn btn-primary" bindtap="restartGame" wx:if="{{canRestart}}">重新开始</view>
+  </view>
+
+  <!-- Dead (health = 0) -->
+  <view class="game-over" wx:elif="{{state.state === 'dead'}}">
+    <text class="game-over-title">身体透支</text>
+    <text class="game-over-text game-over-text--warm">亲，努力奋斗的同时也要照顾好自己，对自己好一点 🌼</text>
+    <text class="game-over-text">第{{state.day}}天，身体撑不住了</text>
+    <view class="btn btn-primary" bindtap="restartGame" wx:if="{{canRestart}}">重新开始</view>
+  </view>
+
+  <!-- Start — Nothing Style -->
+  <view class="screen screen--launch" wx:elif="{{screen === 'start'}}">
+    <view class="launch-screen">
+
+      <!-- Top: Ranking (left) + pagination (right) -->
+      <view class="lb-board">
+        <view class="lb-board-header">
+          <text class="lb-label">👑 周排行</text>
+          <view class="lb-pages" wx:if="{{top10List.length > 5}}">
+            <text class="lb-page-arrow" bindtap="prevLeaderboard">‹</text>
+            <text class="lb-page-indicator">{{lbPage}}/2</text>
+            <text class="lb-page-arrow" bindtap="nextLeaderboard">›</text>
+          </view>
+        </view>
+        <view wx:if="{{top10List.length > 0}}">
+          <view class="lb-row" wx:for="{{top10Page}}" wx:key="rank">
+            <text class="lb-rank-num {{item.rank <= 3 ? 'lb-rank-num--top' : ''}}">
+              <text wx:if="{{item.is_me}}" class="lb-me-dot">●</text>{{item.rank}}
+            </text>
+            <image class="lb-avatar" src="{{item.avatar}}" />
+            <view class="lb-info">
+              <text class="lb-player">{{item._displayName}}</text>
+              <text class="lb-time">{{item._displayTime}}</text>
+              <text class="lb-block" wx:if="{{item.block}}">[{{item.block}}]</text>
+            </view>
+            <text class="lb-score">{{item._displayAssets}}</text>
+          </view>
+        </view>
+        <text class="lb-empty" wx:else>暂无排行数据</text>
+      </view>
+
+      <!-- Center: Hero title + descriptions -->
+      <view class="launch-body">
+        <text class="launch-tag">小区租房经营模拟</text>
+        <text class="launch-hero">小区浮生记</text>
+        <text class="launch-body-text">来到新小区，一切从零开始</text>
+        <text class="launch-body-text">30天，用双手翻盘，还清贷款买房买车</text>
+        <text class="launch-body-text">照顾好自己，这小区到处都是机会</text>
+        <text class="launch-footnote">普通人的逆袭，从小区开始</text>
+        <view class="launch-cta-row">
+          <view class="launch-cta" bindtap="startGame">{{isResuming ? '继续游戏' : '开始游戏'}}</view>
+          <view class="lb-my-rank" wx:if="{{myRank > 0}}">
+            <text class="lb-my-rank-label">BEST</text>
+            <text class="lb-my-rank-num">No.{{myRank}}</text>
+            <text class="lb-my-rank-score">{{myBestScoreDisplay}}</text>
+          </view>
+        </view>
+        <text class="launch-thanks">感谢 老刘(刘湘衡), 冬冬, 大力 对本游戏做的前期测试工作，并提供的宝贵意见，和数值调整验证参考，感谢你们🙏</text>
+      </view>
+
+    </view>
+  </view>
+
+  <!-- Location -->
+  <view class="screen" wx:elif="{{screen === 'location'}}">
+    <view class="screen-header">
+      <view class="header-row">
+        <text class="weather-text">{{weatherText}}</text>
+        <view class="header-actions">
+          <view class="action-text action-text--debt" bindtap="openBank">银行</view>
+          <view class="action-text action-text--night" bindtap="endDay">晚安</view>
+          <view class="action-text action-text--diary" bindtap="showDiary">日记</view>
+        </view>
+      </view>
+      <view class="header-row" style="margin-top:2px;">
+        <text class="screen-sub" wx:if="{{state.currentLocation}}">当前位置：{{currentLocationName}}</text>
+        <view class="screen-event" wx:if="{{todayEventText}}">
+          <text class="event-bracket">【</text>
+          <view class="event-scroll">
+            <view class="event-track">
+              <text class="event-text">{{todayEventText}}　　</text>
+              <text class="event-text">{{todayEventText}}　　</text>
+            </view>
+          </view>
+          <text class="event-bracket">】</text>
+        </view>
+      </view>
+    </view>
+    <view class="location-grid">
+      <view class="location-card {{item.id === state.currentLocation ? 'current' : ''}}"
+            wx:for="{{locations}}" wx:key="id"
+            bindtap="selectLocation" data-id="{{item.id}}">
+        <view class="loc-icon loc-icon--{{item.id}}"></view>
+        <text class="location-name">{{item.name}}</text>
+        <view class="location-visited" wx:if="{{state.visitedToday.indexOf(item.id) >= 0}}"></view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Market -->
+  <view class="screen" wx:elif="{{screen === 'market'}}">
+    <view class="screen-header">
+      <text class="screen-title">{{currentLocationName}}</text>
+      <view class="back-btn" bindtap="goBack">完成返回</view>
+    </view>
+
+    <view class="market-section play-ball-section" wx:if="{{currentLocationName === '不存在的篮球场' && state.health >= 50 && playCount < 3}}">
+      <view class="job-list">
+        <view class="job-row">
+          <text class="job-name">🏀 投几个篮</text>
+          <text class="job-pay">健康+20</text>
+          <view class="job-btn {{playCount >= 2 ? 'good-btn--disabled' : ''}}" bindtap="playBall">{{playCount >= 2 ? '危险' : '投篮'}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="market-section" wx:if="{{state.cash < 1000 && currentLocationName === '不存在的篮球场' && state.movesLeft > 0 && !trainedToday}}">
+      <text class="section-title">🏀 篮球培训班</text>
+      <view class="job-list">
+        <view class="job-row">
+          <text class="job-name">带小区孩子打篮球</text>
+          <text class="job-pay">+200元</text>
+          <view class="job-btn" bindtap="doJob" data-pay="200" data-type="coach">开课</view>
+        </view>
+      </view>
+      <text class="job-hint">消耗1步，每天一次</text>
+    </view>
+
+    <view class="market-section" wx:if="{{state.cash < 500 && state.movesLeft > 0 && (currentLocationName === '物业办公室' || currentLocationName === '天空里南门')}}">
+      <text class="section-title">打工赚钱</text>
+      <view class="job-list">
+        <view class="job-row" wx:if="{{currentLocationName === '物业办公室'}}">
+          <text class="job-name">🧹 帮小区扫马路</text>
+          <text class="job-pay">+80元</text>
+          <view class="job-btn" bindtap="doJob" data-pay="80" data-type="sweep">干活</view>
+        </view>
+        <view class="job-row" wx:if="{{currentLocationName === '天空里南门'}}">
+          <text class="job-name">📚 给中小学生当家教</text>
+          <text class="job-pay">+150元</text>
+          <view class="job-btn" bindtap="doJob" data-pay="150" data-type="tutor">干活</view>
+        </view>
+      </view>
+      <text class="job-hint">每次消耗1步</text>
+    </view>
+
+    <view class="market-section">
+      <text class="section-title">在售商品</text>
+      <view class="good-list">
+        <view class="good-row" wx:for="{{marketGoods}}" wx:key="id">
+          <view class="good-icon">{{item.emoji}}</view>
+          <text class="good-name">{{item.name}}</text>
+          <text class="good-price">{{item.price}}<text class="good-trend {{item._trend === '↑' || item._trend === '↑↑' ? 'good-trend--up' : 'good-trend--down'}}" wx:if="{{item._trend}}">{{item._trend}}</text></text>
+          <text class="good-weight">{{item.weight}}📦</text>
+          <text class="good-stock" wx:if="{{item.stock > 0}}">余{{item.stock}}</text>
+          <text class="good-stock good-stock--empty" wx:else>售罄</text>
+          <view class="good-btn {{item.stock <= 0 ? 'good-btn--disabled' : ''}}" bindtap="buyGood" data-id="{{item.id}}" data-price="{{item.price}}">买</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="market-section" wx:if="{{inventoryList.length > 0}}">
+      <text class="section-title">我的库存 ({{inventoryList.length}})</text>
+      <view class="good-list">
+        <view class="good-row" wx:for="{{inventoryList}}" wx:key="id">
+          <view class="good-icon">{{item.emoji}}</view>
+          <text class="good-name">{{item.name}} x{{item.qty}}</text>
+          <view class="good-btn good-btn--use" wx:if="{{item.healthValue || item.curesSick || item.curesInjured}}" bindtap="consumeGood" data-id="{{item.id}}">{{item.curesSick ? '用' : item.curesInjured ? '用' : '吃'}}</view>
+          <view class="good-btn good-btn--sell {{item._canSell ? '' : 'good-btn--disabled'}}" bindtap="sellGood" data-id="{{item.id}}" data-price="{{item.sellPrice}}">卖</view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Day summary overlay -->
+  <view class="overlay" wx:if="{{showEvent}}">
+    <view class="overlay-card summary-card">
+      <text class="summary-day">DAY {{state.day - 1}} → DAY {{state.day}}</text>
+
+      <view class="summary-topline">
+        <view class="summary-top-item">
+          <text class="summary-top-label">收入</text>
+          <text class="summary-top-val summary-top-val--up">+{{summaryIncome}}</text>
+        </view>
+        <view class="summary-top-item">
+          <text class="summary-top-label">支出</text>
+          <text class="summary-top-val summary-top-val--down">-{{summaryExpense}}</text>
+        </view>
+        <view class="summary-top-item">
+          <text class="summary-top-label">总资产</text>
+          <text class="summary-top-val">{{summaryAssets}}</text>
+        </view>
+      </view>
+
+      <view class="summary-divider"></view>
+
+      <view class="summary-columns">
+        <view class="summary-col">
+          <text class="summary-col-title">收入明细</text>
+          <text class="summary-col-item summary-col--income" wx:for="{{summaryIncomeItems}}" wx:key="index">{{item}}</text>
+          <text class="summary-col-empty" wx:if="{{summaryIncomeItems.length === 0}}">无</text>
+        </view>
+        <view class="summary-col">
+          <text class="summary-col-title">支出明细</text>
+          <text class="summary-col-item summary-col--expense" wx:for="{{summaryExpenseItems}}" wx:key="index">{{item}}</text>
+          <text class="summary-col-empty" wx:if="{{summaryExpenseItems.length === 0}}">无</text>
+        </view>
+        <view class="summary-col">
+          <text class="summary-col-title">资产</text>
+          <text class="summary-col-item" wx:for="{{summaryAssetItems}}" wx:key="index">{{item}}</text>
+        </view>
+      </view>
+
+      <view class="summary-divider"></view>
+
+      <view class="summary-bottom">
+        <view class="summary-status" wx:if="{{summaryStatusItems.length > 0}}">
+          <text class="summary-status-item" wx:for="{{summaryStatusItems}}" wx:key="index">{{item}}</text>
+        </view>
+        <view class="btn btn-primary" bindtap="dismissEvent">继续</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Diary overlay -->
+  <view class="overlay" wx:if="{{showDiaryModal}}">
+    <view class="overlay-card overlay-card--diary">
+      <text class="overlay-label">日记</text>
+      <scroll-view class="diary-scroll" scroll-y>
+        <text class="diary-entry" wx:for="{{diaryList}}" wx:key="index">{{item}}</text>
+      </scroll-view>
+      <view class="btn btn-secondary" bindtap="hideDiary">关闭</view>
+    </view>
+  </view>
+
+  <!-- Bag detail overlay -->
+  <view class="overlay" wx:if="{{showBag}}">
+    <view class="overlay-card overlay-card--bag">
+      <text class="overlay-label">📦 背包</text>
+      <view class="bag-empty" wx:if="{{bagList.length === 0}}">
+        <text class="bag-empty-text">空空如也</text>
+      </view>
+      <scroll-view class="bag-scroll" scroll-y wx:else>
+        <view class="bag-row" wx:for="{{bagList}}" wx:key="name">
+          <text class="bag-emoji">{{item.emoji}}</text>
+          <text class="bag-name">x{{item.qty}} {{item.name}}</text>
+          <text class="bag-cost">买入 {{item.buyPrice}}/个</text>
+          <text class="bag-weight">{{item.weight}}📦</text>
+          <text class="bag-use" wx:if="{{item.consumable && item.useLabel}}" bindtap="consumeFromBag" data-id="{{item.id}}">{{item.useLabel}}</text>
+        </view>
+      </scroll-view>
+      <view class="btn btn-primary" bindtap="closeBag">关闭</view>
+    </view>
+  </view>
+
+  <!-- Tutorial overlay -->
+  <view class="overlay" wx:if="{{showTutorial}}">
+    <view class="overlay-card">
+      <text class="overlay-label">新手引导</text>
+      <view class="overlay-text" wx:if="{{tutorialStep === 1}}">
+        <text>选一个地点开始探索，注意价格旁边的 </text><text class="arrow-up">↑</text><text class="arrow-down">↓</text><text> 箭头</text>
+      </view>
+      <view class="overlay-text" wx:elif="{{tutorialStep === 2}}">
+        <text class="arrow-down">↓</text><text> 箭头表示便宜，趁机买入，注意背包容量📦</text>
+      </view>
+      <text class="overlay-text" wx:else>{{tutorialText}}</text>
+      <view class="btn btn-primary" bindtap="dismissTutorial">知道了</view>
+    </view>
+  </view>
+
+  <!-- Daily hints overlay -->
+  <view class="overlay" wx:if="{{showHints}}">
+    <view class="overlay-card">
+      <text class="overlay-label">每日早报</text>
+      <text class="hint-weather" wx:if="{{weatherEffectText}}">{{weatherEffectText}}</text>
+      <view class="hint-list" wx:if="{{dailyToday.length > 0}}">
+        <text class="hint-section-label">今日动态</text>
+        <text class="hint-item" wx:for="{{dailyToday}}" wx:key="index">{{item}}</text>
+      </view>
+      <view class="hint-list" wx:if="{{dailyForecast.length > 0}}">
+        <text class="hint-section-label">近期预告</text>
+        <text class="hint-item hint-item--forecast" wx:for="{{dailyForecast}}" wx:key="index">{{item}}</text>
+      </view>
+      <view class="btn btn-primary" bindtap="dismissHints">出发</view>
+    </view>
+  </view>
+
+  <!-- Bank overlay -->
+  <view class="overlay" wx:if="{{showBank}}">
+    <view class="overlay-card overlay-card--bank">
+      <text class="bank-header">🏦 银行</text>
+
+      <!-- Hero: cash -->
+      <view class="bank-row" style="align-items: baseline;">
+        <text class="bank-hero-label">现金</text>
+        <text class="bank-hero">{{state.cash}}</text>
+      </view>
+
+      <!-- Deposit -->
+      <view class="bank-rule"></view>
+      <view class="bank-section">
+        <view class="bank-row" style="margin-bottom: 8px;">
+          <text class="bank-section-label" style="margin-bottom: 0;">存款 · 日息0.5%</text>
+          <text class="bank-val">{{state.savings}}</text>
+        </view>
+        <view class="bank-btns">
+          <view class="bank-btn" bindtap="bankDeposit" data-amount="-1">全存</view>
+          <view class="bank-btn" bindtap="bankDeposit" data-amount="1000">存1千</view>
+          <view class="bank-btn" bindtap="bankWithdraw" data-amount="-1">全取</view>
+          <view class="bank-btn" bindtap="bankWithdraw" data-amount="10000">取1万</view>
+        </view>
+      </view>
+
+      <!-- Repay -->
+      <view class="bank-rule" wx:if="{{state.debt > 0}}"></view>
+      <view class="bank-section" wx:if="{{state.debt > 0}}">
+        <view class="bank-row" style="margin-bottom: 8px;">
+          <text class="bank-section-label" style="margin-bottom: 0;">还贷</text>
+          <text class="bank-val bank-val--danger">{{state.debt}}</text>
+        </view>
+        <view class="bank-btns">
+          <view class="bank-btn" bindtap="bankRepay" data-amount="-1">全部</view>
+          <view class="bank-btn" bindtap="bankRepay" data-amount="1000">1千</view>
+          <view class="bank-btn" bindtap="bankRepay" data-amount="500">500元</view>
+        </view>
+      </view>
+
+      <!-- Stock -->
+      <view class="bank-rule"></view>
+      <view class="bank-section">
+        <view class="bank-row" style="margin-bottom: 8px;">
+          <text class="bank-section-label" style="margin-bottom: 0;">股票</text>
+          <text class="bank-val">{{bankStockValue}}</text>
+        </view>
+        <view class="bank-row">
+          <text class="bank-stock-price">今日 {{bankStockPrice}} <text class="bank-trend {{bankStockPrice > (state.lastStockPrice || 5000) ? 'bank-trend--up' : 'bank-trend--down'}}">{{bankStockPrice > (state.lastStockPrice || 5000) ? '▲' : '▼'}}</text></text>
+          <text class="bank-key">昨日 {{state.lastStockPrice || 5000}}</text>
+        </view>
+        <view class="bank-row">
+          <text class="bank-key">持有 {{state.stocks || 0}} 股 · 均价 {{state.stockAvgPrice || 0}}</text>
+        </view>
+        <view class="bank-btns">
+          <view class="bank-btn" bindtap="bankBuyStock" data-qty="1">买1股</view>
+          <view class="bank-btn" bindtap="bankBuyStock" data-qty="5">买5股</view>
+          <view class="bank-btn" bindtap="bankSellStock" data-qty="-1">全卖</view>
+          <view class="bank-btn" bindtap="bankSellStock" data-qty="10">卖10股</view>
+        </view>
+      </view>
+
+      <view class="bank-close" bindtap="closeBank">关闭</view>
+    </view>
+  </view>
+
+  <!-- Debt-free overlay -->
+  <view class="overlay" wx:if="{{showDebtFree}}">
+    <view class="overlay-card">
+      <text class="overlay-label">恭喜</text>
+      <text class="overlay-text">债务全部还清了！\n你可以结束游戏，也可以继续挑战高分。</text>
+      <view class="debt-free-actions">
+        <view class="btn btn-primary" bindtap="endAsWin">通关结束</view>
+        <view class="btn btn-secondary" bindtap="continuePlay">继续挑战</view>
+      </view>
+    </view>
+  </view>
+
+</view>
+
+<!-- Hidden canvas for share card -->
+<canvas type="2d" id="shareCanvas" class="share-canvas"></canvas>
+
+<!-- Block picker popup -->
+<view class="block-picker-mask" wx:if="{{showBlockPicker}}" bindtap="onHideBlockPicker"></view>
+<view class="block-picker-popup {{showBlockPicker ? 'show' : ''}}">
+  <view class="block-picker-header">
+    <text class="block-picker-cancel" bindtap="onHideBlockPicker">取消</text>
+    <text class="block-picker-title">选择街区</text>
+    <text class="block-picker-confirm" bindtap="onConfirmBlockPicker">确定</text>
+  </view>
+  <picker-view class="block-picker-view" value="{{[heroBlockIndex]}}" bindchange="onBlockPickerChange">
+    <picker-view-column>
+      <view class="block-picker-item" wx:for="{{heroBlockList}}" wx:key="index">{{item}}</view>
+    </picker-view-column>
+  </picker-view>
+</view>

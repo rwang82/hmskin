@@ -144,6 +144,7 @@ bool hm_lib_startup( hm_startup_param* pParam, const TCHAR* szResFilePath, hm_ui
 	// lives on the uiroot ( loaders read it ); the global is only the
 	// app-facing mirror ( hm_layout_scale/hm_layout_scale_px ).
 	pHMUIRootNew->m_cfg.m_dblLayoutScale = ( pParam->m_uDpi > 0 ? pParam->m_uDpi : 96 ) / 96.0;
+	pHMUIRootNew->m_cfg.m_uPageWndPropId = pParam->m_uPageWndPropId;
 	g_dblLayoutScale = pHMUIRootNew->m_cfg.m_dblLayoutScale;
 
 	if ( !ParseUIManifest( szResFilePath, pHMUIRootNew ) )
@@ -390,6 +391,56 @@ HMLIB_API bool hm_keelobj_get_layout_rect( hm_uiroot* pHMUIRoot, unsigned int uK
 	if ( !pLayout )
 		return false;
 	*prc = pLayout->m_rect;
+	return true;
+}
+//////////////////////////////////////////////////////////////////////////
+// wcmp node lookup by css class ( see hmskin.h ): the page tree hangs off
+// the one layout decoder of its class, then it is a document-order walk.
+struct hm_wcmp_query_ctx {
+	hm_layoutdecoder_css* m_pDecoder;
+	hm_wxss_string strClass;
+	int nIndex;
+	hm_layout_obj* m_pLayoutObj;
+};
+
+static void __cdecl hm_wcmp_find_decoder( hm_keel_obj* pKeelObj, void* pParam ) {
+	hm_layout_obj* pLayout = pKeelObj->getLayoutObj();
+	if ( !pLayout || !pLayout->hasLayoutDecoder() )
+		return;
+	hm_layoutdecoder_css* pDecoder = dynamic_cast< hm_layoutdecoder_css* >( pLayout->getLayoutDecoder() );
+	if ( pDecoder )
+		( ( hm_wcmp_query_ctx* )pParam )->m_pDecoder = pDecoder;
+}
+
+static bool hm_wcmp_find_node( hm_css_node* pNode, hm_wcmp_query_ctx* pCtx ) {
+	if ( pNode->HasClass( pCtx->strClass ) ) {
+		if ( pCtx->nIndex == 0 ) {
+			pCtx->m_pLayoutObj = ( hm_layout_obj* )pNode->m_pUser;
+			return true;
+		}
+		--pCtx->nIndex;
+	}
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+		if ( hm_wcmp_find_node( pNode->m_containerChildren[ i ], pCtx ) )
+			return true;
+	}
+	return false;
+}
+
+HMLIB_API bool hm_wcmp_query_rect( hm_uiroot* pHMUIRoot, const TCHAR* szClass, int nIndex, RECT* prc ) {
+	if ( !pHMUIRoot || !pHMUIRoot->m_pKeelObjFactory || !szClass || nIndex < 0 || !prc )
+		return false;
+	hm_wcmp_query_ctx ctx;
+	ctx.m_pDecoder = NULL;
+	ctx.strClass = szClass;
+	ctx.nIndex = nIndex;
+	ctx.m_pLayoutObj = NULL;
+	pHMUIRoot->m_pKeelObjFactory->enumObjs( hm_wcmp_find_decoder, &ctx );
+	if ( !ctx.m_pDecoder || !ctx.m_pDecoder->m_pCssRoot )
+		return false;
+	if ( !hm_wcmp_find_node( ctx.m_pDecoder->m_pCssRoot, &ctx ) || !ctx.m_pLayoutObj )
+		return false;
+	*prc = ctx.m_pLayoutObj->m_rect;
 	return true;
 }
 //////////////////////////////////////////////////////////////////////////

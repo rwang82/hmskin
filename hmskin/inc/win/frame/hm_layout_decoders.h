@@ -3,6 +3,7 @@
 #define __HM_LAYOUT_DECODERS_H__
 #include "win\frame\hm_layout_obj.h"
 #include "win\hm_export_defs.h"
+#include "win\wcmp\hm_css_layout.h"
 //
 class HMLIB_API hm_layoutdecoder_clientarea : public hm_layoutdecoder_i
 {
@@ -235,10 +236,33 @@ public:
 	virtual void decoderLayout();
 	
 public:
-	int m_nOffsetL; 
+	int m_nOffsetL;
 	int m_nOffsetT;
 	int m_nOffsetR;
 	int m_nOffsetB;
+};
+//
+// wcmp adapter ( doc/WCMP.md step 1' ): ONE decoder lays a css tree out
+// inside the reference rect ( else the client area ) and writes every node's
+// absolute rect into the layout object the node maps to
+// ( hm_css_node::m_pUser ). the root is this decoder's out obj, the children
+// carry NO decoder of their own - applyRect fires the normal POSCHANGED
+// cascade for each of them.
+class HMLIB_API hm_layoutdecoder_css : public hm_layoutdecoder_i
+{
+public:
+	hm_layoutdecoder_css( out_obj_ptr_type pOutObj );
+	virtual ~hm_layoutdecoder_css();
+
+	//interface
+public:
+	virtual void decoderLayout();
+
+public:
+	// both OWNED: the tree must outlive the manifest object ( the loader
+	// deletes it right after the visit ), so it dies with this decoder
+	hm_css_node* m_pCssRoot;            // the tree mapped onto this keelobj subtree
+	hm_css_text_metrics_i* m_pMetrics;  // NULL = no layout
 };
 
 #endif //__HM_LAYOUT_DECODERS_H__

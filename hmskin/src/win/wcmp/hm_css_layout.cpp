@@ -125,7 +125,8 @@ static bool _IsLeaf( const hm_css_node* pNode ) {
 static hm_css_text_size _MeasureText( const hm_css_node* pNode, const hm_css_layout_ctx& ctx, double dblMaxW ) {
 	if ( ctx.m_pMetrics )
 		return ctx.m_pMetrics->Measure( pNode->m_strText.c_str(), pNode->m_style.m_dFontSize,
-		                                 pNode->m_style.m_nFontWeight, dblMaxW );
+		                                 pNode->m_style.m_nFontWeight, dblMaxW,
+		                                 hm_css_resolve_font_family( pNode->m_style.m_strFontFamily ) );
 	hm_css_text_size empty;
 	return empty;
 }
@@ -347,20 +348,43 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 			}
 		}
 	} else if ( dFree < 0.0 ) {
-		double dScaled = 0.0;
+		// shrinking resolves in a loop ( css flexbox ): an item that hits
+		// its min / max is FROZEN there and the rest of the deficit is
+		// redistributed over the items still free. one pass overflowed
+		// the container by whatever the clamped items could not give.
+		std::vector< bool > frozen( items.size(), false );
 		for ( size_t i = 0; i < items.size(); ++i ) {
-			double sh = items[ i ].m_pNode->m_style.m_dFlexShrink;
-			if ( sh > 0.0 )
-				dScaled += sh * items[ i ].m_dBase;
+			items[ i ].m_dMain = items[ i ].m_dBase;
+			if ( items[ i ].m_pNode->m_style.m_dFlexShrink <= 0.0 )
+				frozen[ i ] = true;
 		}
-		if ( dScaled > 0.0 ) {
+		for ( ;; ) {
+			double dSum = 0.0, dScaled = 0.0;
 			for ( size_t i = 0; i < items.size(); ++i ) {
-				double sh = items[ i ].m_pNode->m_style.m_dFlexShrink;
-				if ( sh > 0.0 ) {
-					double dShrink = -dFree * sh * items[ i ].m_dBase / dScaled;
-					items[ i ].m_dMain = _Clamp( items[ i ].m_dBase - dShrink, items[ i ].m_dMin, items[ i ].m_dMax );
+				if ( frozen[ i ] ) {
+					dSum += items[ i ].m_dMain;
+				} else {
+					dSum += items[ i ].m_dBase;
+					dScaled += items[ i ].m_pNode->m_style.m_dFlexShrink * items[ i ].m_dBase;
 				}
 			}
+			double dRemain = mainSize - dSum;
+			if ( dRemain >= 0.0 || dScaled <= 0.0 )
+				break;
+			bool bFrozenAny = false;
+			for ( size_t i = 0; i < items.size(); ++i ) {
+				if ( frozen[ i ] )
+					continue;
+				double sh = items[ i ].m_pNode->m_style.m_dFlexShrink;
+				double dWant = items[ i ].m_dBase - ( -dRemain ) * sh * items[ i ].m_dBase / dScaled;
+				items[ i ].m_dMain = _Clamp( dWant, items[ i ].m_dMin, items[ i ].m_dMax );
+				if ( items[ i ].m_dMain != dWant ) {   // a min / max violation: frozen at the clamped size
+					frozen[ i ] = true;
+					bFrozenAny = true;
+				}
+			}
+			if ( !bFrozenAny )
+				break;
 		}
 	}
 
@@ -475,7 +499,7 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 
 //////////////////////////////////////////////////////////////////////////
 // metrics
-hm_css_text_size hm_css_metrics_fake::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW ) {
+hm_css_text_size hm_css_metrics_fake::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* /*szFace*/ ) {
 	hm_css_text_size r;
 	double dEm = 0.0;
 	for ( ; szText && *szText; ++szText ) {
@@ -489,16 +513,18 @@ hm_css_text_size hm_css_metrics_fake::Measure( const TCHAR* szText, double dblFo
 	return r;
 }
 
-// GDI+ metrics: fonts are cached per ( px size, weight ) and measured on a
-// NULL-DC graphics ( the engine's text path does the same ).
+// engine metrics: fonts are cached per ( px size, weight ), measured with
+// GDI+ on a memory-DC graphics, GDI as the fallback ( see Measure ).
 namespace {
 struct _GdiFontKey {
 	int m_nPx;
 	int m_nBold;
+	hm_wxss_string m_strFace;
 	_GdiFontKey() : m_nPx( 0 ), m_nBold( 0 ) {}
 	bool operator<( const _GdiFontKey& o ) const {
 		if ( m_nPx != o.m_nPx ) return m_nPx < o.m_nPx;
-		return m_nBold < o.m_nBold;
+		if ( m_nBold != o.m_nBold ) return m_nBold < o.m_nBold;
+		return m_strFace < o.m_strFace;
 	}
 };
 struct _GdiMetrics {
@@ -521,7 +547,7 @@ hm_css_metrics_gdiplus::~hm_css_metrics_gdiplus() {
 	m_pImpl = NULL;
 }
 
-hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW ) {
+hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace ) {
 	hm_css_text_size r;
 	if ( !szText || !m_pImpl )
 		return r;
@@ -529,11 +555,12 @@ hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double db
 	_GdiFontKey key;
 	key.m_nPx = (int)_Max( 1.0, dblFontPx + 0.5 );
 	key.m_nBold = nWeight >= 600 ? 1 : 0;
+	key.m_strFace = szFace ? szFace : hm_css_default_font_family();
 	hm_rs_rawres_font* pFont = NULL;
 	std::map< _GdiFontKey, hm_rs_rawres_font* >::iterator it = pImpl->m_mapFonts.find( key );
 	if ( it == pImpl->m_mapFonts.end() ) {
 		hm_rs_font_param param;
-		param.m_strFaceName = _T( "Microsoft YaHei UI" );
+		param.m_strFaceName = key.m_strFace;
 		param.m_uSize = (unsigned int)key.m_nPx;
 		param.m_uFlagSizeUnit = FONTUNIT_PIXEL;
 		param.m_uFlagStyle = key.m_nBold ? FONTSTYLE_BOLD : FONTSTYLE_REGULAR;
@@ -545,19 +572,54 @@ hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double db
 	Gdiplus::Font* pGPFont = pFont->getGPFont();
 	if ( !pGPFont )
 		return r;
-	Gdiplus::Graphics graphics( (HDC)NULL );
-	Gdiplus::RectF rcLayout( 0.0f, 0.0f, (Gdiplus::REAL)( dblMaxW >= 0.0 ? dblMaxW : 1.0e6f ), 1.0e6f );
-	Gdiplus::StringFormat sf;
-	sf.SetFormatFlags( Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsMeasureTrailingSpaces );
-	Gdiplus::RectF rcBounds;
-	Gdiplus::Status st = graphics.MeasureString( szText, -1, pGPFont, rcLayout, &sf, &rcBounds );
-	if ( st == Gdiplus::Ok ) {
-		r.m_dW = ceil( rcBounds.GetRight() );
+	// measured on a memory DC: the NULL ( screen ) graphics cannot measure
+	// text in a session without a desktop ( the headless gate over ssh
+	// returns InvalidParameter ). should GDI+ fail here too, the
+	// deterministic estimate of the fake metrics is the last resort
+	HDC hDC = ::CreateCompatibleDC( NULL );
+	Gdiplus::Status st = Gdiplus::GenericError;
+	{
+		Gdiplus::Graphics graphics( hDC );
+		// character ranges give the exact advance width; MeasureString pads
+		// every string by ~1/6 em per side ( a 2-char CJK label at 14px
+		// measured 34 instead of 28 )
+		const int nLen = (int)_tcslen( szText );
+		if ( nLen > 0 ) {
+			Gdiplus::StringFormat sf( (Gdiplus::StringFormatFlags)( Gdiplus::StringFormatFlagsNoClip
+				| Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsMeasureTrailingSpaces ), LANG_NEUTRAL );
+			sf.SetAlignment( Gdiplus::StringAlignmentNear );
+			sf.SetLineAlignment( Gdiplus::StringAlignmentNear );
+			Gdiplus::CharacterRange range( 0, nLen );
+			sf.SetMeasurableCharacterRanges( 1, &range );
+			Gdiplus::RectF rcLayout( 0.0f, 0.0f, (Gdiplus::REAL)( dblMaxW >= 0.0 ? dblMaxW : 1.0e6f ), 1.0e6f );
+			Gdiplus::Region region;
+			st = graphics.MeasureCharacterRanges( szText, nLen, pGPFont, rcLayout, &sf, 1, &region );
+			if ( st == Gdiplus::Ok ) {
+				Gdiplus::RectF rcBounds;
+				st = region.GetBounds( &rcBounds, &graphics );
+				if ( st == Gdiplus::Ok ) {
+					r.m_dW = ceil( rcBounds.GetRight() );
+					if ( dblMaxW >= 0.0 && r.m_dW > dblMaxW )
+						r.m_dW = dblMaxW;   // the available width caps the text ( like the fake )
+				}
+			}
+		} else {
+			r.m_dW = 0.0;
+			st = Gdiplus::Ok;
+		}
+		r.m_dH = pGPFont->GetHeight( &graphics );
+	}
+	pFont->freeGPFont();
+	if ( st != Gdiplus::Ok ) {
+		double dEm = 0.0;
+		for ( const TCHAR* p = szText; *p; ++p )
+			dEm += ( *p >= 0x20 && *p < 0x80 ) ? 0.5 : 1.0;
+		r.m_dW = dEm * dblFontPx;
 		if ( dblMaxW >= 0.0 && r.m_dW > dblMaxW )
 			r.m_dW = dblMaxW;
 	}
-	r.m_dH = pGPFont->GetHeight( &graphics );
-	pFont->freeGPFont();
+	if ( hDC )
+		::DeleteDC( hDC );
 	return r;
 }
 
@@ -574,4 +636,65 @@ bool HMLIB_API hm_css_layout( hm_css_node* pRoot, double dblViewportW, double db
 	}
 	_Layout( pRoot, dblViewportW, dblViewportH, ctx );
 	return true;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// font stack
+static bool _FontInstalled( const hm_wxss_string& strFace ) {
+	Gdiplus::FontFamily family( strFace.c_str() );
+	return family.GetLastStatus() == Gdiplus::Ok;
+}
+
+static hm_wxss_string _Lower( hm_wxss_string str ) {
+	for ( size_t i = 0; i < str.size(); ++i ) {
+		if ( str[ i ] >= _T( 'A' ) && str[ i ] <= _T( 'Z' ) )
+			str[ i ] = (TCHAR)( str[ i ] - _T( 'A' ) + _T( 'a' ) );
+	}
+	return str;
+}
+
+const TCHAR* hm_css_default_font_family() {
+	static const TCHAR* s_szDefault = _T( "Microsoft YaHei UI" );   // the one place a face is chosen
+	return s_szDefault;
+}
+
+// css keywords and system-ui aliases name no installable family
+static bool _IsGenericFamily( const hm_wxss_string& str ) {
+	static const TCHAR* s_ary[] = { _T( "inherit" ), _T( "initial" ), _T( "unset" ), _T( "sans-serif" ), _T( "serif" ),
+	                                _T( "monospace" ), _T( "cursive" ), _T( "fantasy" ), _T( "system-ui" ), _T( "ui-sans-serif" ),
+	                                _T( "-apple-system" ), _T( "blinkmacsystemfont" ) };
+	hm_wxss_string strLow = _Lower( str );
+	for ( int i = 0; i < 12; ++i ) {
+		if ( strLow == s_ary[ i ] )
+			return true;
+	}
+	return false;
+}
+
+const TCHAR* hm_css_resolve_font_family( const hm_wxss_string& strStack ) {
+	// resolved once per stack for the life of the session ( map nodes are stable )
+	static std::map< hm_wxss_string, hm_wxss_string > s_mapResolved;
+	std::map< hm_wxss_string, hm_wxss_string >::iterator it = s_mapResolved.find( strStack );
+	if ( it != s_mapResolved.end() )
+		return it->second.c_str();
+	hm_wxss_string strFace;
+	size_t a = 0;
+	while ( a < strStack.size() && strFace.empty() ) {
+		size_t b = strStack.find( _T( ',' ), a );
+		if ( b == hm_wxss_string::npos )
+			b = strStack.size();
+		hm_wxss_string strOne = strStack.substr( a, b - a );
+		a = b + 1;
+		size_t l = strOne.find_first_not_of( _T( " \t\"'" ) );
+		size_t r = strOne.find_last_not_of( _T( " \t\"'" ) );
+		if ( l == hm_wxss_string::npos )
+			continue;
+		strOne = strOne.substr( l, r - l + 1 );
+		if ( !_IsGenericFamily( strOne ) && _FontInstalled( strOne ) )
+			strFace = strOne;
+	}
+	if ( strFace.empty() )
+		strFace = hm_css_default_font_family();
+	s_mapResolved[ strStack ] = strFace;
+	return s_mapResolved[ strStack ].c_str();
 }

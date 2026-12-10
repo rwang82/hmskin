@@ -14,6 +14,10 @@
 // is applied only when a rect reaches a layout object.
 
 typedef std::basic_string< TCHAR > hm_wxss_string;
+
+// the class the engine adds for a disabled button's look ( its default rule
+// lives with the builtin component styles )
+#define HM_WXSS_BTN_DISABLED_CLS "hm-button-disabled"
 typedef std::map< hm_wxss_string, hm_wxss_string > hm_wxss_var_map;
 
 enum HM_CSS_UNIT { HM_CSS_UNIT_AUTO = 0, HM_CSS_UNIT_PX, HM_CSS_UNIT_PERCENT };
@@ -69,6 +73,7 @@ struct HMLIB_API hm_css_style {
 	hm_css_len m_flexBasis;
 	double m_dFontSize;        // logical px
 	int m_nFontWeight;         // 400 / 500 / 700
+	hm_wxss_string m_strFontFamily;    // the css font stack as written, "" = the default face ( hm_css_resolve_font_family )
 	double m_dLineHeight;      // logical px, 0 = normal
 	COLORREF m_clrText;
 	COLORREF m_clrBackground;
@@ -101,19 +106,29 @@ public:
 	hm_wxss_string m_strStyle;            // inline style text
 	hm_wxss_string m_strText;             // text content ( text nodes, views with raw text )
 	hm_wxss_string m_strSrc;              // image src
+	std::map< hm_wxss_string, hm_wxss_string > m_mapAttrs;   // every attribute as written ( bindings unresolved ): id / data-* / bind* / hover-class ...
 	bool m_bScrollY;                      // scroll-view scroll-y
+	bool m_bHost;                         // a custom component's host: the usage tag itself
 	hm_css_node* m_pParent;
 	container_type m_containerChildren;
 	// computed
 	hm_css_style m_style;
+	// a control's other looks ( hm_wxss_compute_states ): a button's
+	// [ pressed, disabled ]; empty for everything else
+	std::vector< hm_css_style > m_stateStyles;
 	// layout results: logical px, relative to the parent's CONTENT box
 	double m_dX, m_dY, m_dW, m_dH;
 	double m_dContentW, m_dContentH;      // scroll containers: extent of the laid-out content
+	// adapter mapping: the hm_layout_obj* receiving this node's rect
+	// ( hm_layoutdecoder_css ); NULL = no layout object behind the node
+	void* m_pUser;
 };
 
 struct HMLIB_API hm_wxss_compound {
 	hm_wxss_string m_strTag;                        // empty = any tag
 	std::vector< hm_wxss_string > m_containerCls;   // every class must be present
+	bool m_bHost;                                  // ":host" - the component's host node
+	hm_wxss_compound() : m_bHost( false ) {}
 };
 
 struct HMLIB_API hm_wxss_selector {
@@ -150,6 +165,21 @@ bool HMLIB_API hm_wxss_parse( const TCHAR* szText, hm_wxss_sheet& sheet );
 // maps vh ( both logical px ).
 bool HMLIB_API hm_wxss_compute( const hm_wxss_sheet& sheet, hm_css_node* pRoot,
                                 double dblDesignWidth, double dblViewportH );
+
+// one node's style again with one more class ( a button's pressed look =
+// its hover-class, the disabled look ): the same cascade, inherited from
+// the node's parent; the tree itself is left untouched
+bool HMLIB_API hm_wxss_compute_with( const hm_wxss_sheet& sheet, hm_css_node* pNode,
+                                     const hm_wxss_string& strExtraClass,
+                                     double dblDesignWidth, double dblViewportH, hm_css_style& styleOut );
+
+// the other looks of the controls in the tree, by WeChat's rules: a button's
+// pressed look = its style with the hover-class ( default "button-hover";
+// nobody styled it -> the base library's darkening ), its disabled look =
+// the style with HM_WXSS_BTN_DISABLED_CLS. the resource loaders book what
+// these use, the wmp loader only references them.
+bool HMLIB_API hm_wxss_compute_states( const hm_wxss_sheet& sheet, hm_css_node* pRoot,
+                                       double dblDesignWidth, double dblViewportH );
 
 // value parsing context: rpx maps through the design width, vh through the
 // viewport height, var() through the custom properties visible at the node.

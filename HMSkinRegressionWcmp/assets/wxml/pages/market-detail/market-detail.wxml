@@ -1,0 +1,146 @@
+<!--market-detail.wxml - 集市商品详情页-->
+<page-meta>
+  <navigation-bar title="商品详情" back="{{true}}" color="black" background="#FFF" bind:back="onGoBack"></navigation-bar>
+</page-meta>
+
+<!-- 加载骨架屏 -->
+<view class="loading-wrap" wx:if="{{isLoading}}">
+  <view class="skeleton-image"></view>
+  <view class="skeleton-title"></view>
+  <view class="skeleton-text"></view>
+  <view class="skeleton-text-short"></view>
+  <view class="skeleton-row">
+    <view class="skeleton-avatar"></view>
+    <view class="skeleton-name"></view>
+  </view>
+</view>
+
+<!-- 加载失败 -->
+<view class="error-wrap" wx:elif="{{loadError}}">
+  <text class="error-icon">!</text>
+  <text class="error-text">{{loadError}}</text>
+  <button class="retry-btn" bindtap="loadDetail" data-id="{{itemId}}">重试</button>
+</view>
+
+<!-- 内容 -->
+<scroll-view scroll-y type="list" class="detail-scroll" wx:elif="{{item}}">
+  <!-- 图片轮播 -->
+  <view class="image-section">
+    <swiper class="image-swiper" wx:if="{{item.images.length > 1}}" autoplay circular bindchange="onImageChange">
+      <swiper-item wx:for="{{item.images}}" wx:key="index">
+        <image class="swiper-image" src="{{item}}" mode="aspectFill" bindtap="onPreviewImage" data-src="{{item}}" />
+      </swiper-item>
+    </swiper>
+    <view class="single-image" wx:elif="{{item.images.length === 1}}">
+      <image class="swiper-image" src="{{item.images[0]}}" mode="aspectFill" bindtap="onPreviewImage" data-src="{{item.images[0]}}" />
+    </view>
+    <view class="image-count" wx:if="{{item.images.length > 1}}">
+      {{currentImageIndex + 1}}/{{item.images.length}}
+    </view>
+    <!-- 已下架遮罩 -->
+    <view class="offline-mask" wx:if="{{isOffline}}">
+      <text class="offline-text">已下架</text>
+    </view>
+  </view>
+
+  <!-- 主要信息 + 发布者 -->
+  <view class="info-card">
+    <view class="info-header">
+      <text class="info-title">{{item.title}}</text>
+      <text class="info-price">{{item.price_unit === '面议' || item.price === 0 ? '面议' : item.price + '元'}}</text>
+    </view>
+    <text class="info-desc" wx:if="{{item.description}}">{{item.description}}</text>
+
+    <!-- 位置信息 -->
+    <block wx:if="{{item.block || item.building || item.room}}">
+      <view class="location-row">
+        <text class="wr wr-location location-icon"></text>
+        <text class="location-text">{{item.block}}{{item.building ? ' ' + item.building + '栋' : ''}}{{item.room ? ' ' + item.room + '室' : ''}}</text>
+      </view>
+    </block>
+    <block wx:if="{{item.location_name}}">
+      <view class="location-row location-row-map" bindtap="onOpenLocation">
+        <text class="wr wr-location location-icon"></text>
+        <text class="location-text location-text-link">{{item.location_name}}</text>
+        <text class="location-nav">导航</text>
+      </view>
+    </block>
+
+
+    <!-- 所有者操作 -->
+    <block wx:if="{{isOwner}}">
+      <view class="card-divider"></view>
+      <view class="owner-actions">
+        <view class="owner-btn owner-btn-edit" bindtap="onEditItem">
+          <text class="wr wr-edit owner-btn-icon"></text>
+          <text>编辑</text>
+        </view>
+        <view class="owner-btn owner-btn-offline" bindtap="onOfflineItem" wx:if="{{!isOffline}}">
+          <text>下架</text>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 发布者与统计卡片 -->
+  <view class="publisher-card-section">
+    <view class="publisher-row">
+      <image class="publisher-avatar" src="{{item.publisher_avatar || '/image/default_avatar.png'}}"></image>
+      <view class="publisher-info">
+        <text class="publisher-name">{{item.publisher_nick}}</text>
+        <text class="publish-time">{{item.publish_time}}</text>
+      </view>
+      <view class="stats-group">
+        <view class="stat-item">
+          <text class="wr wr-preview stat-icon"></text>
+          <text class="stat-text">{{item.view_count || 0}} 次浏览</text>
+        </view>
+        <view class="stat-item">
+          <text class="wr wr-star stat-icon"></text>
+          <text class="stat-text">{{item.favorite_count || 0}} 人收藏</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="safe-bottom"></view>
+</scroll-view>
+
+<!-- 底部操作栏 -->
+<view class="bottom-bar" wx:if="{{item}}">
+  <!-- 分享 -->
+  <button class="bar-share-btn" open-type="share">
+    <text class="wr wr-share bar-share-icon"></text>
+    <text class="bar-share-label">分享</text>
+  </button>
+
+  <!-- 收藏 -->
+  <view class="bar-icon-btn" bindtap="onToggleFavorite">
+    <text class="wr {{item.is_favorited ? 'wr-star_filled' : 'wr-star'}} bar-icon {{item.is_favorited ? 'favorited' : ''}}"></text>
+    <text class="bar-icon-label {{item.is_favorited ? 'favorited' : ''}}">{{item.is_favorited ? '已收藏' : '收藏'}}</text>
+  </view>
+
+  <!-- 联系按钮 -->
+  <view class="bar-contact-btn" wx:if="{{item.contact_type === 1 && item.contact_mobile}}" bindtap="onCallPhone">
+    <text class="wr wr-telephone contact-btn-icon"></text>
+    <text>立即联系</text>
+  </view>
+  <view class="bar-contact-btn" wx:elif="{{item.contact_type === 2}}" bindtap="onShowQrcode">
+    <text>点击显示二维码</text>
+  </view>
+  <view class="bar-contact-btn bar-contact-btn-disabled" wx:else>
+    <text>暂无联系方式</text>
+  </view>
+</view>
+
+<!-- 微信二维码弹窗 -->
+<view class="qrcode-modal" wx:if="{{showQrcodeModal}}" bindtap="onHideQrcode">
+  <view class="qrcode-container" catchtap="">
+    <view class="qrcode-header">
+      <text class="qrcode-title">微信扫码联系卖家</text>
+      <view class="qrcode-close" catchtap="onHideQrcode">×</view>
+    </view>
+    <image class="qrcode-image" src="{{item.contact_wechat}}" mode="widthFix" bindlongpress="onLongpressQrcode"></image>
+    <text class="qrcode-hint">长按识别二维码</text>
+  </view>
+</view>

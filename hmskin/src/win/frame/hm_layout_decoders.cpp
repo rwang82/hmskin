@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "hmskin.h"
 #include "win\frame\hm_layout_decoders.h"
 #include "win\frame\hm_coordinate_system_hwnd.h"
 
@@ -243,4 +244,71 @@ void hm_layoutdecoder_offset::decoderLayout() {
 		m_pOutObj->m_rect.right = m_pOutObj->m_rect.left;
 	if ( m_pOutObj->m_rect.top > m_pOutObj->m_rect.bottom )
 		m_pOutObj->m_rect.bottom = m_pOutObj->m_rect.top;
+}
+///////////////////////////////////////////////////////
+// the css engine works in logical px; the scale is applied per edge here
+static int _CssScalePx( double dblLogical ) {
+	return (int)( dblLogical * hm_layout_scale() + 0.5 );
+}
+
+// pNode's border box sits at ( dblOrigin + m_dX/Y ), dblOrigin = the parent's
+// CONTENT box origin in logical px; padding is read as the resolved px value
+static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOriginY, hm_layout_obj* pOutObj ) {
+	RECT rc;
+	rc.left = _CssScalePx( dblOriginX + pNode->m_dX );
+	rc.top = _CssScalePx( dblOriginY + pNode->m_dY );
+	rc.right = _CssScalePx( dblOriginX + pNode->m_dX + pNode->m_dW );
+	rc.bottom = _CssScalePx( dblOriginY + pNode->m_dY + pNode->m_dH );
+	hm_layout_obj* pLayoutObj = ( hm_layout_obj* )pNode->m_pUser;
+	if ( pLayoutObj && pLayoutObj != pOutObj )
+		pLayoutObj->applyRect( rc );   // the out obj is written by the caller ( one POSCHANGED )
+	// percent padding is resolved inside the layout engine only: it adds
+	// no px offset here ( none of the north-star styles uses it )
+	dblOriginX += pNode->m_dX + ( pNode->m_style.m_padding.m_left.IsPx() ? pNode->m_style.m_padding.m_left.m_dValue : 0.0 );
+	dblOriginY += pNode->m_dY + ( pNode->m_style.m_padding.m_top.IsPx() ? pNode->m_style.m_padding.m_top.m_dValue : 0.0 );
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+		_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, pOutObj );
+}
+
+hm_layoutdecoder_css::hm_layoutdecoder_css( out_obj_ptr_type pOutObj )
+: hm_layoutdecoder_i( pOutObj )
+, m_pCssRoot( NULL )
+, m_pMetrics( NULL )
+{}
+
+hm_layoutdecoder_css::~hm_layoutdecoder_css()
+{
+	delete m_pCssRoot;
+	delete m_pMetrics;
+}
+
+void hm_layoutdecoder_css::decoderLayout()
+{
+	const double dblScale = hm_layout_scale();
+	// viewport = the reference rect ( e.g. the client-area root ), without a
+	// reference the coordinate system's client area
+	RECT rcViewport;
+	::SetRect( &rcViewport, 0, 0, 0, 0 );
+	if ( m_pRefObj ) {
+		rcViewport = m_pRefObj->m_rect;
+	} else {
+		const coordinate_system_hwnd* pCoordSysHwnd = ( const coordinate_system_hwnd* )m_pOutObj->getCoordinateSystem();
+		if ( !pCoordSysHwnd || !pCoordSysHwnd->getHWnd() )
+			return;
+		if ( !::GetClientRect( pCoordSysHwnd->getHWnd(), &rcViewport ) )
+			return;
+	}
+	hm_css_layout_ctx ctx;
+	ctx.m_pMetrics = m_pMetrics;
+	if ( !hm_css_layout( m_pCssRoot, ( rcViewport.right - rcViewport.left ) / dblScale,
+	                      ( rcViewport.bottom - rcViewport.top ) / dblScale, ctx ) )
+		return;
+	//
+	RECT rcRoot;
+	rcRoot.left = rcViewport.left;
+	rcRoot.top = rcViewport.top;
+	rcRoot.right = rcViewport.left + _CssScalePx( m_pCssRoot->m_dW );
+	rcRoot.bottom = rcViewport.top + _CssScalePx( m_pCssRoot->m_dH );
+	setOutObjRect( rcRoot );
+	_CssApplyTree( m_pCssRoot, rcViewport.left, rcViewport.top, m_pOutObj );
 }

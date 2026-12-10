@@ -377,8 +377,12 @@ tag / .class / .a.b / .a .b 选择器、var() / calc() / env()、层叠与文字
 align、margin/padding/box-sizing、relative、scroll-view 内容 extent），文字经 `hm_css_text_metrics_i`
 （确定性假实现供回归、GDI+ 实现供引擎）。全部**逻辑 px**（rpx 按设计宽度换算），引擎缩放只在
 适配层写矩形时乘。接入框架的方式：`hm_layoutdecoder_css` 挂页面根 keelobj 的 layout，重排时把每个
-节点的矩形写进对应 keelobj 的 layout obj（设计见 doc/WCMP.md §3）；`hm_manifest_wcmp` 将取代
-`hm_manifest_xml` 空壳，由 WXML 构建这棵树。
+节点的矩形写进对应 keelobj 的 layout obj（设计见 doc/WCMP.md §3）。**第 2 步 `hm_manifest_wcmp`
+已取代原 `hm_manifest_xml` 空壳**：它只负责解析（`hm_wxml`：WXML 子集 → `hm_css_node` 树，外加
+字体 / 颜色 / 图片 / WMP / 节点的描述表），构建仍走**同一条 section loader 链**——每个 loader 的
+`load(hm_manifest_wcmp*, hm_uiroot*)`（顶替原 `load(hm_manifest_xml*)` 槽位），`visit` 即
+`pLoader->load(this, pUIRoot)`；`hm_loader_keelobj` 给页面根挂 `hm_layoutdecoder_css`。
+控件按类分发：文字 → `hm_wmp_static`、纯表面 → `hm_wmp_bkgnd`、`<button>` → `hm_wmp_button`（四态外观由 css 层按微信规则算好，按下 = `hover-class`）。门禁：`HMSkinRegressionWcmp`。
 
 ## 5. manifest 装配契约（声明式皮肤）
 

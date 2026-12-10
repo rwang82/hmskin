@@ -34,6 +34,18 @@ hm_wmp_loader_base* hm_wmp_loader_depot::getWMPLoader( const Json::Value& valWMP
 	HM_LOADER_FAIL( NULL );
 }
 
+// page skins name the class directly ( ASCII names in the map )
+hm_wmp_loader_base* hm_wmp_loader_depot::getWMPLoader( const TCHAR* szClsName ) {
+	std::string strName;
+	for ( ; szClsName && *szClsName; ++szClsName )
+		strName += (char)*szClsName;
+	name2wmploader_map_type::iterator itN2L = m_mapName2WMPLoader.find( strName );
+	if ( itN2L == m_mapName2WMPLoader.end() ) {
+		HM_LOADER_FAIL( NULL );
+	}
+	return itN2L->second;
+}
+
 void hm_wmp_loader_depot::_init() {
 
 	ADD_WMP_LOADER( hm_wmp_bkgnd );

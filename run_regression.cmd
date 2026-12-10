@@ -53,6 +53,42 @@ popd
 type regression_run.tmp
 type regression_run.tmp >> regression.log
 del regression_run.tmp
+rem wcmp page gate ( hm_manifest_wcmp ): a page skin is its own session,
+rem so it runs in its own exe - a build error aborts, its failed cases add
+rem to the exit code.
+set "WCMPPROJ=HMSkinRegressionWcmp\HMSkinRegressionWcmp.vcxproj"
+"%MSBUILD%" %WCMPPROJ% /t:Rebuild /p:Configuration=Release /p:Platform=%PLAT% /p:SolutionDir=%~dp0 /nr:false /v:m > regression_wcmp.log 2>&1
+if errorlevel 1 (
+    echo hmskin: REGRESS harness FAIL - wcmp gate build error, see regression_wcmp.log
+    exit /b 100
+)
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+rem the button page: button through hm_wmp_button ( four states, clicks )
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\btntest\btntest.wxml > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+rem the preview host path ( tools\show_wcmp.cmd ) driven headless: the
+rem window opens on the page and closes itself after 2 seconds.
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --show 2 > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+if not "%RETCODE2%"=="0" set /a RETCODE+=100
 rem goto-style: a bare ")" inside an if-block's echo text closes the block
 rem early and the parser chokes on the rest ( "was unexpected at this
 rem time" ) - keep echo text paren-free.

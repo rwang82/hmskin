@@ -1,13 +1,41 @@
 #ifndef __HM_WMP_LOADER_BASE_H__
 #define __HM_WMP_LOADER_BASE_H__
 #include <string>
+#include <vector>
 #include "win\loader\hm_loader_base.h"   // HM_LOADER_FAIL / HM_LOADER_SKIP
+#include "win\wcmp\hm_wxss.h"
 //
 namespace Json {
 	class Value;
 }
 class hm_wndmsgprocessor_i;
 class hm_uiroot;
+//
+// one visual layer of a page-skin WMP ( no position decoder )
+struct hm_wcmp_showobj {
+	enum TYPE { COLOR = 0, PIC, TEXT } m_eType;
+	unsigned int m_uRawId;               // COLOR / PIC
+	hm_wxss_string m_strText;            // TEXT
+	unsigned int m_uFontId, m_uColorId;  // TEXT
+	int m_nAlignment;                    // TEXT: 0 left / 1 center / 2 right
+	hm_wcmp_showobj() : m_eType( COLOR ), m_uRawId( 0 ), m_uFontId( 0 ), m_uColorId( 0 ), m_nAlignment( 0 ) {}
+};
+
+// one district ( a button state ) holding its layers in declaration order
+struct hm_wcmp_district {
+	int m_nId;                                   // the WMP class's district id
+	std::vector< hm_wcmp_showobj > m_showobjs;
+	hm_wcmp_district() : m_nId( 0 ) {}
+};
+
+// a page-skin WMP as the wcmp loader hands it over
+struct hm_wcmp_wmp {
+	unsigned int m_uId;
+	const TCHAR* m_szClsName;
+	std::vector< hm_wcmp_district > m_districts;
+	bool m_bDisabled;                            // a control that starts disabled
+	hm_wcmp_wmp() : m_uId( 0 ), m_szClsName( NULL ), m_bDisabled( false ) {}
+};
 //
 class hm_wmp_loader_base {
 public:
@@ -16,8 +44,12 @@ public:
 
 public:
 	hm_wndmsgprocessor_i* createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot );
+	// the same entry for page skins ( doc/WCMP.md ): typed descriptions
+	hm_wndmsgprocessor_i* createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot );
 protected:
 	virtual bool _fillWMP( const Json::Value& valWMP, hm_wndmsgprocessor_i* pWMPLoading ) { return true; };
+	virtual hm_wndmsgprocessor_i* _createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) { return NULL; };
+	virtual bool _fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor_i* pWMPLoading ) { return true; };
 private:
 	virtual hm_wndmsgprocessor_i* _createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot ) = 0;
 

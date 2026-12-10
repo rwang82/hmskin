@@ -1,0 +1,34 @@
+<view class="card">
+  <image class="cover" src="{{images[0]}}" mode="aspectFill" wx:if="{{images[0]}}"></image>
+  <view class="header">
+    <text class="title">{{title}}</text>
+  </view>
+  <view class="price-row">
+    <text class="price">{{price > 0 ? price + priceUnit : '面议'}}</text>
+  </view>
+  <view class="location" wx:if="{{location}}">
+    <text class="location-text">{{location}}</text>
+  </view>
+  <view class="desc" wx:if="{{description}}">
+    <text>{{description}}</text>
+  </view>
+  <view class="publisher">
+    <image class="avatar" src="{{publisherAvatar}}" wx:if="{{publisherAvatar}}"></image>
+    <view class="avatar avatar-placeholder" wx:else></view>
+    <view class="publisher-info">
+      <text class="publisher-name">{{publisherNick}}</text>
+      <text class="publisher-stats">{{viewCount}}次浏览 · {{favoriteCount}}次收藏</text>
+    </view>
+  </view>
+  <view class="actions">
+    <view class="btn btn-contact" bindtap="onTapCall" wx:if="{{contactType === 'phone' && contactMobile}}">
+      <text>联系卖家</text>
+    </view>
+    <view class="btn btn-contact" wx:elif="{{contactType === 'wechat'}}">
+      <text>微信联系</text>
+    </view>
+    <view class="btn btn-detail" bindtap="onTapViewFull">
+      <text>查看完整详情</text>
+    </view>
+  </view>
+</view>

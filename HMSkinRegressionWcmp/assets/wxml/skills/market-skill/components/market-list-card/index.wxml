@@ -1,0 +1,20 @@
+<view class="card">
+  <view class="title">闲置好物</view>
+  <view class="list">
+    <view class="item" wx:for="{{items}}" wx:key="itemId" data-item="{{item}}" bindtap="onTapItem">
+      <image class="thumb" src="{{item.imageUrl}}" mode="aspectFill" wx:if="{{item.imageUrl}}"></image>
+      <view class="thumb thumb-placeholder" wx:else></view>
+      <view class="info">
+        <view class="name">{{item.title}}</view>
+        <view class="price">{{item.price > 0 ? item.price + item.priceUnit : '面议'}}</view>
+        <view class="meta-row">
+          <text class="location" wx:if="{{item.location}}">{{item.location}}</text>
+          <text class="views">{{item.viewCount}}次浏览</text>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view class="footer" wx:if="{{hasMore}}" bindtap="onTapViewMore">
+    <text class="footer-text">查看全部 {{total}} 件闲置</text>
+  </view>
+</view>

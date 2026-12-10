@@ -96,6 +96,9 @@ void hm_wmp_button::_OnLButtonDown( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_s
 	pParamWndProc->m_bValidRes = true;
 	pParamWndProc->m_lResult = 0;
 	//
+	if ( m_uBtnStateFlags & BTN_FLAG_DISABLE )
+		return;   // nothing to press: no state, no direct redraw ( it would flicker )
+	//
 	m_uBtnStateFlags |= BTN_FLAG_LBTNDOWN;
 	//
 	if ( ::GetCapture() != pWP->hwnd )
@@ -128,6 +131,9 @@ void hm_wmp_button::_OnLButtonDblClk( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg
 	pParamWndProc->m_bValidRes = true;
 	pParamWndProc->m_lResult = 0;
 	//
+	if ( m_uBtnStateFlags & BTN_FLAG_DISABLE )
+		return;   // nothing to press: no state, no direct redraw ( it would flicker )
+	//
 	m_uBtnStateFlags |= BTN_FLAG_LBTNDOWN;
 	//
 	if ( ::GetCapture() != pWP->hwnd )
@@ -154,6 +160,9 @@ void hm_wmp_button::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 	ptClient.x = LOWORD( pWP->lParam );
 	ptClient.y = HIWORD( pWP->lParam );
 	//
+	if ( m_uBtnStateFlags & BTN_FLAG_DISABLE )
+		return;   // never pressed: nothing to restore, no direct redraw ( it would flicker )
+	//
 	bLBtnDownOld = m_uBtnStateFlags & BTN_FLAG_LBTNDOWN;
 	if ( bLBtnDownOld ) {
 		::ReleaseCapture();
@@ -163,7 +172,7 @@ void hm_wmp_button::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 	hDC = ::GetDC( pWP->hwnd );
 	if ( ::PtInRect( &rcKeelObj, ptClient ) ) {
 		//
-		_doDrawSkin( hDC, rcKeelObj, BTN_STATE_HOVER );
+		_doDrawSkin( hDC, rcKeelObj, ( m_uBtnStateFlags & BTN_FLAG_DISABLE ) ? BTN_STATE_DISABLE : BTN_STATE_HOVER );
 		// eat message
 		pParamWndProc->m_flagEatMsg = EATMSGFLAG_DISABLE_OLD_WNDPROC; // | EATMSGFLAG_DISABLE_OTHER_MSGSINK | EATMSGFLAG_DISABLE_OTHER_MSGOBSRV;
 		pParamWndProc->m_bValidRes = true;
@@ -173,8 +182,8 @@ void hm_wmp_button::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 	}
 	::ReleaseDC( pWP->hwnd, hDC );
 
-	// send BN_CLICKED message to parent
-	if ( bLBtnDownOld && ::PtInRect( &rcKeelObj, ptClient ) ) {
+	// send BN_CLICKED message to parent ( never out of a disabled button )
+	if ( bLBtnDownOld && ::PtInRect( &rcKeelObj, ptClient ) && !( m_uBtnStateFlags & BTN_FLAG_DISABLE ) ) {
 		//
 		if ( m_pEventListener ) {
 			m_pEventListener->onHKSkinEvent( HMSKIN_EVENT_BTN_CLICK, (void*)pKeelObj, ( void* )0 );
@@ -202,6 +211,9 @@ void hm_wmp_button::_OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 	// get ptClient.
 	ptClient.x = LOWORD( pWP->lParam );
 	ptClient.y = HIWORD( pWP->lParam );
+
+	if ( m_uBtnStateFlags & BTN_FLAG_DISABLE )
+		return;   // the look cannot change: no tracking, no direct redraw ( it would flicker )
 
 	if ( !::PtInRect( &rcKeelObj, ptClient ) ) {
 		if ( m_uBtnStateFlags & BTN_FLAG_TRACEMOUSELEAVE ) {
@@ -235,7 +247,7 @@ void hm_wmp_button::_OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 	} else {
 		if ( bMouse1stIn ) {
 			hDC = ::GetDC( pWP->hwnd );
-			_doDrawSkin( hDC, rcKeelObj, BTN_STATE_HOVER );
+			_doDrawSkin( hDC, rcKeelObj, _getCurState() );   // the current state: disabled stays disabled
 			::ReleaseDC( pWP->hwnd, hDC );
 		}
 	}
@@ -329,6 +341,18 @@ void hm_wmp_button::_render( HDC hDC, const RECT& rcCanvas )
 		break;
 	default:
 		break;
+	}
+}
+//
+void hm_wmp_button::setDisabled( BOOL bDisabled ) {
+	if ( bDisabled ) {
+		// a press or a hover in flight ends here: no leave will clear it
+		if ( m_uBtnStateFlags & BTN_FLAG_LBTNDOWN )
+			::ReleaseCapture();
+		m_uBtnStateFlags &= ~( BTN_FLAG_LBTNDOWN | BTN_FLAG_TRACEMOUSELEAVE );
+		m_uBtnStateFlags |= BTN_FLAG_DISABLE;
+	} else {
+		m_uBtnStateFlags &= ~BTN_FLAG_DISABLE;
 	}
 }
 //

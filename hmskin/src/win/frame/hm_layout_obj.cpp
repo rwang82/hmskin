@@ -61,6 +61,14 @@ void hm_layout_obj::calcPosition()
 	Notify( HM_EVENT_LAYOUT_POSCHANGED );
 }
 
+void hm_layout_obj::applyRect( const RECT& rc )
+{
+	if ( ::EqualRect( &m_rect, &rc ) )
+		return;   // unchanged: no cascade, no repaint behind it
+	m_rect = rc;
+	Notify( HM_EVENT_LAYOUT_POSCHANGED );
+}
+
 bool hm_layout_obj::mapPosition( HWND hWndDest, coordinate_system_hwnd::ENUMCSHTYPE eType, RECT& rcDest )
 {
 	if ( !m_pCoordinateSystem )

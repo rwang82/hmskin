@@ -1,0 +1,5 @@
+<!--btntest.wxml - <button> through hm_wmp_button: four states, hover-class, disabled-->
+<view class="page">
+  <button class="btn" hover-class="btn-hover" bindtap="onTap">OK</button>
+  <button class="btn2" disabled>NO</button>
+</view>

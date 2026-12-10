@@ -1,0 +1,68 @@
+<!--edit-profile.wxml - 编辑资料页-->
+<page-meta>
+  <navigation-bar title="编辑资料" back="{{true}}" color="black" background="#FFF"></navigation-bar>
+</page-meta>
+
+<scroll-view class="scrollarea" scroll-y type="list">
+  <!-- 头像 -->
+  <view class="section">
+    <view class="avatar-section">
+      <view class="avatar-wrapper">
+        <image class="avatar" src="{{formData.avatar || '/image/default_avatar.png'}}"></image>
+      </view>
+    </view>
+  </view>
+
+  <!-- 基本信息 -->
+  <view class="section">
+    <view class="form-item">
+      <text class="form-label">昵称</text>
+      <input class="form-input" value="{{formData.nick}}" disabled />
+    </view>
+    <view class="form-item">
+      <text class="form-label">小区</text>
+      <input class="form-input" value="{{formData.community_name}}" disabled />
+    </view>
+    <view class="form-item" bindtap="onPhoneTap">
+      <text class="form-label">电话</text>
+      <text class="form-input">{{formData.mobile || '点击绑定'}}</text>
+    </view>
+  </view>
+
+  <!-- 底部安全区 -->
+  <view class="safe-bottom"></view>
+</scroll-view>
+
+<!-- 绑定手机弹窗 -->
+<view class="phone-verify-mask" wx:if="{{showPhoneModal}}" bindtap="onClosePhoneModal"></view>
+<view class="phone-verify-popup {{showPhoneModal ? 'show' : ''}}" wx:if="{{showPhoneModal}}">
+  <view class="popup-header">
+    <text class="popup-title">绑定手机号</text>
+    <text class="popup-subtitle">绑定后可使用更多功能</text>
+  </view>
+  <view class="popup-content">
+    <view class="input-group">
+      <text class="input-label">手机号</text>
+      <input class="input-field" type="number" placeholder="请输入手机号" maxlength="11"
+             value="{{newMobile}}" bindinput="onNewMobileInput"/>
+    </view>
+    <view class="input-group">
+      <text class="input-label">验证码</text>
+      <input class="input-field code-input" type="number" placeholder="请输入验证码" maxlength="6"
+             value="{{verifyCode}}" bindinput="onVerifyCodeInput"/>
+      <button class="btn-send-code" bindtap="onGetVerifyCode" disabled="{{countdown > 0 || newMobile.length !== 11}}">
+        {{countdown > 0 ? countdown + 's' : '获取验证码'}}
+      </button>
+    </view>
+  </view>
+  <view class="popup-footer">
+    <button class="btn-skip" bindtap="onClosePhoneModal">跳过</button>
+    <button class="btn-confirm" bindtap="onConfirmPhone" disabled="{{!verifyCode || newMobile.length !== 11 || isSaving}}">确定</button>
+  </view>
+</view>
+
+<!-- 保存按钮 -->
+<view class="submit-bar">
+  <button class="cancel-btn" bindtap="onCancel">取消</button>
+  <button class="submit-btn" bindtap="onSave" loading="{{isSaving}}">保存</button>
+</view>

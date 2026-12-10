@@ -1,0 +1,34 @@
+<!--miniprogram/custom-tab-bar/index.wxml-->
+<view class="tab-bar">
+  <!-- 车位按钮 -->
+  <view class="tab-bar-item" data-path="/pages/parking/parking" data-index="{{0}}" bindtap="switchTab">
+    <view class="tabbar_icon {{selected === 0 ? 'icon-parking-hl' : 'icon-parking'}}"></view>
+    <text class="tabbar_text" style="color: {{selected === 0 ? '#07c160' : '#7A7E83'}}">车位</text>
+  </view>
+
+  <!-- 集市按钮 -->
+  <view class="tab-bar-item" data-path="/pages/market/market" data-index="{{1}}" bindtap="switchTab">
+    <view class="tabbar_icon {{selected === 1 ? 'icon-market-hl' : 'icon-market'}}"></view>
+    <text class="tabbar_text" style="color: {{selected === 1 ? '#07c160' : '#7A7E83'}}">集市</text>
+  </view>
+
+  <!-- 中间发布按钮（特殊样式） -->
+  <view class="tab-bar-item special-item" bindtap="goToPublish">
+    <view class="special-btn">
+      <view class="special-icon"></view>
+    </view>
+    <text class="tabbar_text" style="color: #7A7E83">发布</text>
+  </view>
+
+  <!-- 浮生按钮 -->
+  <view class="tab-bar-item" data-path="/pages/community/community" data-index="{{3}}" bindtap="switchTab">
+    <view class="tabbar_icon {{selected === 3 ? 'icon-community-hl' : 'icon-community'}}"></view>
+    <text class="tabbar_text" style="color: {{selected === 3 ? '#07c160' : '#7A7E83'}}">浮生</text>
+  </view>
+
+  <!-- 我的按钮 -->
+  <view class="tab-bar-item" data-path="/pages/mine/mine" data-index="{{4}}" bindtap="switchTab">
+    <view class="tabbar_icon {{selected === 4 ? 'icon-mine-hl' : 'icon-mine'}}"></view>
+    <text class="tabbar_text" style="color: {{selected === 4 ? '#07c160' : '#7A7E83'}}">我的</text>
+  </view>
+</view>

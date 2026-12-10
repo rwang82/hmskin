@@ -1,0 +1,70 @@
+{
+  "pages": [
+    "pages/parking/parking",
+    "pages/market/market",
+    "pages/community/community",
+    "pages/index/index",
+    "pages/mine/mine",
+    "pages/parking-detail/parking-detail",
+    "pages/parking-publish/parking-publish",
+    "pages/market-detail/market-detail",
+    "pages/market-publish/market-publish",
+    "pages/edit-profile/edit-profile",
+    "pages/complete-profile/complete-profile",
+    "pages/my-parking/my-parking",
+    "pages/my-market/my-market",
+
+    "pages/my-favorite/my-favorite",
+    "pages/settings/settings",
+    "pages/about/about",
+    "pages/feedback/feedback",
+    "pages/agreement/agreement",
+    "pages/privacy/privacy"
+  ],
+  "tabBar": {
+    "custom": true,
+    "color": "#7A7E83",
+    "selectedColor": "#07c160",
+    "borderStyle": "black",
+    "backgroundColor": "#ffffff",
+    "list": [
+      {
+        "pagePath": "pages/parking/parking",
+        "iconPath": "image/icon_parking.png",
+        "selectedIconPath": "image/icon_parking_HL.png",
+        "text": "车位"
+      },
+      {
+        "pagePath": "pages/market/market",
+        "iconPath": "image/icon_market.png",
+        "selectedIconPath": "image/icon_market_HL.png",
+        "text": "集市"
+      },
+      {
+        "pagePath": "pages/community/community",
+        "iconPath": "image/icon_community.png",
+        "selectedIconPath": "image/icon_community_HL.png",
+        "text": "社团"
+      },
+      {
+        "pagePath": "pages/mine/mine",
+        "iconPath": "image/icon_mine.png",
+        "selectedIconPath": "image/icon_mine_HL.png",
+        "text": "我的"
+      }
+    ]
+  },
+  "window": {
+    "navigationStyle": "custom",
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#fff",
+    "navigationBarTitleText": "邻邻邻",
+    "navigationBarTextStyle": "black"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents",
+  "requiredPrivateInfos": [
+    "chooseLocation"
+  ]
+}

@@ -1,0 +1,62 @@
+<!--pages/feedback/feedback.wxml - 意见反馈页面-->
+<page-meta>
+  <navigation-bar title="意见反馈" back="{{true}}" color="black" background="#FFF"></navigation-bar>
+</page-meta>
+
+<view class="page-container">
+  <!-- 反馈内容区域 -->
+  <view class="section">
+    <view class="section-content">
+      <textarea
+        class="feedback-input"
+        placeholder="请输入您的意见或建议..."
+        maxlength="240"
+        auto-height
+        value="{{content}}"
+        bindinput="onInputChange"
+      ></textarea>
+      <view class="input-footer">
+        <text class="char-count">{{content.length}}/240</text>
+      </view>
+      <!-- 附件与发送行 -->
+      <view class="submit-row">
+        <!-- 截图上传 -->
+        <view class="upload-btn" wx:if="{{!imageUrl}}" bindtap="chooseImage">
+          <text class="upload-icon">+</text>
+          <text class="upload-text">截图</text>
+        </view>
+        <!-- 已上传图片预览 -->
+        <view class="image-preview" wx:if="{{imageUrl}}" bindtap="previewImage">
+          <image class="preview-img" src="{{imageUrl}}" mode="aspectFill"></image>
+          <view class="delete-btn" catchtap="deleteImage">×</view>
+        </view>
+        <!-- 占位 -->
+        <view class="flex-spacer"></view>
+        <!-- 发送按钮 -->
+        <button class="submit-btn" bindtap="submitFeedback" disabled="{{!content.length || submitting}}">
+          {{submitting ? '发送中...' : '发送'}}
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 联系客服区域 -->
+  <view class="section">
+    <view class="section-content menu-item" bindtap="showQrcode">
+      <text class="menu-title">联系客服</text>
+      <text class="menu-arrow">›</text>
+    </view>
+  </view>
+</view>
+
+<!-- 二维码弹窗 -->
+<view class="qrcode-modal" wx:if="{{showQrcodeModal}}" bindtap="hideQrcode">
+  <view class="qrcode-container" catchtap="">
+    <view class="qrcode-header">
+      <text class="qrcode-title">微信扫码联系客服</text>
+      <view class="qrcode-close" catchtap="hideQrcode">×</view>
+    </view>
+    <image class="qrcode-image" src="https://collectrouter.com/images/laokuan_wx.jpg" mode="widthFix"></image>
+    <text class="qrcode-hint">工作时间：19:00 - 23:00</text>
+  </view>
+</view>

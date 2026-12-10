@@ -18,6 +18,7 @@ public:
 
 public:
 	hm_wmp_loader_base* getWMPLoader( const Json::Value& valWMP );
+	hm_wmp_loader_base* getWMPLoader( const TCHAR* szClsName );
 
 private:
 	void _init();

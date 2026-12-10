@@ -302,6 +302,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClCompile Include="src\win\wmp\hm_wmp_radio.cpp" />
     <ClCompile Include="src\win\wcmp\hm_wxss.cpp" />
     <ClCompile Include="src\win\wcmp\hm_css_layout.cpp" />
+    <ClCompile Include="src\win\wcmp\hm_wxml.cpp" />
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -377,7 +378,8 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClCompile Include="src\win\loader\hm_manifest_creator.cpp" />
     <ClCompile Include="src\win\loader\hm_manifest_json.cpp" />
     <ClCompile Include="src\win\loader\hm_manifest_loader.cpp" />
-    <ClCompile Include="src\win\loader\hm_manifest_xml.cpp" />
+    <ClCompile Include="src\win\loader\hm_manifest_wcmp.cpp" />
+    <ClCompile Include="src\win\loader\hm_wcmp_ids.cpp" />
     <ClCompile Include="src\win\keelobjs\hm_keelobj_canvas.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -429,6 +431,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClInclude Include="inc\win\wmp\hm_wmp_static.h" />
     <ClInclude Include="inc\win\wcmp\hm_wxss.h" />
     <ClInclude Include="inc\win\wcmp\hm_css_layout.h" />
+    <ClInclude Include="inc\win\wcmp\hm_wxml.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_bkgnd_nca.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_button.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_button_nca.h" />
@@ -470,7 +473,8 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClInclude Include="inc\win\loader\hm_manifest_creator.h" />
     <ClInclude Include="inc\win\loader\hm_manifest_json.h" />
     <ClInclude Include="inc\win\loader\hm_manifest_loader.h" />
-    <ClInclude Include="inc\win\loader\hm_manifest_xml.h" />
+    <ClInclude Include="inc\win\loader\hm_manifest_wcmp.h" />
+    <ClInclude Include="inc\win\loader\hm_wcmp_ids.h" />
     <ClInclude Include="inc\win\keelobjs\hm_keelobj_canvas.h" />
   </ItemGroup>
   <ItemGroup>

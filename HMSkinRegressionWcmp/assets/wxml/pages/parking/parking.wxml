@@ -1,0 +1,89 @@
+<!--parking.wxml - 车位列表页-->
+<page-meta>
+  <navigation-bar title="{{navTitle}}" back="{{false}}" color="black" background="#FFF"></navigation-bar>
+</page-meta>
+
+<view class="page-container">
+  <!-- 类型筛选和搜索 -->
+  <view class="filter-bar">
+    <view class="filter-item {{activeType === 0 ? 'active' : ''}}" bindtap="onTypeChange" data-type="{{0}}">
+      <text>全部</text>
+    </view>
+    <view class="filter-item {{activeType === 1 ? 'active' : ''}}" bindtap="onTypeChange" data-type="{{1}}">
+      <text>出租</text>
+    </view>
+    <view class="filter-item {{activeType === 2 ? 'active' : ''}}" bindtap="onTypeChange" data-type="{{2}}">
+      <text>出售</text>
+    </view>
+    <view class="search-box">
+      <input
+        class="search-input"
+        type="text"
+        placeholder="搜索"
+        value="{{keyword}}"
+        maxlength="7"
+        bindinput="onKeywordInput"
+        bindconfirm="onSearch"
+        confirm-type="search"
+      />
+    </view>
+    <view class="search-btn" bindtap="onSearch">
+      <text>搜索</text>
+    </view>
+  </view>
+
+  <!-- 车位列表 -->
+  <scroll-view
+    class="scrollarea"
+    scroll-y
+    type="list"
+    bindscrolltolower="onLoadMore"
+    refresher-enabled
+    refresher-triggered="{{isRefreshing}}"
+    bindrefresherrefresh="onRefresh"
+  >
+    <view class="parking-list" wx:if="{{parkingList.length > 0}}">
+      <view
+        class="parking-card {{item.id === newSpotId ? 'parking-card-new' : ''}}"
+        wx:for="{{parkingList}}"
+        wx:key="id"
+        bindtap="goToDetail"
+        data-id="{{item.id}}"
+      >
+        <image class="parking-image" src="{{item._thumbnailPath || item.images[0] || '/image/default_parking.png'}}" mode="aspectFill" lazy-load binderror="onImageError" data-index="{{index}}"></image>
+        <view class="parking-info">
+          <view class="parking-title">{{item.block}} {{item.parking_no}}</view>
+          <view class="parking-location">
+            <text class="location-icon">📍</text>
+            <text>{{item.community_name}}</text>
+          </view>
+          <view class="parking-meta">
+            <view class="parking-type type-{{item.type}}">
+              {{item.type === 1 ? '出租' : '出售'}}
+            </view>
+            <view class="parking-price">
+              <text class="price-value">{{item.price}}</text>
+              <text class="price-unit">{{item.type === 1 ? '元/月' : '万'}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 空状态 -->
+    <view class="empty-state" wx:if="{{!isLoading && parkingList.length === 0}}">
+      <view class="empty-logo"></view>
+      <text class="empty-text">暂无车位信息</text>
+      <text class="empty-hint">点击下方发布按钮发布车位</text>
+    </view>
+
+    <!-- 加载更多 -->
+    <view class="load-more" wx:if="{{parkingList.length > 0}}">
+      <text wx:if="{{isLoading}}">加载中...</text>
+      <text wx:elif="{{!hasMore}}">没有更多了</text>
+    </view>
+
+    <!-- 底部安全区 -->
+    <view class="safe-bottom"></view>
+  </scroll-view>
+</view>

@@ -1,0 +1,168 @@
+<!--parking-detail.wxml - 车位详情页-->
+<page-meta>
+  <navigation-bar title="车位详情" back="{{true}}" color="black" background="#FFF" bindback="onGoBack"></navigation-bar>
+</page-meta>
+
+<scroll-view class="scrollarea" scroll-y type="list" wx:if="{{!isLoading && spot}}">
+  <!-- 图片轮播 -->
+  <view class="image-section">
+    <swiper
+      class="image-swiper"
+      indicator-dots="{{spot.images.length > 1}}"
+      autoplay="{{false}}"
+      circular
+      bindchange="onImageChange"
+    >
+      <swiper-item wx:for="{{spot.images}}" wx:key="index">
+        <image
+          class="detail-image"
+          src="{{item}}"
+          mode="aspectFill"
+          bindtap="onPreviewImage"
+          data-src="{{item}}"
+        ></image>
+      </swiper-item>
+    </swiper>
+    <view class="image-count" wx:if="{{spot.images.length > 1}}">
+      {{currentImageIndex + 1}}/{{spot.images.length}}
+    </view>
+  </view>
+
+  <!-- 主信息卡片 -->
+  <view class="main-card">
+    <!-- 标题 + 价格 -->
+    <view class="title-row">
+      <view class="title-text">{{spot.block}} {{spot.floor ? spot.floor + '层' : ''}} {{spot.parking_no}}</view>
+      <view class="price-group">
+        <view class="parking-type type-{{spot.type}}">
+          {{spot.type === 1 ? '出租' : '出售'}}
+        </view>
+        <block wx:if="{{isOffline}}">
+          <view class="price-info">
+            <text class="price-offline">{{offlineText}}</text>
+          </view>
+        </block>
+        <block wx:else>
+          <view class="price-info">
+            <text class="price-value">{{spot.price}}</text>
+            <text class="price-unit">{{spot.type === 1 ? '元/月' : '万'}}</text>
+          </view>
+        </block>
+      </view>
+    </view>
+
+    <!-- 位置 -->
+    <view class="location-row">
+      <text class="wr wr-location location-icon"></text>
+      <text class="location-text">{{spot.community_name}}</text>
+    </view>
+
+    <!-- 分隔线 -->
+    <view class="card-divider"></view>
+
+    <!-- 详细信息 -->
+    <view class="detail-grid">
+      <view class="detail-item" wx:if="{{spot.block}}">
+        <text class="detail-label">街区</text>
+        <text class="detail-value">{{spot.block}}</text>
+      </view>
+      <view class="detail-item">
+        <text class="detail-label">车位号</text>
+        <text class="detail-value">{{spot.parking_no}}</text>
+      </view>
+      <view class="detail-item">
+        <text class="detail-label">子母车位</text>
+        <text class="detail-value">{{spot.is_parent_child ? '是' : '否'}}</text>
+      </view>
+      <view class="detail-item" wx:if="{{spot.floor}}">
+        <text class="detail-label">楼层</text>
+        <text class="detail-value">{{spot.floor}}层</text>
+      </view>
+      <view class="detail-item" wx:if="{{spot.type === 1 && spot.deposit}}">
+        <text class="detail-label">押金</text>
+        <text class="detail-value">{{spot.deposit}}元</text>
+      </view>
+    </view>
+
+    <!-- 描述 -->
+    <block wx:if="{{spot.description}}">
+      <view class="card-divider"></view>
+      <view class="desc-label">详细描述</view>
+      <view class="desc-content">{{spot.description}}</view>
+    </block>
+
+    <!-- 拥有者操作按钮 -->
+    <block wx:if="{{isOwner}}">
+      <view class="card-divider"></view>
+      <view class="owner-actions">
+        <view class="owner-btn owner-btn-edit" bindtap="onEditParking">
+          <text class="wr wr-edit owner-btn-icon"></text>
+          <text>编辑</text>
+        </view>
+        <view class="owner-btn owner-btn-offline" bindtap="onOfflineParking">
+          <text>下架</text>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 发布者与统计卡片 -->
+  <view class="publisher-card-section">
+    <view class="publisher-row">
+      <image class="publisher-avatar" src="{{spot.publisher_avatar || '/image/default_avatar.png'}}"></image>
+      <view class="publisher-info">
+        <text class="publisher-name">{{spot.contact_name || (spot.publisher_nick + '(发布者)') || '匿名用户'}}</text>
+        <text class="publish-time">{{spot.publish_time}}</text>
+      </view>
+      <view class="stats-group">
+        <view class="stat-item">
+          <text class="wr wr-preview stat-icon"></text>
+          <text class="stat-text">{{spot.view_count}} 次浏览</text>
+        </view>
+        <view class="stat-item">
+          <text class="wr wr-star stat-icon"></text>
+          <text class="stat-text">{{spot.favorite_count}} 人收藏</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部安全区 -->
+  <view class="safe-bottom"></view>
+</scroll-view>
+
+<!-- 加载中 -->
+<view class="loading-container" wx:if="{{isLoading}}">
+  <view class="loading-spinner"></view>
+  <text class="loading-text">加载中...</text>
+</view>
+
+<!-- 加载失败 -->
+<view class="error-container" wx:if="{{!isLoading && !spot}}">
+  <view class="error-icon-wrapper">
+    <text class="wr wr-error error-icon"></text>
+  </view>
+  <text class="error-text">{{loadError || '内容加载失败'}}</text>
+  <view class="error-retry-btn" bindtap="onRetry">点击重试</view>
+</view>
+
+<!-- 底部操作栏 -->
+<view class="bottom-bar" wx:if="{{!isLoading && spot}}">
+  <!-- 分享 -->
+  <button class="bar-share-btn" open-type="share">
+    <text class="wr wr-share bar-share-icon"></text>
+    <text class="bar-share-label">分享</text>
+  </button>
+
+  <!-- 收藏 -->
+  <view class="bar-icon-btn" bindtap="onToggleFavorite">
+    <text class="wr {{spot.is_favorited ? 'wr-star_filled' : 'wr-star'}} bar-icon {{spot.is_favorited ? 'favorited' : ''}}"></text>
+    <text class="bar-icon-label {{spot.is_favorited ? 'favorited' : ''}}">{{spot.is_favorited ? '已收藏' : '收藏'}}</text>
+  </view>
+
+  <!-- 联系按钮 -->
+  <view class="bar-contact-btn {{isOffline ? 'bar-contact-btn-disabled' : ''}}" bindtap="{{isOffline ? '' : 'onCallPhone'}}">
+    <text class="wr wr-telephone contact-btn-icon"></text>
+    <text>{{isOffline ? offlineText : '立即联系'}}</text>
+  </view>
+</view>

@@ -1,0 +1,69 @@
+<page-meta page-style="height: 100vh; overflow: hidden;" />
+<navigation-bar title="{{navTitle}}" back="{{false}}" color="black" background="#FFF" />
+<wxs src="./market.wxs" module="utils" />
+
+<view class="page-container">
+  <!-- 筛选栏 + 搜索 -->
+  <view class="filter-bar">
+    <view class="filter-item active">
+      <text>全部</text>
+    </view>
+    <view class="search-box">
+      <input class="search-input" placeholder="搜索集市商品" value="{{keyword}}" bindinput="onSearchInput" bindconfirm="onSearch" confirm-type="search" />
+    </view>
+    <view class="search-btn" bindtap="onSearch">
+      <text class="search-btn-text">搜索</text>
+    </view>
+  </view>
+
+  <!-- 列表 -->
+  <scroll-view scroll-y type="list" class="list-scroll"
+    refresher-enabled="{{true}}"
+    refresher-triggered="{{isRefreshing}}"
+    bindrefresherrefresh="onRefresh"
+    bindscrolltolower="onLoadMore">
+
+    <view class="market-list">
+      <view class="market-card {{newItemId && item.id === newItemId ? 'market-card-new' : ''}}"
+            wx:for="{{marketList}}" wx:key="id"
+            data-id="{{item.id}}" bindtap="goToDetail">
+        <!-- 缩略图 -->
+        <image class="card-image" src="{{item._thumbnailPath || (item.images && item.images[0]) || ''}}" mode="aspectFill" lazy-load binderror="onImageError" data-index="{{index}}" />
+        <!-- 信息 -->
+        <view class="card-info">
+          <view class="card-top">
+            <text class="card-title">{{item.title}}</text>
+            <text class="card-price">{{item.price_unit === '面议' || item.price === 0 ? '面议' : item.price + '元'}}</text>
+          </view>
+          <view class="card-middle">
+            <view class="card-publisher">
+              <image class="card-avatar" src="{{item.publisher_avatar || ''}}" mode="aspectFill" />
+              <text class="card-nick">{{item.publisher_nick}}</text>
+            </view>
+            <text class="card-stats">{{item.view_count || 0}}人看过</text>
+          </view>
+          <view class="card-bottom">
+            <text class="card-location" wx:if="{{item.block || item.building || item.room}}">{{utils.joinLocation(item.block, item.building, item.room)}}</text>
+            <text class="card-time">{{utils.formatDate(item.publish_time)}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 空状态 -->
+    <view class="empty-state" wx:if="{{!isLoading && marketList.length === 0}}">
+      <text class="empty-text">暂无集市信息</text>
+    </view>
+
+    <!-- 加载更多 -->
+    <view class="load-more" wx:if="{{isLoading}}">
+      <text class="load-more-text">加载中...</text>
+    </view>
+    <view class="load-more" wx:elif="{{!hasMore && marketList.length > 0}}">
+      <text class="load-more-text">没有更多了</text>
+    </view>
+
+    <!-- 底部安全区 -->
+    <view class="safe-bottom"></view>
+  </scroll-view>
+</view>

@@ -1,5 +1,9 @@
 #include "stdafx.h"
 #include "win\loader\hm_loader_keelobj.h"
+#include "win\loader\hm_manifest_wcmp.h"
+#include "win\loader\hm_wcmp_ids.h"
+#include "win\wmp\hm_wmp_display.h"
+#include <map>
 #include "win\frame\hm_keel_obj.h"
 #include "win\frame\hm_layout_decoders.h"
 #include "win\frame\hm_uiroot.h"
@@ -68,6 +72,10 @@ bool hm_loader_keelobj::load( hm_manifest_json* pManifestData, hm_uiroot* pHMUIR
 		if ( !valTmp.isInt() )
 			return false;
 		objId = valTmp.asInt();
+		// a doubled id would make the factory throw ( nothing catches it ):
+		// fail the load with a breadcrumb instead of crashing the host
+		if ( pHMUIRoot->m_pKeelObjFactory->getObj( objId ) )
+			HM_LOADER_FAIL( false );
 		pNewKeelObj = pHMUIRoot->m_pKeelObjFactory->createObj< hm_keel_obj >( objId );	
 		pNewKeelObj->_setId( objId );
 
@@ -150,8 +158,59 @@ bool hm_loader_keelobj::load( hm_manifest_json* pManifestData, hm_uiroot* pHMUIR
 	return true;
 }
 
-bool hm_loader_keelobj::load( hm_manifest_xml* pManifestData, hm_uiroot* pHMUIRoot ) {
+// a page skin: one keelobj per element in document order ( the manifest
+// lists parents first ), so a node -> keelobj map always finds the parent
+// bRequired: a missing required WMP is a load failure breadcrumb; the
+// surface of a bare container is simply absent
+static void _AttachWMP( hm_uiroot* pHMUIRoot, hm_keel_obj* pKeelObj, unsigned int uWMPId, bool bRequired ) {
+	hm_wndmsgprocessor_i* pWMP = pHMUIRoot->m_pWMPFactory->getObj( uWMPId );
+	if ( !pWMP ) {
+		if ( bRequired )
+			HM_LOADER_SKIP();
+		return;
+	}
+	pKeelObj->pushbackWMP( pWMP );
+	if ( dynamic_cast< hm_wmp_display* >( pWMP ) )
+		pKeelObj->Register( pWMP, HM_EVENT_DRAWSELF );   // = RegEvts [ 6 ]
+}
 
+bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot ) {
+	if ( !pManifestData || !pHMUIRoot ) return false;
+	std::map< hm_css_node*, hm_keel_obj* > mapKeelObjs;
+	for ( size_t i = 0; i < pManifestData->getNodeCount(); ++i ) {
+		hm_css_node* pNode = pManifestData->getNode( i );
+		bool bRoot = ( i == 0 );
+		unsigned int uId = HM_WCMP_KEELOBJID_BASE + (unsigned int)i;
+		if ( pHMUIRoot->m_pKeelObjFactory->getObj( uId ) )   // a doubled id would make the factory throw ( uncaught )
+			HM_LOADER_FAIL( false );
+		hm_keel_obj* pNewKeelObj = pHMUIRoot->m_pKeelObjFactory->createObj< hm_keel_obj >( uId );
+		pNewKeelObj->_setId( uId );
+		pNewKeelObj->switchWndMsgSource( pHMUIRoot->m_pMsgSinkFactory->getObj( HM_WCMP_MSGSINKID ) );
+		if ( !bRoot && pNode->m_pParent ) {
+			std::map< hm_css_node*, hm_keel_obj* >::iterator itParent = mapKeelObjs.find( pNode->m_pParent );
+			if ( itParent != mapKeelObjs.end() )
+				pNewKeelObj->setParent( itParent->second );
+		}
+		if ( pNode->m_bScrollY )
+			pNewKeelObj->setClipChildren( TRUE );   // scroll-view viewport
+		// ONE css decoder on the page root lays the whole tree out and writes
+		// every child's rect; the children carry no decoder of their own
+		hm_layout_obj* pLayOutObj = new hm_layout_obj();
+		pLayOutObj->setCoordinateSystem( pHMUIRoot->m_pCoordSysFactory->getObj( HM_WCMP_CSID ) );
+		if ( bRoot ) {
+			hm_layoutdecoder_css* pLayoutDecoder = new hm_layoutdecoder_css( pLayOutObj );
+			pLayoutDecoder->m_pCssRoot = pManifestData->detachCssRoot();
+			pLayoutDecoder->m_pMetrics = new hm_css_metrics_gdiplus();
+			pLayOutObj->setLayoutDecoder( pLayoutDecoder );
+			// the page root also re-lays the tree out and paints it
+			_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_LAYOUTTRIGGER, true );
+			_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_DRAWTRIGGER, true );
+		}
+		pNode->m_pUser = pLayOutObj;
+		pNewKeelObj->setLayoutObj( pLayOutObj );
+		_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_SURFACE_BASE + (unsigned int)i, false );
+		mapKeelObjs[ pNode ] = pNewKeelObj;
+	}
 	return true;
 }
 

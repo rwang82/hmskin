@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "win\loader\hm_loader_msgsink.h"
+#include "win\loader\hm_manifest_wcmp.h"
+#include "win\loader\hm_wcmp_ids.h"
 #include "win\hook_system\hm_hs_wnd_msg_dispatch.h"
 #include "win\frame\hm_msg_sink.h"
 #include "win\frame\hm_uiroot.h"
@@ -82,7 +84,14 @@ bool hm_loader_msgsink::load( hm_manifest_json* pManifestData, hm_uiroot* pHMUIR
 	return true;
 }
 
-bool hm_loader_msgsink::load( hm_manifest_xml* pManifestData, hm_uiroot* pHMUIRoot ) {
-
+bool hm_loader_msgsink::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot ) {
+	if ( !pManifestData || !pHMUIRoot ) return false;
+	hm_rs_wndmark wndMark;
+	wndMark.m_eflag = hm_rs_wndmark::WNDMARK_WNDPROPID;
+	wndMark.m_uWndPropID = pHMUIRoot->m_cfg.m_uPageWndPropId;   // the host's window ( hm_startup_param )
+	if ( !pHMUIRoot->m_pMsgSinkFactory->createObj< hm_msg_sink >( HM_WCMP_MSGSINKID ) )
+		return false;
+	if ( !pHMUIRoot->m_pWndMark2MSIdTable->bindObjId2WndMark( HM_WCMP_MSGSINKID, wndMark ) )
+		return false;
 	return true;
 }

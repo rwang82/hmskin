@@ -38,6 +38,12 @@ public:
 	
 public:
 	void calcPosition();
+	// rect computed OUTSIDE a decoder ( the css decoder writes a whole tree
+	// from one decoder ): same effect as a decoder result - the
+	// POSCHANGED cascade ( keelobj bridge, referencing layouts ) runs as
+	// usual. an unchanged rect notifies nobody ( a whole-tree relayout
+	// moves only what moved ).
+	void applyRect( const RECT& rc );
 	bool mapPosition( HWND hWndDest, coordinate_system_hwnd::ENUMCSHTYPE eType, RECT& rcDest );
 	bool screen2LayoutObj( POINT& ptS2L );
 

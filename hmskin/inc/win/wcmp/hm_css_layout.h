@@ -18,25 +18,32 @@ struct HMLIB_API hm_css_text_size {
 class HMLIB_API hm_css_text_metrics_i {
 public:
 	virtual ~hm_css_text_metrics_i() {}
-	// dblMaxW < 0 = unconstrained; the width is capped at dblMaxW
-	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW ) = 0;
+	// szFace: an installed family ( hm_css_resolve_font_family ); dblMaxW < 0 =
+	// unconstrained, otherwise the width is capped at it
+	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace ) = 0;
 };
 
 // ASCII ( and space ) 0.5 x font, everything else 1.0 x font.
 class HMLIB_API hm_css_metrics_fake : public hm_css_text_metrics_i {
 public:
-	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW );
+	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace );
 };
 
-// GDI+ MeasureString on a NULL-DC graphics; fonts are cached per ( size, weight ).
+// GDI+ character ranges on a memory-DC graphics; fonts are cached per ( face, size, weight ).
 class HMLIB_API hm_css_metrics_gdiplus : public hm_css_text_metrics_i {
 public:
 	hm_css_metrics_gdiplus();
 	virtual ~hm_css_metrics_gdiplus();
-	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW );
+	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace );
 private:
 	void* m_pImpl;   // font cache ( keeps gdiplus.h out of this header )
 };
+
+// the face of a text whose font-family names nothing usable
+HMLIB_API const TCHAR* hm_css_default_font_family();
+// a css font stack ( "A, B, sans-serif" ) -> the first family installed on
+// this machine ( generic keywords skipped ), else the default face
+HMLIB_API const TCHAR* hm_css_resolve_font_family( const hm_wxss_string& strStack );
 
 struct HMLIB_API hm_css_layout_ctx {
 	hm_css_text_metrics_i* m_pMetrics;

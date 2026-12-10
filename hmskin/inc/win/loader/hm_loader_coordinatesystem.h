@@ -10,7 +10,7 @@ public:
 	// interface of hm_loader_base
 public:
 	virtual bool load( hm_manifest_json* pManifestData, hm_uiroot* pHMUIRoot );
-	virtual bool load( hm_manifest_xml* pManifestData, hm_uiroot* pHMUIRoot );
+	virtual bool load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot );
 
 private:
 

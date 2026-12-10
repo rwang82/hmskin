@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "win\frame\hm_uiroot.h"
 #include "win\loader\hm_wmp_loader_base.h"
+#include "win\loader\hm_manifest_wcmp.h"
 #include "win\wmp\hm_wndmsgprocessor_i.h"
 #include "common\FuncPack.h"
 #include "json.h"
@@ -56,3 +57,17 @@ bool hm_wmp_loader_base::_getWMPId( const Json::Value& valWMP, unsigned int& uWM
 }
 
 
+
+//////////////////////////////////////////////////////////////////////////
+// page skin entry: id from the description, then the typed fill
+hm_wndmsgprocessor_i* hm_wmp_loader_base::createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
+	if ( !pHMUIRoot )
+		return NULL;
+	hm_wndmsgprocessor_i* pWMPNew = _createWMP( wmp, pHMUIRoot );
+	if ( !pWMPNew )
+		return NULL;
+	pWMPNew->_setId( wmp.m_uId );
+	if ( !_fillWMP( wmp, pWMPNew ) )
+		return NULL;
+	return pWMPNew;
+}

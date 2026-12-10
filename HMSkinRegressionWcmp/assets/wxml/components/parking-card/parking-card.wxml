@@ -1,0 +1,30 @@
+<!--parking-card.wxml-->
+<view class="parking-card" bindtap="onTap">
+  <image
+    class="parking-image"
+    src="{{spot._thumbnailPath || spot.images[0] || defaultImage}}"
+    mode="aspectFill"
+    binderror="onImageError"
+  ></image>
+  <view class="parking-info">
+    <view class="parking-title">{{spot.title}}</view>
+    <view class="parking-location">
+      <text class="location-icon">📍</text>
+      <text>{{spot.community_name}} {{spot.parking_no}}</text>
+    </view>
+    <view class="parking-meta">
+      <view class="parking-type type-{{spot.type}}">
+        {{spot.type === 1 ? '出租' : '出售'}}
+      </view>
+      <view class="parking-price">
+        <text class="price-value">{{spot.price}}</text>
+        <text class="price-unit">{{spot.type === 1 ? '元/月' : '万'}}</text>
+      </view>
+    </view>
+    <view class="parking-status" wx:if="{{showStatus && spot.status}}">
+      <text class="status-text status-{{spot.status}}">
+        {{spot.status === 1 ? '已发布' : spot.status === 2 ? '已出租' : spot.status === 3 ? '已出售' : '已下架'}}
+      </text>
+    </view>
+  </view>
+</view>

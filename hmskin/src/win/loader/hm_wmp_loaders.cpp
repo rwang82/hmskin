@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "win\loader\hm_wmp_loaders.h"
+#include "win\loader\hm_manifest_wcmp.h"
 #include "win\resource_system\hm_rs_uires_text.h"
 #include "win\hm_win_misc.h"
 #include "win\wmp\hm_wndmsgprocessor_i.h"
@@ -1254,4 +1255,67 @@ hm_wmp_radio_loader::~hm_wmp_radio_loader() {
 
 hm_wndmsgprocessor_i* hm_wmp_radio_loader::_createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot ) {
 	HM_WMP_X_LOADER_IMPL( hm_wmp_radio );
+}
+//////////////////////////////////////////////////////////////////////////
+// page skins ( doc/WCMP.md ): the same classes from typed descriptions
+bool hm_wmp_display_loader::_fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor_i* pWMPLoading ) {
+	hm_wmp_display* pWMPDisplay = dynamic_cast< hm_wmp_display* >( pWMPLoading );
+	if ( !pWMPDisplay ) {
+		return false;
+	}
+	// every district holds its layers in declaration order ( background first )
+	for ( size_t d = 0; d < wmp.m_districts.size(); ++d ) {
+	const hm_wcmp_district& district = wmp.m_districts[ d ];
+	for ( size_t i = 0; i < district.m_showobjs.size(); ++i ) {
+		const hm_wcmp_showobj& showobj = district.m_showobjs[ i ];
+		hm_rs_uires_i* pUIRes = NULL;
+		if ( showobj.m_eType == hm_wcmp_showobj::COLOR ) {
+			pUIRes = new hm_rs_uires_color( showobj.m_uRawId );
+		} else if ( showobj.m_eType == hm_wcmp_showobj::PIC ) {
+			pUIRes = new hm_rs_uires_pic( showobj.m_uRawId );
+		} else {
+			hm_uires_text_data textData;
+			textData.m_tstrData = showobj.m_strText;
+			textData.m_idRawResFont = showobj.m_uFontId;
+			textData.m_idRawResColor = showobj.m_uColorId;
+			textData.setAlignment( showobj.m_nAlignment );
+			pUIRes = new hm_rs_uires_text( textData );
+		}
+		if ( !pWMPDisplay->pushShowObj( district.m_nId, new hm_showobj( pUIRes, NULL ) ) ) {
+			return false;
+		}
+	}
+	}
+	pWMPDisplay->setDrawTool( hm_ps_drawtool_gdiplus::getInstance() );
+	return true;
+}
+
+hm_wndmsgprocessor_i* hm_wmp_button_loader::_createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
+	return pHMUIRoot->m_pWMPFactory->createObj< hm_wmp_button, hmskin_event_listener_base* >( wmp.m_uId, pHMUIRoot->m_pEventListener );
+}
+
+bool hm_wmp_button_loader::_fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor_i* pWMPLoading ) {
+	if ( !__super::_fillWMP( wmp, pWMPLoading ) )
+		return false;
+	hm_wmp_button* pWMPButton = dynamic_cast< hm_wmp_button* >( pWMPLoading );
+	if ( !pWMPButton )
+		return false;
+	pWMPButton->setDisabled( wmp.m_bDisabled ? TRUE : FALSE );
+	return true;
+}
+
+hm_wndmsgprocessor_i* hm_wmp_bkgnd_loader::_createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
+	return pHMUIRoot->m_pWMPFactory->createObj< hm_wmp_bkgnd, hmskin_event_listener_base* >( wmp.m_uId, pHMUIRoot->m_pEventListener );
+}
+
+hm_wndmsgprocessor_i* hm_wmp_static_loader::_createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
+	return pHMUIRoot->m_pWMPFactory->createObj< hm_wmp_static, hmskin_event_listener_base* >( wmp.m_uId, pHMUIRoot->m_pEventListener );
+}
+
+hm_wndmsgprocessor_i* hm_wmp_drawtrigger_loader::_createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
+	return pHMUIRoot->m_pWMPFactory->createObj< hm_wmp_drawtrigger, hmskin_event_listener_base* >( wmp.m_uId, pHMUIRoot->m_pEventListener );
+}
+
+hm_wndmsgprocessor_i* hm_wmp_layouttrigger_loader::_createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
+	return pHMUIRoot->m_pWMPFactory->createObj< hm_wmp_layouttrigger, hmskin_event_listener_base* >( wmp.m_uId, pHMUIRoot->m_pEventListener );
 }

@@ -39,6 +39,7 @@ void hm_css_style::Reset() {
 	m_flexBasis = hm_css_len::Auto();
 	m_dFontSize = 16.0;
 	m_nFontWeight = 400;
+	m_strFontFamily.clear();
 	m_dLineHeight = 0.0;
 	m_clrText = RGB( 0, 0, 0 );
 	m_clrBackground = RGB( 0, 0, 0 );
@@ -52,9 +53,11 @@ void hm_css_style::Reset() {
 // hm_css_node
 hm_css_node::hm_css_node()
 : m_bScrollY( false )
+, m_bHost( false )
 , m_pParent( NULL )
 , m_dX( 0.0 ), m_dY( 0.0 ), m_dW( 0.0 ), m_dH( 0.0 )
-, m_dContentW( 0.0 ), m_dContentH( 0.0 ) {
+, m_dContentW( 0.0 ), m_dContentH( 0.0 )
+, m_pUser( NULL ) {
 }
 
 hm_css_node::~hm_css_node() {
@@ -172,10 +175,16 @@ static bool _ParseNumber( const hm_wxss_string& str, double& dOut ) {
 //////////////////////////////////////////////////////////////////////////
 // selectors
 static int _ParseCompound( hm_wxss_string str, hm_wxss_compound& part ) {
-	// tag / .class / .a.b - anything else ( id, pseudo, attribute, * ) is unsupported
+	// tag / .class / .a.b, a leading ":host" ( the custom component's host
+	// node ) - anything else ( id, pseudo, attribute, * ) is unsupported
 	_Trim( str );
 	int nSpec = 0;
 	size_t i = 0;
+	if ( str.compare( 0, 5, _T( ":host" ) ) == 0 ) {
+		part.m_bHost = true;
+		nSpec += 10;
+		str.erase( 0, 5 );
+	}
 	while ( i < str.size() ) {
 		if ( str[ i ] == _T('.') ) {
 			size_t s = ++i;
@@ -213,6 +222,11 @@ static bool _ParseSelector( const hm_wxss_string& str, hm_wxss_selector& sel ) {
 			}
 			continue;
 		}
+		if ( c == _T(':') && cur.empty() && str.compare( i, 5, _T(":host") ) == 0 ) {
+			cur += _T( ":host" );
+			i += 4;
+			continue;
+		}
 		if ( c == _T('>') || c == _T('+') || c == _T('~') || c == _T('*') || c == _T('[') || c == _T(':') || c == _T('#') )
 			return false;
 		cur += c;
@@ -236,6 +250,8 @@ static bool _ParseSelector( const hm_wxss_string& str, hm_wxss_selector& sel ) {
 
 static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& part ) {
 	if ( !part.m_strTag.empty() && pNode->m_strTag != part.m_strTag )
+		return false;
+	if ( part.m_bHost && !pNode->m_bHost )
 		return false;
 	for ( size_t i = 0; i < part.m_containerCls.size(); ++i ) {
 		if ( !pNode->HasClass( part.m_containerCls[ i ] ) )
@@ -654,6 +670,8 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		bOk = hm_wxss_parse_len( value, ctx, l ) && l.IsPx();
 		if ( bOk )
 			style.m_dFontSize = l.m_dValue;
+	} else if ( name == _T("font-family") ) {
+		style.m_strFontFamily = value;   // the whole stack: hm_css_resolve_font_family picks the installed one
 	} else if ( name == _T("font-weight") ) {
 		if ( value == _T("bold") ) style.m_nFontWeight = 700;
 		else if ( value == _T("normal") ) style.m_nFontWeight = 400;
@@ -917,6 +935,7 @@ static void _ComputeNode( const hm_wxss_sheet& sheet, hm_css_node* pNode, const 
 	hm_css_style style;
 	style.m_dFontSize = inherited.m_dFontSize;
 	style.m_nFontWeight = inherited.m_nFontWeight;
+	style.m_strFontFamily = inherited.m_strFontFamily;
 	style.m_clrText = inherited.m_clrText;
 	style.m_dLineHeight = inherited.m_dLineHeight;
 	style.m_eTextAlign = inherited.m_eTextAlign;
@@ -963,5 +982,84 @@ bool HMLIB_API hm_wxss_compute( const hm_wxss_sheet& sheet, hm_css_node* pRoot,
 	hm_css_style base;
 	std::vector< std::string > computeDiags;
 	_ComputeNode( sheet, pRoot, base, ctx, computeDiags );
+	return true;
+}
+
+static hm_wxss_string _NodeAttr( const hm_css_node* pNode, const TCHAR* szName ) {
+	std::map< hm_wxss_string, hm_wxss_string >::const_iterator it = pNode->m_mapAttrs.find( szName );
+	return ( it == pNode->m_mapAttrs.end() ) ? hm_wxss_string() : it->second;
+}
+
+// WeChat's default pressed look when hover-class names a class nobody
+// styled: the base library writes it as rgba over the look - flattened
+// here ( the engine's colors are opaque ): 10% black over the background,
+// 60% black over that for the text
+static COLORREF _OverBlack( COLORREF clr, double dBlack ) {
+	return RGB( (BYTE)( GetRValue( clr ) * ( 1.0 - dBlack ) + 0.5 ),
+	            (BYTE)( GetGValue( clr ) * ( 1.0 - dBlack ) + 0.5 ),
+	            (BYTE)( GetBValue( clr ) * ( 1.0 - dBlack ) + 0.5 ) );
+}
+
+static void _ComputeStates( const hm_wxss_sheet& sheet, hm_css_node* pNode, double dblDesignWidth, double dblViewportH ) {
+	if ( pNode->m_strTag == _T( "button" ) ) {
+		const hm_css_style& s = pNode->m_style;
+		hm_css_style sPressed, sDisabled;
+		hm_wxss_string strHover = _NodeAttr( pNode, _T( "hover-class" ) );
+		if ( strHover.empty() || strHover.find( _T( "{{" ) ) != hm_wxss_string::npos )
+			strHover = _T( "button-hover" );   // the default ( a binding nobody can decide = the default )
+		if ( strHover != _T( "none" )
+		     && hm_wxss_compute_with( sheet, pNode, strHover, dblDesignWidth, dblViewportH, sPressed )
+		     && ( sPressed.m_clrText != s.m_clrText || sPressed.m_clrBackground != s.m_clrBackground
+		          || sPressed.m_bBackground != s.m_bBackground ) ) {
+			;   // the author styled the pressed look
+		} else {
+			sPressed = s;
+			if ( s.m_bBackground )
+				sPressed.m_clrBackground = _OverBlack( s.m_clrBackground, 0.1 );
+			sPressed.m_clrText = _OverBlack( s.m_bBackground ? sPressed.m_clrBackground : RGB( 255, 255, 255 ), 0.6 );
+		}
+		if ( !hm_wxss_compute_with( sheet, pNode, _T( HM_WXSS_BTN_DISABLED_CLS ), dblDesignWidth, dblViewportH, sDisabled ) )
+			sDisabled = s;
+		pNode->m_stateStyles.push_back( sPressed );
+		pNode->m_stateStyles.push_back( sDisabled );
+	}
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+		_ComputeStates( sheet, pNode->m_containerChildren[ i ], dblDesignWidth, dblViewportH );
+}
+
+bool HMLIB_API hm_wxss_compute_states( const hm_wxss_sheet& sheet, hm_css_node* pRoot,
+                                       double dblDesignWidth, double dblViewportH ) {
+	if ( !pRoot )
+		return false;
+	_ComputeStates( sheet, pRoot, dblDesignWidth, dblViewportH );
+	return true;
+}
+
+bool HMLIB_API hm_wxss_compute_with( const hm_wxss_sheet& sheet, hm_css_node* pNode,
+                                     const hm_wxss_string& strExtraClass,
+                                     double dblDesignWidth, double dblViewportH, hm_css_style& styleOut ) {
+	if ( !pNode )
+		return false;
+	hm_wxss_ctx ctx;
+	ctx.m_dDesignWidth = dblDesignWidth;
+	ctx.m_dViewportH = dblViewportH;
+	hm_css_style inherited;
+	if ( pNode->m_pParent )
+		inherited = pNode->m_pParent->m_style;
+	// the node alone: children detached so the recursion below it stops,
+	// classes and computed style restored afterwards
+	hm_css_style styleKeep = pNode->m_style;
+	std::vector< hm_wxss_string > clsKeep;
+	clsKeep.swap( pNode->m_containerCls );
+	hm_css_node::container_type kidsKeep;
+	kidsKeep.swap( pNode->m_containerChildren );
+	pNode->m_containerCls = clsKeep;
+	pNode->m_containerCls.push_back( strExtraClass );
+	std::vector< std::string > computeDiags;
+	_ComputeNode( sheet, pNode, inherited, ctx, computeDiags );
+	styleOut = pNode->m_style;
+	pNode->m_containerCls.swap( clsKeep );
+	kidsKeep.swap( pNode->m_containerChildren );
+	pNode->m_style = styleKeep;
 	return true;
 }
