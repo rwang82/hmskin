@@ -21,7 +21,9 @@ class hm_uiroot;
 // tap on an <input> gives it the keyboard focus. every listener that would
 // be called is reported to the host as HMSKIN_EVENT_PAGE_EVENT, the focus
 // as HMSKIN_EVENT_PAGE_INPUT - posted too ( WeChat delivers its events
-// asynchronously as well ), never inside the mouse message.
+// asynchronously as well ), never inside the mouse message. and it follows the
+// window: when the page window gets another size the viewport changes ( every
+// rpx / vw / vh of the page ), which asks for a render the same way.
 class HMLIB_API hm_wmp_page : public hm_wndmsgprocessor_i
 {
 public:
@@ -38,6 +40,8 @@ public:
 	bool inputText( const TCHAR* szValue, bool bConfirm );
 private:
 	void _OnPageRender( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	void _OnSize( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	void _OnWindowPosChanged( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
 	void _OnLButtonDown( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
 	void _OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
 	void _OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
@@ -64,6 +68,7 @@ private:
 	unsigned int m_uFocusedInput;            // the <input> holding the keyboard focus ( its number, 0 = none )
 	hm_uiroot* m_pUIRoot;
 	bool m_bRenderPending;
+	HWND m_hWndRenderPending;    // the window the pending render was posted to
 };
 
 #endif //__HM_WMP_PAGE_H__

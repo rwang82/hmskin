@@ -101,6 +101,23 @@ HMLIB_API bool hm_page_set_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
 HMLIB_API bool hm_page_input_text( hm_uiroot* pHMUIRoot, const TCHAR* szValue );
 HMLIB_API bool hm_page_input_confirm( hm_uiroot* pHMUIRoot, const TCHAR* szValue );
 //////////////////////////////////////////////////////////////////////////
+// page skins, step 4: the device the page believes it runs on ( doc/WCMP.md
+// 8 ). a JSON OBJECT with WeChat's field names ( wx.getWindowInfo /
+// getDeviceInfo / getMenuButtonBoundingClientRect ), logical px: "platform",
+// "screenWidth" / "screenHeight", "statusBarHeight", "safeArea",
+// "menuButton" and "safeAreaInsets" ( what env() answers ). a missing field
+// keeps its default; the whole profile replaces the previous one. NULL or ""
+// = the desktop default ( windows, no safe area, no capsule ). it decides
+// the navigation bar's ios / android branch, the room it leaves for WeChat's
+// capsule ( the skin does not draw the capsule - a phone has one, the
+// desktop has none: the title is centred ) and env( safe-area-inset-* ). the
+// page re-renders from a posted message; before its window is connected the
+// render runs at once. a phone profile is also the page's viewport while the
+// page has no window ( its first frame is laid out for a 390 wide page ); the
+// moment the window has a size the window decides - rpx / vw / vh follow it,
+// and a resize re-renders the page the same way ( doc/WCMP.md 8.3 ).
+HMLIB_API bool hm_page_set_device( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
+//////////////////////////////////////////////////////////////////////////
 // agent/debug aid: dump the live keelobj tree as JSON - one node per
 // keelobj { id, parentId, visible, rect } where rect is mapped into the
 // CLIENT area of hWndMain ( null + rectRaw when the mapping is

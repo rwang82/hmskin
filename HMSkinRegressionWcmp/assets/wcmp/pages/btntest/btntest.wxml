@@ -30,4 +30,7 @@
   <view class="cap2" capture-catch:tap="onCapCatch" bind:tap="onNever">
     <view class="inner5" bind:tap="onNever2"/>
   </view>
+  <view class="navloop">
+    <block wx:for="{{navs}}"><navigation-bar title="{{item}}" back="{{false}}" color="black" background="#EEEEEE"/></block>
+  </view>
 </view>

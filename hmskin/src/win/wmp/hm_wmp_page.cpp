@@ -97,7 +97,8 @@ hm_wmp_page::hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEvent
 , m_uPressed( 0 )
 , m_uFocusedInput( 0 )
 , m_pUIRoot( pUIRoot )
-, m_bRenderPending( false ) {}
+, m_bRenderPending( false )
+, m_hWndRenderPending( NULL ) {}
 //
 hm_wmp_page::~hm_wmp_page() {
 	for ( size_t i = 0; i < m_containerPending.size(); ++i )
@@ -112,6 +113,8 @@ MSGBIND_BEGIN( hm_wmp_page )
 	MSGBIND( WM_LBUTTONUP, _OnLButtonUp )
 	MSGBIND( WM_MOUSEMOVE, _OnMouseMove )
 	MSGBIND( WM_MOUSEWHEEL, _OnMouseWheel )
+	MSGBIND( WM_SIZE, _OnSize )
+	MSGBIND( WM_WINDOWPOSCHANGED, _OnWindowPosChanged )
 MSGBIND_END()
 //
 ORDERWNDMSG_BEGIN( hm_wmp_page )
@@ -121,6 +124,8 @@ ORDERWNDMSG_BEGIN( hm_wmp_page )
 	ORDERWNDMSG( WM_LBUTTONUP )
 	ORDERWNDMSG( WM_MOUSEMOVE )
 	ORDERWNDMSG( WM_MOUSEWHEEL )
+	ORDERWNDMSG( WM_SIZE )
+	ORDERWNDMSG( WM_WINDOWPOSCHANGED )
 ORDERWNDMSG_END()
 //
 HWND hm_wmp_page::_PageWnd() {
@@ -422,16 +427,36 @@ bool hm_wmp_page::inputText( const TCHAR* szValue, bool bConfirm ) {
 }
 //
 void hm_wmp_page::requestRender() {
-	if ( m_bRenderPending )
-		return;
 	HWND hWnd = _PageWnd();
+	// a render posted to another window may have died with it: never stay pending
+	if ( m_bRenderPending && m_hWndRenderPending == hWnd )
+		return;
 	if ( !hWnd ) {
 		hm_wcmp_render( m_pUIRoot );   // no page window: nothing can be dispatching a mouse message
 		return;
 	}
 	m_bRenderPending = true;
+	m_hWndRenderPending = hWnd;
 	if ( !::PostMessage( hWnd, HMWM_PAGE_RENDER, 0, 0 ) ) {
 		m_bRenderPending = false;
 		hm_wcmp_render( m_pUIRoot );
 	}
+}
+//
+// the window got another size: the page's units follow it. only the viewport
+// is noted here - the re-render runs from the posted message ( a size message
+// is never top-level: it comes nested in SetWindowPos / ShowWindow )
+void hm_wmp_page::_OnSize( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc ) {
+	if ( pWP->wParam == SIZE_MINIMIZED )
+		return;
+	if ( hm_wcmp_sync_viewport( m_pUIRoot ) )
+		requestRender();
+}
+//
+void hm_wmp_page::_OnWindowPosChanged( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc ) {
+	const WINDOWPOS* pWndPos = ( const WINDOWPOS* )pWP->lParam;
+	if ( ( pWndPos->flags & SWP_NOSIZE ) && !( pWndPos->flags & SWP_FRAMECHANGED ) )
+		return;
+	if ( hm_wcmp_sync_viewport( m_pUIRoot ) )
+		requestRender();
 }

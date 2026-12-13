@@ -172,8 +172,8 @@ static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx,
 		// the available width caps the text; an auto width is the text width
 		double dMax = innerW >= 0.0 ? innerW : -1.0;
 		hm_css_text_size ts = _MeasureText( pNode, ctx, dMax );
-		double cw = defW >= 0.0 ? innerW : ts.m_dW;
-		double ch = defH >= 0.0 ? innerH : _LineHeight( s, ctx );
+		double cw = defW >= 0.0 ? _Max( 0.0, innerW ) : ts.m_dW;
+		double ch = defH >= 0.0 ? _Max( 0.0, innerH ) : _LineHeight( s, ctx );
 		return _Size( cw + PL + PR, ch + PT + PB );
 	}
 	if ( _IsLeaf( pNode ) ) {
@@ -203,8 +203,8 @@ static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx,
 	}
 	// an auto size is the content size ( innerW / innerH are only the space
 	// the children may use ); definite sizes win
-	double cw = defW >= 0.0 ? innerW : ( bRow ? mainSum : crossMax );
-	double ch = defH >= 0.0 ? innerH : ( bRow ? crossMax : mainSum );
+	double cw = defW >= 0.0 ? _Max( 0.0, innerW ) : ( bRow ? mainSum : crossMax );
+	double ch = defH >= 0.0 ? _Max( 0.0, innerH ) : ( bRow ? crossMax : mainSum );
 	if ( bScroll )
 		ch = defH >= 0.0 ? innerH : mainSum;
 	return _Size( cw + PL + PR, ch + PT + PB );
@@ -237,6 +237,13 @@ static double _ChildSpecified( const hm_css_node* pChild, bool bRow, double dblM
 			}
 		}
 	}
+	if ( v >= 0.0 ) {
+		// css: the content width cannot go below 0 - a box is never smaller
+		// than its own padding ( e.g. width: 0 with padding-left: 16px is 16px )
+		double PL, PT, PR, PB;
+		_Padding( s, dblInnerW, PL, PT, PR, PB );
+		v = _Max( v, bRow ? PL + PR : PT + PB );
+	}
 	return v;
 }
 
@@ -265,7 +272,10 @@ static double _ChildCrossHyp( const hm_css_node* pChild, const hm_css_layout_ctx
 				_Padding( s, dblInnerW, PL, PT, PR, PB );
 				v += ( bRow ? PT + PB : PL + PR );
 			}
-			return _Max( 0.0, v );
+			// and never smaller than its own padding ( css )
+			double PL2, PT2, PR2, PB2;
+			_Padding( s, dblInnerW, PL2, PT2, PR2, PB2 );
+			return _Max( v, bRow ? PT2 + PB2 : PL2 + PR2 );
 		}
 	}
 	_Size sz = _Intrinsic( pChild, ctx, bRow ? dblMain : dblInnerW, bRow ? dblCrossAvail : -1.0 );

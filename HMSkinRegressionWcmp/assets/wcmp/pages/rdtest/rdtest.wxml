@@ -1,0 +1,15 @@
+<!--rdtest.wxml - border-radius specimens on a dark page: fills, a picture, a background picture, a clipped card, a button-->
+<view class="page">
+  <view class="cap"/>
+  <view class="circ"/>
+  <view class="ell"/>
+  <view class="corners"/>
+  <view class="pill"/>
+  <image class="avatar" src="/image/pic_red.png"/>
+  <view class="bgimg"/>
+  <view class="card">
+    <view class="head"/>
+  </view>
+  <button class="rbtn">OK</button>
+  <button class="rbtn2">OK</button>
+</view>

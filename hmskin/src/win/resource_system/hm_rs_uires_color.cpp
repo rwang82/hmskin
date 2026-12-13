@@ -15,7 +15,10 @@ void hm_rs_uires_color::show( HDC hDC, const RECT& rcCanvas, hm_ps_drawtool_i* p
 	hm_rs_rawres_color* pRawResColor = NULL;
 
 	pRawResColor = getRawResColor();
-	pDrawTool->draw( hDC, rcCanvas, pRawResColor );
+	if ( m_radius.IsRound() )
+		pDrawTool->draw( hDC, rcCanvas, pRawResColor, m_radius );
+	else
+		pDrawTool->draw( hDC, rcCanvas, pRawResColor );
 }
 //
 bool hm_rs_uires_color::loadRawRes( hm_ps_drawtool_i* pDrawTool ) {

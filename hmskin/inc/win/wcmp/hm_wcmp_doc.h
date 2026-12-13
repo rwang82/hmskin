@@ -7,6 +7,7 @@
 #include "win\hm_export_defs.h"
 #include "win\wcmp\hm_wxss.h"
 #include "win\wcmp\hm_wxss_expr.h"
+#include "win\wcmp\hm_wcmp_device.h"
 
 // a mini-program PAGE as a living document ( step 3 of the wcmp skin source ):
 // the element tree, the stylesheet it was computed with and the page data.
@@ -35,11 +36,23 @@ public:
 	bool setData( const TCHAR* szJson, hm_wxss_string* pstrError );
 	// the page data
 	hm_js_value& getData() { return m_data; }
+	// the device the page believes it runs on ( step 4 ): the JSON object
+	// hm_page_set_device takes, NULL / empty = the desktop default. only the
+	// profile changes - the caller decides when bind() runs
+	bool setDevice( const TCHAR* szJson, hm_wxss_string* pstrError );
+	const hm_wcmp_device& getDevice() const { return m_device; }
+
+	// the viewport the page is laid out for ( logical px ): rpx and vw are of
+	// its width, vh of its height. until the page's window has a size it is
+	// the device's window ( a phone profile ), else 375 x 667. false = nothing
+	// to re-bind ( a bad size, the same size, or a device after the window spoke )
+	bool setViewport( double dblW, double dblH, bool bFromWindow );
+	double getViewportWidth() const { return m_dViewportW; }
+	double getViewportHeight() const { return m_dViewportH; }
+	bool isViewportFromWindow() const { return m_bViewportFromWindow; }
 
 	hm_css_node* getRoot() const { return m_pRoot; }
 	const hm_wxss_sheet& getSheet() const { return m_sheet; }
-	double getDesignWidth() const { return m_dDesignWidth; }
-	double getDesignHeight() const { return m_dDesignHeight; }
 	// "/x/y.png" is relative to the project root, else to the page directory
 	hm_wxss_string resolvePath( const hm_wxss_string& strSrc ) const;
 
@@ -61,14 +74,16 @@ private:
 	hm_css_node* m_pRoot;
 	hm_wxss_sheet m_sheet;
 	hm_js_value m_data;
+	hm_wcmp_device m_device;
 	std::vector< hm_css_node* > m_nodes;
 	std::map< unsigned int, hm_css_node* > m_mapIds;
 	std::vector< unsigned int > m_idsGone;
 	size_t m_nStaticIds;
 	hm_wxss_string m_strPageDir;           // trailing separator
 	hm_wxss_string m_strRoot;              // the directory holding app.json
-	double m_dDesignWidth;
-	double m_dDesignHeight;
+	double m_dViewportW;
+	double m_dViewportH;
+	bool m_bViewportFromWindow;            // the window has had a size: it decides from now on
 };
 #pragma warning(pop)
 
@@ -76,9 +91,10 @@ private:
 // placeholder, disabled and a component's props ( a host's attributes are
 // evaluated in the enclosing scope and become the frame of its subtree; slot
 // content stays in the page's scope ). pSheet given: the cascade and the
-// control states run afterwards. pData NULL = no data.
+// control states run afterwards. pData NULL = no data. pDevice: the safe-area
+// insets of env() ( NULL = none )
 bool HMLIB_API hm_wcmp_bind_tree( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,
-                                  double dblDesignWidth, double dblViewportH );
+                                  double dblDesignWidth, double dblViewportH, const hm_wcmp_device* pDevice = NULL );
 
 // the node renders: its own wx:if was taken, it is not hidden, and neither
 // is any ancestor

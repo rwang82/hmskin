@@ -3,6 +3,7 @@
 #include "win\frame\hm_layout_decoders.h"
 #include "win\frame\hm_coordinate_system_hwnd.h"
 #include "win\wcmp\hm_wcmp_doc.h"
+#include <math.h>
 
 hm_layoutdecoder_clientarea::hm_layoutdecoder_clientarea( out_obj_ptr_type pOutObj )
 : hm_layoutdecoder_i( pOutObj )
@@ -249,7 +250,7 @@ void hm_layoutdecoder_offset::decoderLayout() {
 ///////////////////////////////////////////////////////
 // the css engine works in logical px; the scale is applied per edge here
 static int _CssScalePx( double dblLogical ) {
-	return (int)( dblLogical * hm_layout_scale() + 0.5 );
+	return (int)floor( dblLogical * hm_layout_scale() + 0.5 );   // floor: an element scrolled above the viewport is negative px
 }
 
 // pNode's border box sits at ( dblOrigin + m_dX/Y ), dblOrigin = the parent's

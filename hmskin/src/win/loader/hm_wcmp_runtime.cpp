@@ -13,7 +13,9 @@
 #include "win\frame\hm_layout_decoders.h"
 #include "win\frame\hm_coordinate_system_hwnd.h"
 #include "win\frame\hm_layout_obj.h"
+#include "win\paint_system\hm_ps_drawtool_i.h"
 #include "win\resource_system\hm_rs_rawres_base.h"
+#include <set>
 
 //////////////////////////////////////////////////////////////////////////
 // the page root's decoder = the document
@@ -42,6 +44,13 @@ HMLIB_API hm_layoutdecoder_css* hm_wcmp_page_decoder( hm_uiroot* pUIRoot ) {
 // the hit test
 // later siblings lie on top, so they are asked first; a hidden subtree (
 // wx:if not taken, loop templates ) is not there, a <block> only passes
+// only its own box is on screen: a scroll-view's viewport, or any box that
+// hides its overflow ( css: what sticks out is not there to be tapped )
+static bool _ClipsKids( const hm_css_node* pKid ) {
+	return pKid->m_bScrollY || pKid->m_style.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN
+	       || pKid->m_style.m_eOverflowY == HM_CSS_OVERFLOW_HIDDEN;
+}
+
 static hm_css_node* _HitTest( hm_css_node* pNode, const POINT& pt, const RECT* prcClip, hm_css_node** ppUnclipped ) {
 	for ( size_t i = pNode->m_containerChildren.size(); i > 0; --i ) {
 		hm_css_node* pKid = pNode->m_containerChildren[ i - 1 ];
@@ -49,7 +58,7 @@ static hm_css_node* _HitTest( hm_css_node* pNode, const POINT& pt, const RECT* p
 			continue;
 		const RECT* prcKidClip = prcClip;
 		RECT rcView;
-		if ( pKid->m_bScrollY && pKid->m_pUser ) {   // inside a scroll-view only its own box is on screen
+		if ( _ClipsKids( pKid ) && pKid->m_pUser ) {   // inside such a box only its own box is on screen
 			rcView = ( ( hm_layout_obj* )pKid->m_pUser )->m_rect;
 			if ( prcClip )
 				::IntersectRect( &rcView, prcClip, &rcView );
@@ -109,11 +118,18 @@ bool HMLIB_API hm_wcmp_sync_pics( hm_wcmp_doc& doc ) {
 	return true;
 }
 
-// the font of one look under the face every text of this page resolved to
+// the font of one look under the face every text of this page resolved to.
+// the page books every font it creates: its window's width decides the rpx
+// font sizes, so a re-render may leave booked ones no text uses any more (
+// _PruneFonts lets them go at the end of a re-render )
+static std::set< unsigned int > s_setFontsBooked;
+static std::set< unsigned int > s_setFontsUsed;
+
 static void _CreateFont( const hm_css_style& s, const TCHAR* szFace ) {
 	bool bBold = ( s.m_nFontWeight >= 600 );
 	unsigned int uPx = hm_wcmp_font_px( s.m_dFontSize );
 	unsigned int uIdFont = hm_wcmp_font_id( szFace, uPx, bBold );
+	s_setFontsUsed.insert( uIdFont );
 	if ( RAWFONTFACTORY_INSTANCE->getObj( uIdFont ) )
 		return;
 	hm_rs_font_param param;
@@ -122,6 +138,19 @@ static void _CreateFont( const hm_css_style& s, const TCHAR* szFace ) {
 	param.m_uFlagSizeUnit = FONTUNIT_PIXEL;
 	param.m_uFlagStyle = bBold ? FONTSTYLE_BOLD : FONTSTYLE_REGULAR;
 	RAWFONTFACTORY_INSTANCE->createObj< hm_rs_rawres_font, hm_rs_font_param >( uIdFont, param );
+	s_setFontsBooked.insert( uIdFont );
+}
+
+static void _PruneFonts() {
+	std::set< unsigned int >::iterator it = s_setFontsBooked.begin();
+	while ( it != s_setFontsBooked.end() ) {
+		if ( s_setFontsUsed.count( *it ) ) {
+			++it;
+			continue;
+		}
+		RAWFONTFACTORY_INSTANCE->destroyObj( *it );
+		it = s_setFontsBooked.erase( it );
+	}
 }
 
 // does the element ever paint text: it was written with text ( then it
@@ -135,6 +164,7 @@ static bool _HasText( const hm_css_node* pNode ) {
 static const COLORREF s_clrPlaceholder = HM_WCMP_PLACEHOLDER_CLR;
 
 bool HMLIB_API hm_wcmp_sync_fonts( hm_wcmp_doc& doc ) {
+	s_setFontsUsed.clear();
 	for ( size_t i = 0; i < doc.getNodeCount(); ++i ) {
 		hm_css_node* pNode = doc.getNode( i );
 		if ( pNode->m_bLoopTpl )
@@ -178,6 +208,18 @@ bool HMLIB_API hm_wcmp_sync_colors( hm_wcmp_doc& doc ) {
 
 //////////////////////////////////////////////////////////////////////////
 // the WMPs
+// the element's corner radii ( logical px, or a percentage of its box )
+HMLIB_API hm_box_radius hm_wcmp_radius_of( const hm_css_style& s ) {
+	hm_box_radius r;
+	for ( int i = 0; i < 4; ++i ) {
+		if ( !s.m_radius[ i ].IsDefinite() || s.m_radius[ i ].m_dValue <= 0.0 )
+			continue;
+		r.m_dRadius[ i ] = s.m_radius[ i ].m_dValue;
+		r.m_bPercent[ i ] = s.m_radius[ i ].IsPercent();
+	}
+	return r;
+}
+
 static void _PushShowObj( std::vector< hm_wcmp_showobj >& showobjs, hm_wcmp_showobj::TYPE eType, unsigned int uRawId ) {
 	hm_wcmp_showobj so;
 	so.m_eType = eType;
@@ -189,21 +231,28 @@ static int _PadPx( const hm_css_len& len ) {
 	return ( len.IsPx() && len.m_dValue > 0.0 ) ? (int)( len.m_dValue * hm_layout_scale() + 0.5 ) : 0;
 }
 
-// the layers of one look, in this order: background ( image, color ), an
+// the layers of one look, in this order: background ( color, image ), an
 // <image> src, the text
 static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_style& s,
                           std::vector< hm_wcmp_showobj >& showobjs ) {
+	const hm_box_radius radius = hm_wcmp_radius_of( s );   // the background's and the picture's corners
 	unsigned int uPicBg = 0, uPic = 0;
 	if ( !s.m_strBackgroundImage.empty() )   // "background: url(..)" alone sets no color flag
 		uPicBg = hm_wcmp_pic_id( doc.resolvePath( s.m_strBackgroundImage ).c_str() );   // 0 = not on disk
 	if ( pNode->m_strTag == _T( "image" ) && !pNode->m_strSrc.empty() )
 		uPic = hm_wcmp_pic_id( doc.resolvePath( pNode->m_strSrc ).c_str() );
-	if ( uPicBg )
-		_PushShowObj( showobjs, hm_wcmp_showobj::PIC, uPicBg );
-	if ( s.m_bBackground )
+	if ( s.m_bBackground ) {   // css: the colour lies under the picture
 		_PushShowObj( showobjs, hm_wcmp_showobj::COLOR, hm_wcmp_color_id( s.m_clrBackground ) );
-	if ( uPic )
+		showobjs.back().m_radius = radius;
+	}
+	if ( uPicBg ) {
+		_PushShowObj( showobjs, hm_wcmp_showobj::PIC, uPicBg );
+		showobjs.back().m_radius = radius;
+	}
+	if ( uPic ) {
 		_PushShowObj( showobjs, hm_wcmp_showobj::PIC, uPic );
+		showobjs.back().m_radius = radius;
+	}
 	if ( pNode->IsTextLeaf() || pNode->m_strTag == _T( "input" ) ) {   // an input keeps its layer for the host's text
 		hm_wcmp_showobj so;
 		so.m_eType = hm_wcmp_showobj::TEXT;
@@ -296,10 +345,28 @@ bool HMLIB_API hm_wcmp_attach_surface( hm_uiroot* pUIRoot, hm_keel_obj* pKeelObj
 
 //////////////////////////////////////////////////////////////////////////
 // the re-render
+bool HMLIB_API hm_wcmp_sync_viewport( hm_uiroot* pUIRoot ) {
+	if ( !pUIRoot || !pUIRoot->m_pCoordSysFactory )
+		return false;
+	coordinate_system_hwnd* pCoordSys = pUIRoot->m_pCoordSysFactory->getObj( HM_WCMP_CSID );
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pUIRoot );
+	if ( !pCoordSys || !pCoordSys->getHWnd() || !pDecoder || !pDecoder->m_pDoc )
+		return false;
+	HWND hWnd = pCoordSys->getHWnd();
+	RECT rc;
+	if ( ::IsIconic( hWnd ) || !::GetClientRect( hWnd, &rc ) )
+		return false;
+	const double dblScale = hm_layout_scale();
+	if ( dblScale <= 0.0 )
+		return false;
+	return pDecoder->m_pDoc->setViewport( ( rc.right - rc.left ) / dblScale, ( rc.bottom - rc.top ) / dblScale, true );
+}
+
 bool HMLIB_API hm_wcmp_render( hm_uiroot* pUIRoot ) {
 	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pUIRoot );
 	if ( !pDecoder || !pDecoder->m_pDoc || !pUIRoot )
 		return false;
+	hm_wcmp_sync_viewport( pUIRoot );   // whatever asked for it: laid out for the window the page has now
 	pDecoder->m_pDoc->bind();
 	// the same registered chain as while the page loaded, over the document
 	// again ( the manifest borrows it from the decoder ): every loader's
@@ -317,5 +384,7 @@ bool HMLIB_API hm_wcmp_render( hm_uiroot* pUIRoot ) {
 	coordinate_system_hwnd* pCoordSys = pUIRoot->m_pCoordSysFactory ? pUIRoot->m_pCoordSysFactory->getObj( HM_WCMP_CSID ) : NULL;
 	if ( pCoordSys && pCoordSys->getHWnd() )
 		::InvalidateRect( pCoordSys->getHWnd(), NULL, FALSE );
+	// last: by now the text layers have let the fonts of the previous sizes go
+	_PruneFonts();
 	return true;
 }

@@ -25,18 +25,25 @@ struct _DwMetrics {
 	// released in run time: this object dies with the page's decoder at
 	// shutdown, never during static destruction ( where releasing COM crashes )
 	~_DwMetrics() {
+		_clearFormats();
+		if ( m_pFactory )
+			m_pFactory->Release();
+		m_pFactory = NULL;
+	}
+	void _clearFormats() {
 		std::map< _DwFontKey, IDWriteTextFormat* >::iterator it = m_mapFormats.begin();
 		for ( ; it != m_mapFormats.end(); ++it )
 			it->second->Release();
 		m_mapFormats.clear();
-		if ( m_pFactory )
-			m_pFactory->Release();
-		m_pFactory = NULL;
 	}
 	IDWriteTextFormat* format( const _DwFontKey& key ) {
 		std::map< _DwFontKey, IDWriteTextFormat* >::iterator it = m_mapFormats.find( key );
 		if ( it != m_mapFormats.end() )
 			return it->second;
+		// a page window that keeps changing its width keeps asking for font
+		// sizes it never asked before: start over instead of growing
+		if ( m_mapFormats.size() >= 64 )
+			_clearFormats();
 		// the engine's px are DIPs here ( the layout scale is already in them )
 		IDWriteTextFormat* pFormat = NULL;
 		if ( FAILED( m_pFactory->CreateTextFormat( key.m_strFace.c_str(), NULL,

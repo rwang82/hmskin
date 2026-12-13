@@ -46,6 +46,12 @@ void hm_rs_uires_pic::show( HDC hDC, const RECT& rcCanvas, hm_ps_drawtool_i* pDr
 		rcRawRes.bottom = sizePic.cy;
 	}
 
+	// one rounded piece: the whole picture ( no 9-patch borders ) with corner radii
+	if ( m_radius.IsRound() && !m_ufixL && !m_ufixT && !m_ufixR && !m_ufixB ) {
+		pDrawTool->draw( hDC, rcCanvas, m_pRawResPic, rcRawRes, m_radius );
+		return;
+	}
+
 	// left-top
 	calcRectLT( rcRawRes, rcRawResPart );
 	calcRectLT( rcCanvas, rcCanvasPart );

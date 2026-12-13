@@ -1274,9 +1274,13 @@ bool hm_wmp_display_loader::_fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor
 			const hm_wcmp_showobj& showobj = district.m_showobjs[ i ];
 			hm_rs_uires_i* pUIRes = NULL;
 			if ( showobj.m_eType == hm_wcmp_showobj::COLOR ) {
-				pUIRes = new hm_rs_uires_color( showobj.m_uRawId );
+				hm_rs_uires_color* pColor = new hm_rs_uires_color( showobj.m_uRawId );
+				pColor->setRadius( showobj.m_radius );   // the fill's corners ( 0 = a rectangle )
+				pUIRes = pColor;
 			} else if ( showobj.m_eType == hm_wcmp_showobj::PIC ) {
-				pUIRes = new hm_rs_uires_pic( showobj.m_uRawId );
+				hm_rs_uires_pic* pPic = new hm_rs_uires_pic( showobj.m_uRawId );
+				pPic->setRadius( showobj.m_radius );
+				pUIRes = pPic;
 			} else {
 				hm_uires_text_data textData;
 				textData.m_tstrData = showobj.m_strText;

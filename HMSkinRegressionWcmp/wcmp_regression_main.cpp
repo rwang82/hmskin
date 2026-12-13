@@ -49,8 +49,10 @@ class regression_listener : public hmskin_event_listener_base {
 public:
 	regression_listener() : m_nBtnClick( 0 ), m_nPageEvent( 0 ), m_bVerbose( false ), m_pRoot( NULL ), m_szDataOnEvent( NULL ) {}
 	virtual ~regression_listener() {}
-	// what the host does about a focus change ( the preview host brings an editor up )
+	// what the host does about a focus change ( the preview host brings an
+	// editor up ), and about a page event ( the page's own script would )
 	virtual void _onPageInput( const hm_page_input* ) {}
+	virtual void _onPageEvent( const hm_page_event* ) {}
 	virtual void onHKSkinEvent( unsigned int uEvent, void* pParam1, void* ) {
 		if ( uEvent == HMSKIN_EVENT_BTN_CLICK ) {
 			++m_nBtnClick;
@@ -72,6 +74,7 @@ public:
 			// a handler feeding data back at once ( step 3: this must be safe )
 			if ( m_pRoot && m_szDataOnEvent )
 				hm_page_set_data( m_pRoot, m_szDataOnEvent );
+			_onPageEvent( pEvent );
 		} else if ( uEvent == HMSKIN_EVENT_PAGE_INPUT ) {
 			const hm_page_input* pInput = ( const hm_page_input* )pParam1;
 			m_aryInputFocus.push_back( pInput->m_szType ? pInput->m_szType : L"(null)" );
@@ -371,6 +374,17 @@ static int _count_wmps( hm_uiroot* pRoot ) {
 	pRoot->m_pWMPFactory->enumObjs( _OnCountWMP, &n );
 	return n;
 }
+// the raw fonts the page booked ( hm_wcmp_font_id ids: the range's top byte )
+static void __cdecl _OnCountPageFont( hm_rs_rawres_font* pFont, void* pParam ) {
+	unsigned int uId = 0;
+	if ( RAWFONTFACTORY_INSTANCE->getObjId( pFont, uId ) && ( uId & 0xFF000000u ) == HM_WCMP_RAWID_FONT_BASE )
+		++*( (int*)pParam );
+}
+static int _count_page_fonts() {
+	int n = 0;
+	RAWFONTFACTORY_INSTANCE->enumObjs( _OnCountPageFont, &n );
+	return n;
+}
 
 // the posted HMWM_PAGE_RENDER ( and what it triggers ) dispatched the way a
 // message loop would
@@ -466,12 +480,67 @@ static LRESULT CALLBACK _host_wnd_proc( HWND hWnd, UINT uMsg, WPARAM wParam, LPA
 	return ::DefWindowProc( hWnd, uMsg, wParam, lParam );
 }
 
+// what a host answers to parking's onTypeChange - the page script's part ( in
+// parking.ts: activeType, an emptied list, then the backend's list of the type ).
+// here the list is what the host has: the items of that type. 0 = every item.
+// the preview host's stand-in and the filtercase gate share it
+static bool _filter_answer( const hm_js_value& sample, int nType, hm_wxss_string& strOut ) {
+	hm_js_value data;
+	data.SetObject();
+	data.ObjectSet( _T( "activeType" ) )->SetNumber( (double)nType );
+	data.ObjectSet( _T( "hasMore" ) )->SetBool( true );
+	hm_js_value* pList = data.ObjectSet( _T( "parkingList" ) );
+	pList->SetArray();
+	for ( size_t i = 0; i < sample.Size(); ++i ) {
+		const hm_js_value* pItem = sample.Index( i );
+		const hm_js_value* pItemType = ( pItem && nType != 0 ) ? pItem->Member( _T( "type" ) ) : NULL;
+		if ( nType == 0 || ( pItemType && pItemType->ToNumber() == (double)nType ) )
+			*pList->ArrayAppend() = *pItem;   // a deep copy
+	}
+	strOut = hm_js_to_json( data );
+	return true;
+}
 // what a host does about the focus ( step 3-4 ): a borderless EDIT over the
 // focused <input> - what is typed goes back through hm_page_input_text, Enter
 // is hm_page_input_confirm. the engine draws nothing of it: typing is the host's
 class preview_listener : public regression_listener {
 public:
-	preview_listener() : m_hWndEdit( NULL ), m_hWndPage( NULL ), m_hInst( NULL ), m_pfnEditProc( NULL ) {}
+	preview_listener() : m_hWndEdit( NULL ), m_hWndPage( NULL ), m_hInst( NULL ), m_pfnEditProc( NULL ), m_nActiveType( 0 ) {}
+	// the page's sample data ( "<page>.sample.json" ): what the host answers
+	// for a filter's list is taken from it
+	void setSample( const TCHAR* szJson ) {
+		hm_js_value data;
+		hm_wxss_string strError;
+		m_sample.SetUndefined();
+		m_nActiveType = 0;
+		if ( !hm_js_parse_json( szJson, data, &strError ) )
+			return;
+		const hm_js_value* pList = data.Member( _T( "parkingList" ) );
+		const hm_js_value* pActive = data.Member( _T( "activeType" ) );
+		if ( pList )
+			m_sample = *pList;
+		if ( pActive )
+			m_nActiveType = (int)pActive->ToNumber();
+	}
+	// the page's script is not run: its handlers are the HOST's. the preview
+	// host plays parking's onTypeChange the way parking.ts writes it: the type
+	// is the tapped filter's dataset, the active one reloads nothing, else
+	// activeType changes and the list becomes what the backend answers for
+	// that type ( here: the sample's items of it, 0 = all )
+	virtual void _onPageEvent( const hm_page_event* pEvent ) {
+		if ( !m_pRoot || !pEvent->m_szHandler || wcscmp( pEvent->m_szHandler, L"onTypeChange" ) != 0 || !pEvent->m_szDataset )
+			return;
+		const wchar_t* szType = wcsstr( pEvent->m_szDataset, L"\"type\":" );
+		if ( !szType )
+			return;
+		const int nType = _wtoi( szType + 7 );
+		if ( nType == m_nActiveType )
+			return;
+		hm_wxss_string strData;
+		_filter_answer( m_sample, nType, strData );
+		hm_page_set_data( m_pRoot, strData.c_str() );
+		m_nActiveType = nType;
+	}
 	static LRESULT CALLBACK _EditProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
 		preview_listener* pSelf = ( preview_listener* )::GetWindowLongPtr( hWnd, GWLP_USERDATA );
 		if ( !pSelf )
@@ -514,9 +583,35 @@ public:
 	HWND m_hWndEdit, m_hWndPage;
 	HINSTANCE m_hInst;
 	WNDPROC m_pfnEditProc;
+	hm_js_value m_sample;         // the sample's parkingList
+	int m_nActiveType;            // the filter the page shows now
 };
 
-static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds ) {
+// the devices the gate and the preview host can put a page on ( step 4 ).
+// "ios" and "devtools" are what the devtools reported for its iPhone 12 / 13
+// ( there env( top ) is 0 while safeArea says 47 ); "android" is a typical
+// phone, not measured ( the automation cannot switch the simulated device );
+// anything else = the engine's desktop default
+static const wchar_t* _device_profile( const wchar_t* szName ) {
+	static const wchar_t* s_szWindow = L"{ \"platform\": \"ios\", \"pixelRatio\": 3, \"screenWidth\": 390, \"screenHeight\": 844, \"statusBarHeight\": 47,"
+		L" \"safeArea\": { \"left\": 0, \"top\": 47, \"right\": 390, \"bottom\": 810 },"
+		L" \"menuButton\": { \"width\": 87, \"height\": 32, \"left\": 296, \"top\": 51, \"right\": 383, \"bottom\": 83 } }";
+	static const wchar_t* s_szDevtools = L"{ \"platform\": \"devtools\", \"pixelRatio\": 3, \"screenWidth\": 390, \"screenHeight\": 844, \"statusBarHeight\": 47,"
+		L" \"safeArea\": { \"left\": 0, \"top\": 47, \"right\": 390, \"bottom\": 810 },"
+		L" \"menuButton\": { \"width\": 87, \"height\": 32, \"left\": 296, \"top\": 51, \"right\": 383, \"bottom\": 83 },"
+		L" \"safeAreaInsets\": { \"top\": 0, \"bottom\": 34 } }";
+	static const wchar_t* s_szAndroid = L"{ \"platform\": \"android\", \"pixelRatio\": 3, \"screenWidth\": 412, \"screenHeight\": 915, \"statusBarHeight\": 24,"
+		L" \"safeArea\": { \"left\": 0, \"top\": 24, \"right\": 412, \"bottom\": 883 } }";
+	if ( szName && wcscmp( szName, L"ios" ) == 0 )
+		return s_szWindow;
+	if ( szName && wcscmp( szName, L"devtools" ) == 0 )
+		return s_szDevtools;
+	if ( szName && wcscmp( szName, L"android" ) == 0 )
+		return s_szAndroid;
+	return NULL;
+}
+
+static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wchar_t* szDevice ) {
 	::SetProcessDPIAware();
 	preview_listener listener;
 	listener.m_bVerbose = true;
@@ -526,6 +621,10 @@ static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds ) {
 		printf( "hmskin: cannot load the page %ls ( assets next to the exe? )\n", szPage );
 		return 1;
 	}
+	if ( _device_profile( szDevice ) ) {
+		hm_page_set_device( pRoot, _device_profile( szDevice ) );   // no window yet: rendered at once
+		printf( "hmskin: device %ls\n", szDevice );
+	}
 	WNDCLASS wc;
 	memset( &wc, 0, sizeof( wc ) );
 	wc.lpfnWndProc = _host_wnd_proc;
@@ -534,9 +633,25 @@ static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds ) {
 	wc.hbrBackground = NULL;   // the skin paints every pixel
 	wc.lpszClassName = _T( "hm_wcmp_page" );
 	::RegisterClass( &wc );
-	// 375 x 667 logical page at the 1.5x scale
-	RECT rc = { 0, 0, 562, 1000 };
+	// the page's window is the device's ( logical px x the engine's scale; the
+	// desktop default is the 375 x 667 page ), clamped to the work area: a
+	// phone is taller than many screens
+	double dWinW = 375.0, dWinH = 667.0;
+	if ( szDevice && ( wcscmp( szDevice, L"ios" ) == 0 || wcscmp( szDevice, L"devtools" ) == 0 ) ) {
+		dWinW = 390.0;
+		dWinH = 844.0;
+	} else if ( szDevice && wcscmp( szDevice, L"android" ) == 0 ) {
+		dWinW = 412.0;
+		dWinH = 915.0;
+	}
+	RECT rc = { 0, 0, (LONG)( dWinW * hm_layout_scale() ), (LONG)( dWinH * hm_layout_scale() ) };
 	::AdjustWindowRectEx( &rc, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, FALSE, 0 );
+	RECT rcWork;
+	::SystemParametersInfo( SPI_GETWORKAREA, 0, &rcWork, 0 );
+	if ( rc.right - rc.left > rcWork.right - rcWork.left )
+		rc.right = rc.left + rcWork.right - rcWork.left;
+	if ( rc.bottom - rc.top > rcWork.bottom - rcWork.top )
+		rc.bottom = rc.top + rcWork.bottom - rcWork.top;
 	HWND hWnd = ::CreateWindowEx( 0, _T( "hm_wcmp_page" ), szPage,
 	                              WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
 	                              rc.right - rc.left, rc.bottom - rc.top, NULL, NULL, hInst, NULL );
@@ -557,6 +672,7 @@ static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds ) {
 		if ( nDot != std::wstring::npos
 		     && _read_utf8_file( strSamplePath.substr( 0, nDot ).append( L".sample.json" ).c_str(), strSample ) )
 			strData = strSample;
+		listener.setSample( strData.c_str() );   // the filter demo answers from it
 		hm_page_set_data( pRoot, strData.c_str() );
 	}
 	{
@@ -568,6 +684,7 @@ static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds ) {
 	}
 	hm_lib_warm_render( pRoot, hWnd );   // created hidden: burn the first-run costs offscreen
 	::ShowWindow( hWnd, SW_SHOW );
+	_pump( hWnd );   // the size the window just told: rendered before the forced paint
 	::UpdateWindow( hWnd );
 	bool bVisible = ::IsWindowVisible( hWnd ) != FALSE;   // the gate cannot look: ask the OS
 	if ( nSeconds > 0 )
@@ -598,9 +715,12 @@ int wmain( int argc, wchar_t** argv ) {
 	if ( argc >= 2 && wcscmp( argv[ 1 ], L"--show" ) == 0 ) {
 		const TCHAR* szPage = _T( "wcmp\\pages\\parking\\parking.wxml" );
 		int nSeconds = 0;
+		const wchar_t* szDevice = NULL;
 		static wchar_t s_szPage[ 320 ];
 		for ( int a = 2; a < argc; ++a ) {
-			if ( iswdigit( argv[ a ][ 0 ] ) ) {
+			if ( wcscmp( argv[ a ], L"--device" ) == 0 && a + 1 < argc ) {
+				szDevice = argv[ ++a ];
+			} else if ( iswdigit( argv[ a ][ 0 ] ) ) {
 				nSeconds = _wtoi( argv[ a ] );
 			} else if ( wcschr( argv[ a ], L'\\' ) || wcschr( argv[ a ], L'/' ) ) {
 				szPage = argv[ a ];
@@ -609,7 +729,7 @@ int wmain( int argc, wchar_t** argv ) {
 				szPage = s_szPage;
 			}
 		}
-		return _show( (HINSTANCE)::GetModuleHandle( NULL ), szPage, nSeconds );
+		return _show( (HINSTANCE)::GetModuleHandle( NULL ), szPage, nSeconds, szDevice );
 	}
 
 	// ---- wxml parser contract ( inline markup ): structure only, every
@@ -973,6 +1093,214 @@ int wmain( int argc, wchar_t** argv ) {
 		       && fill->MaxScrollTop() == 300.0,
 		       "cssmincase a definite size is not pushed past by taller content; a clipping flex: 1 item gets the rest ( its scroll extent beyond )" );
 	}
+	// a box is never smaller than its own padding ( css: the content width
+	// cannot go below 0 ): width 0 with a 16px padding is 16px wide, on the
+	// main and on the cross axis
+	{
+		printf( "csspadcase: begin\n" );
+		hm_css_node root;
+		hm_wxss_sheet sheet;
+		hm_wxss_parse( _T( ".row { display: flex; flex-direction: row; height: 100px; } .m { width: 0px; padding: 0 10px; box-sizing: border-box; }"
+		                   " .c { width: 150px; height: 0px; padding-top: 12px; padding-bottom: 4px; box-sizing: border-box; }" ), sheet );
+		hm_wxml_parse( _T( "<view class=\"row\"><view class=\"m\"/><view class=\"c\"/></view>" ), &root, hm_wxml_ctx() );
+		hm_wxss_compute( sheet, &root, 375.0, 667.0 );
+		hm_css_metrics_fake fake;
+		hm_css_layout_ctx ctx;
+		ctx.m_pMetrics = &fake;
+		bool bLayout = hm_css_layout( &root, 375.0, 667.0, ctx );
+		hm_css_node* m = _at( _at( &root, 0 ), 0 );
+		hm_css_node* c = _at( _at( &root, 0 ), 1 );
+		CHECK( bLayout && m && c && m->m_dW == 20.0 && m->m_dH == 100.0 && c->m_dW == 150.0 && c->m_dH == 16.0,
+		       "csspadcase width: 0 with padding is as wide as the padding ( main axis ), so is height: 0 ( cross axis )" );
+	}
+
+	// ---- env( safe-area-inset-* ) reads the device's insets ( step 4 ) by
+	// name, inside calc() too; an unknown name is 0, and without a device
+	// every inset is 0 ( what it was before )
+	{
+		printf( "envcase: begin\n" );
+		hm_wxss_sheet sheet;
+		bool bParsed = hm_wxss_parse( _T( ".a { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }"
+		                               " .b { padding-bottom: calc(16rpx + env(safe-area-inset-bottom)); height: calc(env(safe-area-inset-top) + 44px); }"
+		                               " .c { margin-top: env(safe-area-inset-unknown); margin-left: env(safe-area-inset-left); }" ), sheet );
+		const wchar_t* szTree = L"<view class=\"a\"/><view class=\"b\"/><view class=\"c\"/>";
+		hm_css_node root, root0;
+		hm_wxml_parse( szTree, &root, hm_wxml_ctx() );
+		hm_wxml_parse( szTree, &root0, hm_wxml_ctx() );
+		hm_wxss_ctx ctx;   // 375 x 667 like the default, with the insets of a phone
+		ctx.m_dInsetTop = 47.0;
+		ctx.m_dInsetBottom = 34.0;
+		ctx.m_dInsetLeft = 12.0;
+		hm_wxss_compute( sheet, &root, ctx );
+		hm_wxss_compute( sheet, &root0, 375.0, 667.0 );   // the entry points that take no device
+		hm_css_node* a = _at( &root, 0 );
+		hm_css_node* b = _at( &root, 1 );
+		hm_css_node* c = _at( &root, 2 );
+		hm_css_node* b0 = _at( &root0, 1 );
+		CHECK( bParsed && a && b && c && b0
+		       && a->m_style.m_padding.m_top.m_dValue == 47.0 && a->m_style.m_padding.m_right.m_dValue == 0.0
+		       && a->m_style.m_padding.m_bottom.m_dValue == 34.0 && a->m_style.m_padding.m_left.m_dValue == 12.0
+		       && b->m_style.m_padding.m_bottom.m_dValue == 8.0 + 34.0 && b->m_style.m_height.m_dValue == 47.0 + 44.0
+		       && c->m_style.m_margin.m_top.m_dValue == 0.0 && c->m_style.m_margin.m_left.m_dValue == 12.0
+		       && b0->m_style.m_padding.m_bottom.m_dValue == 8.0,
+		       "envcase env() reads the four insets by name, inside calc() too; an unknown name is 0, no device = all 0" );
+	}
+
+	// ---- the viewport decides the units ( step 4-2a ): rpx is 1 / 750 of its
+	// width, vw 1 / 100 of it, vh 1 / 100 of its height ----
+	{
+		printf( "unitcase: begin\n" );
+		const wchar_t* szCss = L".a { width: 28rpx; } .b { width: 50vw; } .c { height: 100vh; } .d { margin: 7rpx; }";
+		const wchar_t* szTree = L"<view class=\"a\"/><view class=\"b\"/><view class=\"c\"/><view class=\"d\"/>";
+		hm_wxss_sheet sheet;
+		hm_wxss_parse( szCss, sheet );
+		hm_css_node root;
+		hm_wxml_parse( szTree, &root, hm_wxml_ctx() );
+		hm_wxss_compute( sheet, &root, 390.0, 844.0 );
+		CHECK( fabs( _at( &root, 0 )->m_style.m_width.m_dValue - 28.0 * 390.0 / 750.0 ) < 1e-9
+		       && fabs( _at( &root, 1 )->m_style.m_width.m_dValue - 195.0 ) < 1e-9
+		       && fabs( _at( &root, 2 )->m_style.m_height.m_dValue - 844.0 ) < 1e-9
+		       && fabs( _at( &root, 3 )->m_style.m_margin.m_left.m_dValue - 7.0 * 390.0 / 750.0 ) < 1e-9,
+		       "unitcase rpx, vw and vh are of the viewport they are computed with ( 390 x 844 )" );
+	}
+
+	// ---- a page document carries its viewport ( step 4-2a ). a device profile
+	// set while the page has no window gives the first frame its window ( a
+	// phone's screen ); a window that has told its size keeps the say ----
+	{
+		printf( "docviewport: begin\n" );
+		hm_wcmp_doc doc;
+		bool bLoaded = doc.load( _T( "wcmp\\pages\\parking\\parking.wxml" ) );
+		bool bIos = doc.setDevice( _device_profile( L"ios" ), NULL );
+		doc.bind();
+		hm_css_node* pLogo = NULL;
+		for ( size_t i = 0; i < doc.getNodeCount() && !pLogo; ++i ) {
+			if ( doc.getNode( i )->HasClass( _T( "empty-logo" ) ) )
+				pLogo = doc.getNode( i );
+		}
+		CHECK( bLoaded && bIos && doc.getViewportWidth() == 390.0 && doc.getViewportHeight() == 844.0
+		       && pLogo && fabs( pLogo->m_style.m_width.m_dValue - 83.2 ) < 1e-9   // 160rpx of 390
+		       && fabs( doc.getRoot()->m_style.m_height.m_dValue - 844.0 ) < 1e-9,  // 100vh
+		       "docviewport a phone profile set while the page has no window is the first frame's viewport ( 390 x 844 )" );
+		bool bWindow = doc.setViewport( 376.0, 668.0, true );
+		bool bAgain = doc.setViewport( 376.0, 668.0, true );
+		bool bAndroid = doc.setDevice( _device_profile( L"android" ), NULL );
+		bool bBad = doc.setViewport( 0.0, 100.0, true );
+		CHECK( bWindow && !bAgain && bAndroid && !bBad
+		       && doc.getViewportWidth() == 376.0 && doc.getViewportHeight() == 668.0,
+		       "docviewport a window that has told its size keeps the say: the same size again, a device, a bad size change nothing" );
+	}
+	// ---- what a host answers to a filter tap: the sample's list of that type
+	// ( 0 = all ). the preview host plays it with the same builder ----
+	{
+		printf( "filtercase: begin\n" );
+		std::wstring strSample;
+		hm_js_value sample;
+		bool bRead = _read_utf8_file( L"wcmp\\pages\\parking\\parking.sample.json", strSample )
+		           && hm_js_parse_json( strSample.c_str(), sample, NULL );
+		hm_js_value list;   // the sample's parkingList ( what the preview host keeps )
+		const hm_js_value* pAll = bRead ? sample.Member( _T( "parkingList" ) ) : NULL;
+		if ( pAll )
+			list = *pAll;
+		else
+			bRead = false;
+		int nWant[ 3 ] = { 0, 0, 0 }, nGot[ 3 ] = { -1, -1, -1 };
+		bool bRight = bRead;
+		if ( bRead ) {
+			for ( size_t i = 0; i < list.Size(); ++i ) {
+				const hm_js_value* pType = list.Index( i )->Member( _T( "type" ) );
+				const int n = pType ? (int)pType->ToNumber() : 0;
+				if ( n >= 0 && n <= 2 )
+					++nWant[ n ];
+			}
+			for ( int t = 0; t < 3; ++t ) {
+				hm_wxss_string strAnswer;
+				hm_js_value answer;
+				if ( !_filter_answer( list, t, strAnswer ) || !hm_js_parse_json( strAnswer.c_str(), answer, NULL ) ) {
+					bRight = false;
+					continue;
+				}
+				const hm_js_value* pList = answer.Member( _T( "parkingList" ) );
+				nGot[ t ] = ( pList && pList->GetType() == hm_js_value::ARRAY ) ? (int)pList->Size() : -1;
+				const hm_js_value* pActive = answer.Member( _T( "activeType" ) );
+				if ( !pActive || pActive->ToNumber() != (double)t )
+					bRight = false;
+				for ( size_t i = 0; pList && i < pList->Size(); ++i ) {
+					const hm_js_value* pType = pList->Index( i )->Member( _T( "type" ) );
+					if ( !pType || ( t != 0 && pType->ToNumber() != (double)t ) )
+						bRight = false;
+				}
+			}
+		}
+		CHECK( bRight && nWant[ 1 ] > 0 && nWant[ 2 ] > 0
+		       && nGot[ 0 ] == nWant[ 0 ] + nWant[ 1 ] + nWant[ 2 ]
+		       && nGot[ 1 ] == nWant[ 1 ] && nGot[ 2 ] == nWant[ 2 ],
+		       "filtercase a filter's answer is the list of its type from what the host has ( 0 = all ), activeType along" );
+	}
+	// ---- border-radius ( css ): 1 - 4 values spread over the corners, px /
+	// rpx resolved and % kept relative; the base library's button has 4px
+	{
+		printf( "radiuscase: begin\n" );
+		const wchar_t* szCss = L".a { border-radius: 16rpx; } .b { border-radius: 50%; } .c { border-radius: 24rpx 24rpx 0 0; }"
+			L" .d { border-radius: 0 0 12rpx 12rpx; } .e { border-radius: 0 0 0 16rpx; } .f { border-radius: 8px / 16px; } .g { border-radius: 8px 4px 2px 1px; }";
+		const wchar_t* szTree = L"<view class=\"a\"/><view class=\"b\"/><view class=\"c\"/><view class=\"d\"/><view class=\"e\"/><view class=\"f\"/><view class=\"g\"/><button/>";
+		hm_wxss_sheet sheet;
+		hm_wxss_parse( szCss, sheet );
+		hm_css_node root;
+		hm_wxml_parse( szTree, &root, hm_wxml_ctx() );
+		hm_wxss_compute( sheet, &root, 375.0, 667.0 );
+		bool bOk = true;
+		const double dWant[ 7 ][ 4 ] = { { 8, 8, 8, 8 }, { 50, 50, 50, 50 }, { 12, 12, 0, 0 }, { 0, 0, 6, 6 }, { 0, 0, 0, 8 }, { 0, 0, 0, 0 }, { 8, 4, 2, 1 } };
+		const bool bPct[ 7 ] = { false, true, false, false, false, false, false };
+		for ( int i = 0; i < 7 && bOk; ++i ) {
+			hm_css_node* n = _at( &root, i );
+			for ( int k = 0; k < 4 && bOk; ++k ) {
+				const hm_css_len& l = n->m_style.m_radius[ k ];
+				if ( dWant[ i ][ k ] > 0.0 )
+					bOk = l.IsDefinite() && l.m_dValue == dWant[ i ][ k ] && l.IsPercent() == bPct[ i ];
+				else
+					bOk = !l.IsDefinite() || l.m_dValue == 0.0;
+			}
+		}
+		CHECK( bOk,
+		       "radiuscase border-radius: 1 - 4 values spread the css way ( px / rpx resolved, % kept ); the elliptical a / b form is not supported" );
+	}
+
+	// ---- the device profile ( step 4 ): WeChat's field names, the insets
+	// and the capsule's room derived from them, defaults for what is left out
+	// ( a phone has a capsule, the desktop has none ), a bad payload changes
+	// nothing
+	{
+		printf( "devicecase: begin\n" );
+		hm_wcmp_device d;
+		bool bDefault = ( d.m_strPlatform == L"windows" && !d.m_bAndroid && !d.m_bDevtools && d.m_dStatusBarH == 0.0 && d.m_dSafeTop == 0.0
+		                  && d.m_dInsetTop == 0.0 && d.m_dInsetRight == 0.0 && d.m_dInsetBottom == 0.0 && d.m_dInsetLeft == 0.0
+		                  && !d.m_bMenu && d.m_dMenuW == 87.0 && d.m_dMenuGap == 7.0 );
+		// what the devtools reported for its iPhone 12 / 13
+		const wchar_t* szIos = L"{ \"platform\": \"ios\", \"pixelRatio\": 3, \"screenWidth\": 390, \"screenHeight\": 844, \"statusBarHeight\": 47,"
+			L" \"safeArea\": { \"left\": 0, \"top\": 47, \"right\": 390, \"bottom\": 810 },"
+			L" \"menuButton\": { \"width\": 87, \"height\": 32, \"left\": 296, \"top\": 51, \"right\": 383, \"bottom\": 83 } }";
+		bool bIos = hm_wcmp_device_parse( d, szIos, NULL );
+		bool bIosOk = bIos && d.m_strPlatform == L"ios" && !d.m_bAndroid && !d.m_bDevtools && d.m_dStatusBarH == 47.0 && d.m_dSafeTop == 47.0
+		              && d.m_dInsetTop == 47.0 && d.m_dInsetBottom == 34.0 && d.m_dInsetLeft == 0.0 && d.m_dInsetRight == 0.0
+		              && d.m_bMenu && d.m_dMenuW == 87.0 && d.m_dMenuGap == 7.0;
+		// android: its own insets, WeChat's default capsule ( no menuButton needed on a phone )
+		bool bAndroid = hm_wcmp_device_parse( d, L"{ \"platform\": \"android\", \"statusBarHeight\": 24, \"safeAreaInsets\": { \"top\": 24, \"bottom\": 16 } }", NULL );
+		bool bAndroidOk = bAndroid && d.m_bAndroid && !d.m_bDevtools && d.m_dSafeTop == 24.0
+		                  && d.m_dInsetTop == 24.0 && d.m_dInsetBottom == 16.0 && d.m_bMenu && d.m_dMenuW == 87.0 && d.m_dMenuGap == 7.0;
+		// the devtools: safeArea says 47, but env( top ) is 0 there
+		bool bDevtools = hm_wcmp_device_parse( d, L"{ \"platform\": \"devtools\", \"statusBarHeight\": 47, \"safeAreaInsets\": { \"bottom\": 34 } }", NULL );
+		bool bDevtoolsOk = bDevtools && d.m_bDevtools && !d.m_bAndroid && d.m_dInsetTop == 0.0 && d.m_dInsetBottom == 34.0 && d.m_bMenu
+		                   && d.m_dSafeTop == 47.0;   // the window info still says 47: that is what the script writes
+		// a desktop that names a menuButton of its own: its room, as given
+		bool bRoom = hm_wcmp_device_parse( d, L"{ \"platform\": \"windows\", \"screenWidth\": 390, \"menuButton\": { \"width\": 60, \"right\": 370 } }", NULL );
+		bool bRoomOk = bRoom && !d.m_bAndroid && d.m_bMenu && d.m_dMenuW == 60.0 && d.m_dMenuGap == 20.0 && d.m_dStatusBarH == 0.0;
+		hm_wxss_string strErr;
+		bool bBad = hm_wcmp_device_parse( d, L"{ \"platform\": ", &strErr );
+		bool bNotObject = hm_wcmp_device_parse( d, L"[ 1 ]", &strErr );
+		CHECK( bDefault && bIosOk && bAndroidOk && bDevtoolsOk && bRoomOk && !strErr.empty() && !bBad && !bNotObject && d.m_bMenu,
+		       "devicecase the device profile: WeChat's field names, the insets and the capsule's room derived from them, a phone has the capsule and the desktop has none, a bad payload changes nothing" );
+	}
 
 	// ---- style isolation, pure computation: WeChat's styleIsolation as
 	// measured in its devtools ( three components, the three isolations ).
@@ -1190,6 +1518,13 @@ int wmain( int argc, wchar_t** argv ) {
 	const TCHAR* szPage = _T( "wcmp\\pages\\parking\\parking.wxml" );
 	if ( argc >= 3 && wcscmp( argv[ 1 ], L"--page" ) == 0 )
 		szPage = argv[ 2 ];
+	// "--device-first <name>": the host names the device BEFORE the page has a
+	// window ( the render runs at once, the first frame is already right )
+	const wchar_t* szDeviceFirst = NULL;
+	for ( int a = 1; a + 1 < argc; ++a ) {
+		if ( wcscmp( argv[ a ], L"--device-first" ) == 0 )
+			szDeviceFirst = argv[ a + 1 ];
+	}
 	const bool bBtnPage = ( _tcsstr( szPage, _T( "btntest" ) ) != NULL );
 	regression_listener listener;
 	hm_startup_param param( (HINSTANCE)::GetModuleHandle( NULL ), &listener, 144 );
@@ -1199,6 +1534,11 @@ int wmain( int argc, wchar_t** argv ) {
 		return 1;
 	}
 	++s_nPass; printf( "PASS startup on a mini-program page ( CreateManifestData -> hm_manifest_wcmp )\n" );
+	// the device "--device-first" names is set while the page has no window
+	// yet: the render runs at once, the first frame is already the device's
+	if ( szDeviceFirst && !bBtnPage )
+		CHECK( hm_page_set_device( pRoot, _device_profile( szDeviceFirst ) ),
+		       "wcmpdevice the device is set before the page has a window ( rendered at once )" );
 	CHECK( hm_layout_scale() == 1.5, "wcmpcase layout scale 1.5 ( uDpi 144 )" );
 	CHECK( hm_wcmp_query_rect( NULL, _T( "page-container" ), 0, NULL ) == false,
 	       "wcmpquery null root -> false" );
@@ -1212,6 +1552,7 @@ int wmain( int argc, wchar_t** argv ) {
 	RECT rcClient = { 0, 0, 0, 0 };
 	::GetClientRect( hWnd, &rcClient );
 	::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
+	_pump( hWnd );   // the window just told its size: the page is rendered for it ( posted )
 	const double W = rcClient.right / hm_layout_scale(), H = rcClient.bottom / hm_layout_scale();
 	const double r = W / 750.0;   // 1rpx in logical px
 
@@ -1316,7 +1657,79 @@ int wmain( int argc, wchar_t** argv ) {
 	}
 	RECT rc;
 	hm_keel_obj* pKeelObjRoot = NULL;
-	if ( bBtnPage ) {
+	const bool bRadiusPage = ( _tcsstr( szPage, _T( "rdtest" ) ) != NULL );
+	if ( bRadiusPage ) {
+		// ---- border-radius through the loader chain, pixels read back. every
+		// specimen sits at a known place on the dark page; a corner the curve
+		// cuts off shows the page, a point inside shows the fill
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		const COLORREF clrPage = RGB( 0x20, 0x20, 0x20 );
+		COLORREF clr = 0;
+		// the capsule ( 200 x 40, radius 32 > half the height: shrunk to 20 )
+		CHECK( hm_wcmp_query_rect( pRoot, _T( "cap" ), 0, &rc ) && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.right - 1, rc.bottom - 1, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + 2, rc.top + 2, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 20 ), rc.top + 2, clr ) && clr == RGB( 0xff, 0x00, 0x00 )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 100 ), rc.top + _px( 20 ), clr ) && clr == RGB( 0xff, 0x00, 0x00 ),
+		       "rdcase a radius larger than half the side makes a capsule: the corners are the page, the arcs' tops and the middle the fill" );
+		// the circle ( 80 x 80, 50% )
+		CHECK( hm_wcmp_query_rect( pRoot, _T( "circ" ), 0, &rc ) && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + 2, rc.top + _px( 40 ), clr ) && clr == RGB( 0x00, 0xff, 0x00 )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 40 ), rc.top + _px( 40 ), clr ) && clr == RGB( 0x00, 0xff, 0x00 ),
+		       "rdcase 50% of a square is a circle: the corner is the page, the left edge's middle and the centre the fill" );
+		// the ellipse ( 160 x 80, 50% )
+		CHECK( hm_wcmp_query_rect( pRoot, _T( "ell" ), 0, &rc ) && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + 2, rc.top + _px( 40 ), clr ) && clr == RGB( 0x00, 0x00, 0xff )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 80 ), rc.top + 2, clr ) && clr == RGB( 0x00, 0x00, 0xff )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 10 ), rc.top + _px( 10 ), clr ) && clr == clrPage,
+		       "rdcase 50% of a rectangle is an ellipse: the corner is the page, the top's and the left edge's middle the fill" );
+		// per corner ( 16px 16px 0 0 )
+		CHECK( hm_wcmp_query_rect( pRoot, _T( "corners" ), 0, &rc ) && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.right - 1, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.bottom - 1, clr ) && clr == RGB( 0x00, 0xff, 0xff )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.right - 1, rc.bottom - 1, clr ) && clr == RGB( 0x00, 0xff, 0xff ),
+		       "rdcase four values: the top corners are rounded, the bottom ones stay square" );
+		// the pill ( 120 x 36, 999px )
+		CHECK( hm_wcmp_query_rect( pRoot, _T( "pill" ), 0, &rc ) && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 20 ), rc.top + 1, clr ) && clr == RGB( 0xff, 0x00, 0xff ),
+		       "rdcase a radius far beyond the box: a pill whose ends are fully round" );
+		// a picture: the whole image rounded to 50%
+		CHECK( hm_wcmp_query_rect( pRoot, _T( "avatar" ), 0, &rc ) && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + 2, rc.top + _px( 40 ), clr ) && clr == RGB( 0xff, 0x00, 0x00 )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 40 ), rc.top + _px( 20 ), clr ) && clr == RGB( 0xff, 0x00, 0x00 ),
+		       "rdcase an <image> is rounded by its radius: the corner is the page, the edge and the inside the picture" );
+		// a background picture
+		CHECK( hm_wcmp_query_rect( pRoot, _T( "bgimg" ), 0, &rc ) && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 30 ), rc.top + _px( 30 ), clr ) && clr == RGB( 0x00, 0x00, 0xff ),
+		       "rdcase a background picture is rounded by the radius too: the corner is the page ( not the yellow under it ), the centre the picture" );
+		// the card: overflow hidden + radius, a full-width blue head inside
+		CHECK( hm_wcmp_query_rect( pRoot, _T( "card" ), 0, &rc ) && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.right - 1, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 20 ), rc.top + 2, clr ) && clr == RGB( 0x00, 0x00, 0xff )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 100 ), rc.top + _px( 100 ), clr ) && clr == RGB( 0xff, 0xff, 0xff ),
+		       "rdcase overflow: hidden + radius: the child inside is cut at the card's corners ( the corner is the page, not the child ), the rest of the card is as it was" );
+		// a <button> of its own: the base library's default radius ( 4px, style v2 )
+		CHECK( hm_wcmp_query_rect( pRoot, _T( "rbtn2" ), 0, &rc ) && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 4 ) + 2, rc.top + 2, clr ) && clr == RGB( 0xf8, 0xf8, 0xf8 ),
+		       "rdcase a plain <button> is rounded by the base library's default radius" );
+		// the button: rounded, and rounded while pressed
+		{
+			RECT rcBtn = { 0, 0, 0, 0 };
+			POINT ptMid;
+			bool bRect = hm_wcmp_query_rect( pRoot, _T( "rbtn" ), 0, &rcBtn ) != false;
+			ptMid.x = ( rcBtn.left + rcBtn.right ) / 2;
+			ptMid.y = ( rcBtn.top + rcBtn.bottom ) / 2;
+			bool bCorners = bRect && _pixel_at( hWnd, pKeelObjRoot, rcBtn.left, rcBtn.top, clr ) && clr == clrPage
+			                && _pixel_at( hWnd, pKeelObjRoot, rcBtn.left + _px( 8 ), rcBtn.top + 1, clr ) && clr == RGB( 0x00, 0xaa, 0x00 );
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptMid.x, ptMid.y ) );
+			bool bPressed = _pixel_at( hWnd, pKeelObjRoot, rcBtn.left, rcBtn.top, clr ) && clr == clrPage
+			                && _pixel_at( hWnd, pKeelObjRoot, rcBtn.left + _px( 8 ), rcBtn.top + 1, clr ) && clr == RGB( 0x00, 0x99, 0x00 );
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptMid.x, ptMid.y ) );
+			_pump( hWnd );
+			CHECK( bCorners && bPressed, "rdcase a <button> is rounded, in its pressed look too" );
+		}
+		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_rdtest.png" ) ), "rdcase page painted to wcmp_rdtest.png" );
+	} else if ( bBtnPage ) {
 		// ---- <button> through hm_wmp_button: the look, the pressed look ( the
 		// default darkening - nobody styled hover-class ), the disabled look ----
 		CHECK( hm_wcmp_query_rect( pRoot, _T( "btn" ), 0, &rc )
@@ -1466,6 +1879,22 @@ int wmain( int argc, wchar_t** argv ) {
 		::SendMessage( hWnd, WM_MOUSELEAVE, 0, 0 );
 		CHECK( _pixel_at( hWnd, pKeelObjRoot, rcDis.left + 6, rcDis.top + 6, clr ) && clr == RGB( 0xf7, 0xf7, 0xf7 ),
 		       "wcmpbtncase mouse over and out of the disabled button leaves it disabled" );
+		// a <navigation-bar> inside wx:for: every clone gets what the script
+		// would set ( the device decides its branch ) - step 4
+		{
+			bool bNavs = hm_page_set_data( pRoot, L"{ \"navs\": [ \"a\", \"b\" ] }" );
+			_pump( hWnd );
+			RECT rcN1, rcN2;
+			CHECK( bNavs && hm_wcmp_query_rect( pRoot, _T( "weui-navigation-bar__inner" ), 0, &rcN1 )
+			       && hm_wcmp_query_rect( pRoot, _T( "weui-navigation-bar__inner" ), 1, &rcN2 )
+			       && hm_wcmp_query_rect( pRoot, _T( "weui-navigation-bar__inner" ), 2, &rc ) == false
+			       && rcN1.left == _px( 20 ) && rcN1.right == _px( W - 20 ) && rcN2.left == _px( 20 ) && rcN2.right == _px( W - 20 )
+			       && abs( (int)( ( rcN1.bottom - rcN1.top ) - _px( 44 ) ) ) <= 1 && abs( (int)( ( rcN2.bottom - rcN2.top ) - _px( 44 ) ) ) <= 1
+			       && abs( (int)( rcN2.top - rcN1.bottom ) ) <= 1
+			       && _qr( pRoot, _T( "weui-navigation-bar__left" ), 1, 20, rcN2.top / hm_layout_scale(), 16.0, 44.0, 1 )
+			       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 1, 36, rcN2.top / hm_layout_scale(), W - 72.0, 44.0, 1 ),
+			       "wcmpbtncase navigation bars inside wx:for take the device's branch too ( 44px, the title centred ), one per item" );
+		}
 	} else if ( _tcsstr( szPage, _T( "isotest" ) ) != NULL ) {
 		// ---- WeChat's styleIsolation through the real loader chain ( measured
 		// in its devtools ): the component json is read, a component is one
@@ -1504,7 +1933,8 @@ int wmain( int argc, wchar_t** argv ) {
 			bool bSizes = true;
 			for ( int i = 0; i < 4; ++i ) {
 				RECT rcS;
-				if ( !hm_wcmp_query_rect( pRoot, _T( "c-t" ), i, &rcS ) || rcS.right - rcS.left != _px( 160 * r ) || rcS.bottom - rcS.top != _px( 60 * r ) )
+				if ( !hm_wcmp_query_rect( pRoot, _T( "c-t" ), i, &rcS ) || abs( ( rcS.right - rcS.left ) - (int)_px( 160 * r ) ) > 1
+				    || abs( ( rcS.bottom - rcS.top ) - (int)_px( 60 * r ) ) > 1 )   // a fractional rpx box may straddle a pixel
 					bSizes = false;
 			}
 			CHECK( bSizes, "isocase a component's own size rules reach its nodes, whatever its isolation" );
@@ -1515,12 +1945,31 @@ int wmain( int argc, wchar_t** argv ) {
 	CHECK( hm_keelobj_get_layout_rect( pRoot, 1000, &rc )   // 1000 = the page root ( first id )
 		       && rc.left == 0 && rc.top == 0 && rc.right == rcClient.right && rc.bottom == rcClient.bottom,
 	       "wcmpcase page root == client area" );
-	// the component sets "ios" from the device info in its attached()
-	// lifetime - script we do not run. unset, "{{ios ? 'ios' : 'android'}}"
-	// takes the android branch: 48px ( the ios branch is 44px )
-	const double dNavH = 48.0, dBarY = dNavH, dBarH = 88 * r, dAreaY = dBarY + dBarH;
-	CHECK( _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, W, dNavH ),
-	       "wcmpcase navigation bar 48px tall ( android branch, no component data ), full width" );
+	// the navigation bar follows the device ( step 4 ): the weui component's
+	// script is not run - the engine computes what its attached() would set:
+	// the ios branch ( 44px ) unless the platform is android ( 48px ), the
+	// status bar's height on top, and room on the right for WeChat's capsule (
+	// the client's own "..." and close buttons, which the skin does not draw
+	// ). no device = the desktop: the ios branch, no status bar, no capsule -
+	// the title is centred, the left slot keeps only its own 16px padding
+	const double dBarH = 88 * r;
+	double dNavH = 44.0, dNavPadTop = 0.0, dInsetBottom = 0.0, dRoom = 0.0;
+	if ( szDeviceFirst && wcscmp( szDeviceFirst, L"android" ) == 0 ) {
+		dNavH = 48.0 + 24.0;   // measured branch + a typical status bar ( the profile )
+		dNavPadTop = 24.0;
+		dInsetBottom = 32.0;
+		dRoom = 94.0;
+	} else if ( szDeviceFirst ) {   // ios / devtools: the devtools' iPhone 12 / 13
+		dNavH = 44.0 + 47.0;
+		dNavPadTop = 47.0;
+		dInsetBottom = 34.0;
+		dRoom = 94.0;
+	}
+	const double dBarY = dNavH, dAreaY = dBarY + dBarH, dSide = ( dRoom > 0.0 ? dRoom : 16.0 );
+	CHECK( _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, W, dNavH )
+	       && _qr( pRoot, _T( "weui-navigation-bar__left" ), 0, 0, dNavPadTop, dSide, dNavH - dNavPadTop, 1 )
+	       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 0, dSide, dNavPadTop, W - 2 * dSide, dNavH - dNavPadTop, 1 ),
+	       "wcmpcase navigation bar follows the device: 44px ( android 48px ) + the status bar; the title centred, or room for a capsule on the right" );
 	// 12 + 3 x ( 52 + 8 ) + 4: three two-glyph labels, each 2 x 14px of text
 	// inside 2 x 12px of padding; the search box follows them
 	const double dSearchX = 196.0;
@@ -1533,7 +1982,7 @@ int wmain( int argc, wchar_t** argv ) {
 	       && abs( (int)( rcClient.top - _px( dBarY + 12 * r ) ) ) <= 1
 	       && abs( (int)( ( rcClient.bottom - rcClient.top ) - _px( 64 * r ) ) ) <= 1,
 	       "wcmpcase filter bar: the labels are as wide as their measured text, the search box follows them" );
-	CHECK( _qr( pRoot, _T( "scrollarea" ), 0, 0, dAreaY, W, H - 50 - dAreaY ),   // the page's 50px padding-bottom ends it
+	CHECK( _qr( pRoot, _T( "scrollarea" ), 0, 0, dAreaY, W, H - 50 - dInsetBottom - dAreaY ),   // the page's padding-bottom ( 50px + env( bottom ) ) ends it
 	       "wcmpcase scroll area fills the rest of the page" );
 	// no data yet ( setData comes with hm_page_set_data, step 3 ): wx:if
 	// hides the list and the load-more line, the empty state shows
@@ -1550,17 +1999,127 @@ int wmain( int argc, wchar_t** argv ) {
 	CHECK( hm_wcmp_query_rect( pRoot, _T( "no-such-class" ), 0, &rc ) == false,
 	       "wcmpquery unknown class -> false" );
 
-	// resize: the page root follows the client area through the cascade
-	::MoveWindow( hWnd, 100, 100, 450, 900, FALSE );
+	// ---- step 4-2a: the window decides the viewport. WM_SIZE alone lays the
+	// page out again for the new size with the units it already has; the
+	// re-render that recomputes them ( rpx / vw / vh ) runs from the posted
+	// message ----
+	printf( "pageviewport: begin\n" );
+	const int nFonts0 = _count_page_fonts();
+	::MoveWindow( hWnd, 100, 100, 750, 1200, FALSE );   // 500 x 800 logical
 	::GetClientRect( hWnd, &rcClient );
 	::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
 	CHECK( hm_keelobj_get_layout_rect( pRoot, 1000, &rc )
 		       && rc.right == rcClient.right && rc.bottom == rcClient.bottom
 		       && _qr( pRoot, _T( "filter-bar" ), 0, 0, dBarY, rcClient.right / hm_layout_scale(), dBarH ),
-	       "wcmpcase resize re-lays the page out through WM_SIZE" );
+		       "pageviewport WM_SIZE alone: laid out again for the new size, the rpx boxes still as they were ( the re-render is posted )" );
+	LARGE_INTEGER liFreq, liBegin, liEnd;   // GetTickCount is too coarse for one render
+	::QueryPerformanceFrequency( &liFreq );
+	::QueryPerformanceCounter( &liBegin );
+	_pump( hWnd );
+	::QueryPerformanceCounter( &liEnd );
+	printf( "pageviewport: the posted re-render for a 500 x 800 page took %.1f ms\n",
+	       ( liEnd.QuadPart - liBegin.QuadPart ) * 1000.0 / (double)liFreq.QuadPart );
+	{
+		const double W2 = rcClient.right / hm_layout_scale(), r2 = W2 / 750.0;
+		RECT rcSearch;
+		CHECK( _qr( pRoot, _T( "filter-bar" ), 0, 0, dBarY, W2, 88 * r2 )
+		       && _qr( pRoot, _T( "filter-item" ), 0, 24 * r2, dBarY + 12 * r2 + 2.4 * r2, 104 * r2, 59.2 * r2 )
+		       && hm_wcmp_query_rect( pRoot, _T( "search-box" ), 0, &rcSearch )
+		       && abs( (int)( rcSearch.left - _px( 392 * r2 ) ) ) <= 1,
+		       "pageviewport rpx follows the window: the filter bar, its items and the search box are of the new width" );
+		CHECK( _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, W2, dNavH )
+		       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 0, dSide, dNavPadTop, W2 - 2 * dSide, dNavH - dNavPadTop, 1 ),
+		       "pageviewport px stays: the navigation bar keeps its height, the title keeps its room" );
+		CHECK( _count_page_fonts() > nFonts0,
+		       "pageviewport a wider window needs other fonts ( the rpx font sizes grew )" );
+	}
+	// an odd size: the page root is exactly the client area ( 100vh )
+	::MoveWindow( hWnd, 100, 100, 561, 999, FALSE );
+	::GetClientRect( hWnd, &rcClient );
+	::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
+	_pump( hWnd );
+	CHECK( hm_keelobj_get_layout_rect( pRoot, 1000, &rc )
+	       && rc.left == 0 && rc.top == 0 && rc.right == 561 && rc.bottom == 999,
+	       "pageviewport 100vh: the page root is the client area at any size" );
+	// a device set now moves the navigation bar only: the window keeps the say
+	{
+		hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pRoot );
+		bool bIos = hm_page_set_device( pRoot, _device_profile( L"ios" ) );
+		_pump( hWnd );
+		CHECK( bIos && pDecoder && pDecoder->m_pDoc && pDecoder->m_pDoc->isViewportFromWindow()
+		       && pDecoder->m_pDoc->getViewportWidth() == 561.0 / 1.5
+		       && _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, 561.0 / 1.5, 91.0 ),
+		       "pageviewport a device after the window spoke: the bar follows it, the viewport stays the window's" );
+		hm_page_set_device( pRoot, szDeviceFirst ? _device_profile( szDeviceFirst ) : NULL );   // the run's own again
+	}
+	// back to the first size: the page as it was, the fonts of the other sizes let go
 	::MoveWindow( hWnd, 100, 100, 564, 1002, FALSE );
 	::GetClientRect( hWnd, &rcClient );
 	::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
+	_pump( hWnd );
+	CHECK( hm_keelobj_get_layout_rect( pRoot, 1000, &rc )
+	       && rc.right == rcClient.right && rc.bottom == rcClient.bottom
+	       && _qr( pRoot, _T( "filter-bar" ), 0, 0, dBarY, W, dBarH )
+	       && _qr( pRoot, _T( "filter-item" ), 0, 24 * r, dBarY + 12 * r + 2.4 * r, 104 * r, 59.2 * r, 1 )
+	       && _count_page_fonts() == nFonts0,
+	       "pageviewport back to the first size: the page as it was, the fonts of the other sizes released" );
+
+	// ---- step 4: the device decides the navigation bar and
+	// env( safe-area-inset-* ); hm_page_set_device re-renders in place ----
+	if ( !szDeviceFirst && !bBtnPage ) {
+		printf( "pagedevice: begin\n" );
+		// the devtools' iPhone 12 / 13: the status bar's 47 on top of the bar (
+		// env( top ) ), room for the capsule on the right, env( bottom ) under
+		// the page
+		bool bSetIos = hm_page_set_device( pRoot, _device_profile( L"ios" ) );
+		_pump( hWnd );
+		CHECK( bSetIos && _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, W, 91.0 )
+		       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 0, 94.0, 47.0, W - 188.0, 44.0, 1 )
+		       && _qr( pRoot, _T( "scrollarea" ), 0, 0, 91.0 + dBarH, W, H - 84.0 - 91.0 - dBarH ),
+		       "pagedevice an ios device: the bar is 44 + the status bar's 47 ( env( top ) ), room for the capsule on the right, env( bottom ) pads the page" );
+		// a narrower window: the room for the capsule is a device constant
+		::MoveWindow( hWnd, 100, 100, 450, 900, FALSE );
+		::GetClientRect( hWnd, &rcClient );
+		::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
+		_pump( hWnd );   // the size is rendered for before anything is asked
+		{
+			const double W2 = rcClient.right / hm_layout_scale();
+			CHECK( _qr( pRoot, _T( "weui-navigation-bar__left" ), 0, 0, 47.0, 94.0, 44.0, 1 )
+			       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 0, 94.0, 47.0, W2 - 188.0, 44.0, 1 ),
+			       "pagedevice a narrower window: the bar keeps the capsule's room" );
+		}
+		::MoveWindow( hWnd, 100, 100, 564, 1002, FALSE );
+		::GetClientRect( hWnd, &rcClient );
+		::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
+		_pump( hWnd );   // the size is rendered for before anything is asked
+		// android: the 48px branch; there the component's script writes the
+		// status bar's height into the bar itself
+		bool bSetAndroid = hm_page_set_device( pRoot, _device_profile( L"android" ) );
+		_pump( hWnd );
+		CHECK( bSetAndroid && _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, W, 72.0 )
+		       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 0, 94.0, 24.0, W - 188.0, 48.0, 1 ),
+		       "pagedevice an android device: the bar is 48 + the status bar's 24 through the script's inline style" );
+		// the devtools: the same bar as ios, but through that inline style (
+		// env( top ) is 0 there )
+		bool bSetDevtools = hm_page_set_device( pRoot, _device_profile( L"devtools" ) );
+		_pump( hWnd );
+		CHECK( bSetDevtools && _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, W, 91.0 )
+		       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 0, 94.0, 47.0, W - 188.0, 44.0, 1 ),
+		       "pagedevice the devtools device: the bar is 44 + 47 through the inline style the component writes there" );
+		// a desktop that names a menu button: no status bar, but the bar
+		// leaves room for it ( a host that keeps something of its own there )
+		bool bSetRoom = hm_page_set_device( pRoot, L"{ \"platform\": \"windows\", \"screenWidth\": 390, \"menuButton\": { \"width\": 87, \"right\": 383 } }" );
+		_pump( hWnd );
+		CHECK( bSetRoom && _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, W, 44.0 )
+		       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 0, 94.0, 0, W - 188.0, 44.0, 1 ),
+		       "pagedevice a desktop that names a menuButton: no status bar, but the bar leaves room for it" );
+		// back to the desktop default: no status bar, no room, the title centred
+		bool bReset = hm_page_set_device( pRoot, NULL );
+		_pump( hWnd );
+		CHECK( bReset && _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, W, 44.0 )
+		       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 0, 16.0, 0, W - 32.0, 44.0, 1 ),
+		       "pagedevice NULL: back to the desktop default - no status bar, no room, the title centred" );
+	}
 
 	// ---- step 3: the data. hm_page_set_data merges it, the page re-renders
 	// from the posted message - in place ----
@@ -1568,20 +2127,21 @@ int wmain( int argc, wchar_t** argv ) {
 	hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
 	COLORREF clr = 0;
 	CHECK( pKeelObjRoot && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 0, 4, 4, clr ) && clr == RGB( 0xff, 0xff, 0xff )
-		       && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 1, 4, 4, clr ) && clr == RGB( 0xff, 0xff, 0xff )
-		       && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 2, 4, 4, clr ) && clr == RGB( 0xff, 0xff, 0xff ),
+		       && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 1, _px( 16 ), 4, clr ) && clr == RGB( 0xff, 0xff, 0xff )
+		       && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 2, _px( 16 ), 4, clr ) && clr == RGB( 0xff, 0xff, 0xff ),
 	       "pagedata no activeType: no filter item is active ( the bar's white )" );
 	RECT rcTitle;
 	int nDarkTitle = hm_wcmp_query_rect( pRoot, _T( "weui-navigation-bar__center" ), 0, &rcTitle ) ? _count_dark( hWnd, pKeelObjRoot, rcTitle ) : -1;
 	bool bSet = hm_page_set_data( pRoot, L"{ \"activeType\": 1, \"navTitle\": \"\u8f66\u4f4d\" }" );
-	bool bDeferred = _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 1, 4, 4, clr ) && clr == RGB( 0xff, 0xff, 0xff );
+	bool bDeferred = _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 1, _px( 16 ), 4, clr ) && clr == RGB( 0xff, 0xff, 0xff );
 	_pump( hWnd );
 	CHECK( nDarkTitle == 0 && bSet && bDeferred, "pagedata setData merges the data; the render waits for the posted message" );
-	CHECK( _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 1, 4, 4, clr ) && clr == RGB( 0x07, 0xc1, 0x60 )
-		       && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 2, 4, 4, clr ) && clr == RGB( 0xff, 0xff, 0xff )
+	CHECK( _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 1, _px( 16 ), 4, clr ) && clr == RGB( 0x07, 0xc1, 0x60 )
+		       && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item" ), 2, _px( 16 ), 4, clr ) && clr == RGB( 0xff, 0xff, 0xff )
+		       && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "filter-item active" ), 0, 0, 0, clr ) && clr == RGB( 0xff, 0xff, 0xff )   // its capsule corners show the bar
 		       && hm_wcmp_query_rect( pRoot, _T( "filter-item active" ), 0, &rc )
 		       && hm_wcmp_query_rect( pRoot, _T( "filter-item" ), 1, &rcClient ) && ::EqualRect( &rc, &rcClient ),
-	       "pagedata activeType = 1: the second filter item turns green ( addressed by two classes )" );
+	       "pagedata activeType = 1: the second filter item turns green, its corners stay round ( addressed by two classes )" );
 	CHECK( hm_wcmp_query_rect( pRoot, _T( "weui-navigation-bar__center" ), 0, &rcTitle ) && _count_dark( hWnd, pKeelObjRoot, rcTitle ) > 0,
 	       "pagedata navTitle: the component's bound title shows" );
 	// three items: three cards where the formula puts them, texts / classes /
@@ -1636,9 +2196,11 @@ int wmain( int argc, wchar_t** argv ) {
 		int nFirst = -1, nLast = -1;
 		const int nPad = _px( 8 ), nGlyphs = 2 * hm_wcmp_font_px( 11.0 );
 		if ( dib.m_bOk && hm_wcmp_query_rect( pRoot, _T( "parking-type" ), 0, &rcChip ) ) {
-			const COLORREF clrBg = dib.At( rcChip.left + 1, rcChip.top + 1 );
+			const COLORREF clrBg = dib.At( rcChip.left + 1, ( rcChip.top + rcChip.bottom ) / 2 );
 			for ( int x = rcChip.left; x < rcChip.right; ++x ) {
-				for ( int y = rcChip.top; y < rcChip.bottom; ++y ) {
+				// the chip is rounded: read the rows its corners do not reach
+				const int nBand = ( rcChip.bottom - rcChip.top ) / 3;
+				for ( int y = rcChip.top + nBand; y < rcChip.bottom - nBand; ++y ) {
 					if ( dib.At( x, y ) != clrBg ) {
 						if ( nFirst < 0 )
 							nFirst = x;

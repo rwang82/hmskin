@@ -4,14 +4,11 @@
 #include "win\loader\hm_wcmp_ids.h"
 #include <algorithm>
 
-#define HM_WCMP_DESIGN_WIDTH ( 375.0 )  // logical px of the full-screen phone page ( rpx base )
-#define HM_WCMP_DESIGN_HEIGHT ( 667.0 )
-
 // base-library component defaults: below every author style
 static const TCHAR s_szBuiltinWxss[] =
 	_T( "button { display: block; position: relative; margin-left: auto; margin-right: auto;" )
 	_T( " padding-left: 14px; padding-right: 14px; box-sizing: border-box; font-size: 18px;" )
-	_T( " text-align: center; line-height: 2.55555556; overflow: hidden; color: #000000; background-color: #f8f8f8; }" )
+	_T( " text-align: center; line-height: 2.55555556; overflow: hidden; color: #000000; background-color: #f8f8f8; border-radius: 4px; }" )
 	_T( "input { display: block; overflow: hidden; }" )
 	// the disabled look ( WeChat: button[disabled] ); a class the engine adds, written
 	// twice so it outranks the author's class rules like the attribute selector does
@@ -259,10 +256,60 @@ static bool _IsPropName( const hm_wxss_string& strName ) {
 }
 
 // what a bind pass hands on: where the numbers of the elements that leave
-// the tree go, for the owner of their engine objects
+// the tree go, for the owner of their engine objects; and the frame of the
+// script stand-in ( the data a component's script would have set ), NULL = none
 struct _BindCtx {
 	std::vector< unsigned int >* m_pIdsGone;
+	const hm_js_value* m_pStandIn;
+	_BindCtx() : m_pIdsGone( NULL ), m_pStandIn( NULL ) {}
 };
+
+// a length the way a script prints it: "94", "94.5" ( two decimals at most )
+static hm_wxss_string _NumText( double d ) {
+	TCHAR buf[ 48 ];
+	int nWhole = (int)d;
+	int nFrac = (int)( ( d - nWhole ) * 100.0 + 0.5 );
+	if ( nFrac >= 100 ) {
+		nWhole += 1;
+		nFrac -= 100;
+	}
+	if ( nFrac == 0 )
+		_stprintf_s( buf, _T( "%d" ), nWhole );
+	else if ( nFrac % 10 == 0 )
+		_stprintf_s( buf, _T( "%d.%d" ), nWhole, nFrac / 10 );
+	else
+		_stprintf_s( buf, _T( "%d.%02d" ), nWhole, nFrac );
+	return hm_wxss_string( buf );
+}
+
+// the weui navigation-bar's left slot's own padding ( its --left ): with no
+// room asked for, the slot is still this wide
+static const double s_dNavBarLeft = 16.0;
+
+// the weui navigation-bar's attached(), which we do not run: what it sets
+// from the device. the room it keeps on the right is for WeChat's capsule (
+// the client's "..." and close buttons, which the skin does not draw ): its
+// gap to the window edge plus its width ( WeChat's windowWidth - rect.left
+// for a capsule that hugs the right edge ). a device without one gets the
+// title centred - the right room equals the left slot. on android and in the
+// devtools the safe area's top ( the window info's ) goes into an inline
+// style, elsewhere env() carries it
+static void _StandInNavBar( hm_js_value& frame, const hm_wcmp_device& dev ) {
+	const double dRoom = dev.m_bMenu ? ( dev.m_dMenuGap + dev.m_dMenuW ) : s_dNavBarLeft;
+	hm_wxss_string strRoom = _NumText( dRoom );
+	hm_wxss_string strLeft = _NumText( dev.m_bMenu ? dRoom : 0.0 );
+	frame.SetObject();
+	frame.ObjectSet( _T( "ios" ) )->SetBool( !dev.m_bAndroid );
+	frame.ObjectSet( _T( "innerPaddingRight" ) )->SetString( _T( "padding-right: " ) + strRoom + _T( "px" ) );
+	frame.ObjectSet( _T( "leftWidth" ) )->SetString( _T( "width: " ) + strLeft + _T( "px" ) );
+	hm_js_value* pTop = frame.ObjectSet( _T( "safeAreaTop" ) );
+	if ( dev.m_bAndroid || dev.m_bDevtools ) {
+		hm_wxss_string strTop = _NumText( dev.m_dSafeTop );
+		pTop->SetString( _T( "height: calc(var(--height) + " ) + strTop + _T( "px); padding-top: " ) + strTop + _T( "px" ) );
+	} else {
+		pTop->SetString( _T( "" ) );
+	}
+}
 
 static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _BindCtx& ctx );
 
@@ -469,7 +516,14 @@ static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _Bi
 	_BindChildren( pNode, scope, true, ctx );
 	if ( pNode->m_pFrame )
 		scope.Push( pNode->m_pFrame );
+	// what the script set at attach is the component's data: no prop of the
+	// same name outranks it
+	const bool bStandIn = ( pNode->m_uStandIn != 0 && ctx.m_pStandIn != NULL );
+	if ( bStandIn )
+		scope.Push( ctx.m_pStandIn );
 	_BindChildren( pNode, scope, false, ctx );
+	if ( bStandIn )
+		scope.Pop();
 	if ( pNode->m_pFrame )
 		scope.Pop();
 	if ( bLoopScope )
@@ -477,24 +531,38 @@ static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _Bi
 }
 
 static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,
-                      double dblDesignWidth, double dblViewportH, _BindCtx& ctx ) {
+                      double dblDesignWidth, double dblViewportH, const hm_wcmp_device* pDevice, _BindCtx& ctx ) {
 	hm_wxss_scope scope;
 	scope.Push( pData );
+	hm_js_value standInNavBar;
+	if ( pDevice ) {
+		_StandInNavBar( standInNavBar, *pDevice );
+		ctx.m_pStandIn = &standInNavBar;
+	}
 	_BindNode( pRoot, scope, false, ctx );
 	if ( pSheet ) {
-		hm_wxss_compute( *pSheet, pRoot, dblDesignWidth, dblViewportH );
-		hm_wxss_compute_states( *pSheet, pRoot, dblDesignWidth, dblViewportH );
+		hm_wxss_ctx styleCtx;
+		styleCtx.m_dDesignWidth = dblDesignWidth;
+		styleCtx.m_dViewportH = dblViewportH;
+		if ( pDevice ) {
+			styleCtx.m_dInsetTop = pDevice->m_dInsetTop;
+			styleCtx.m_dInsetRight = pDevice->m_dInsetRight;
+			styleCtx.m_dInsetBottom = pDevice->m_dInsetBottom;
+			styleCtx.m_dInsetLeft = pDevice->m_dInsetLeft;
+		}
+		hm_wxss_compute( *pSheet, pRoot, styleCtx );
+		hm_wxss_compute_states( *pSheet, pRoot, styleCtx );
 	}
 }
 
 bool HMLIB_API hm_wcmp_bind_tree( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,
-                                  double dblDesignWidth, double dblViewportH ) {
+                                  double dblDesignWidth, double dblViewportH, const hm_wcmp_device* pDevice ) {
 	if ( !pRoot )
 		return false;
 	std::vector< unsigned int > idsGone;   // a scratch tree: nobody owns engine objects for it
 	_BindCtx ctx;
 	ctx.m_pIdsGone = &idsGone;
-	_RunBind( pRoot, pSheet, pData, dblDesignWidth, dblViewportH, ctx );
+	_RunBind( pRoot, pSheet, pData, dblDesignWidth, dblViewportH, pDevice, ctx );
 	return true;
 }
 
@@ -511,8 +579,9 @@ bool HMLIB_API hm_wcmp_node_shown( const hm_css_node* pNode ) {
 hm_wcmp_doc::hm_wcmp_doc()
 : m_pRoot( NULL )
 , m_nStaticIds( 0 )
-, m_dDesignWidth( HM_WCMP_DESIGN_WIDTH )
-, m_dDesignHeight( HM_WCMP_DESIGN_HEIGHT ) {
+, m_dViewportW( HM_WCMP_WINDOW_W )
+, m_dViewportH( HM_WCMP_WINDOW_H )
+, m_bViewportFromWindow( false ) {
 	m_data.SetObject();
 }
 
@@ -552,8 +621,34 @@ bool hm_wcmp_doc::load( const TCHAR* szPagePath ) {
 void hm_wcmp_doc::bind() {
 	_BindCtx ctx;
 	ctx.m_pIdsGone = &m_idsGone;
-	_RunBind( m_pRoot, &m_sheet, &m_data, m_dDesignWidth, m_dDesignHeight, ctx );
+	_RunBind( m_pRoot, &m_sheet, &m_data, m_dViewportW, m_dViewportH, &m_device, ctx );
 	reindex();
+}
+
+bool hm_wcmp_doc::setViewport( double dblW, double dblH, bool bFromWindow ) {
+	if ( dblW <= 0.0 || dblH <= 0.0 )
+		return false;
+	if ( bFromWindow )
+		m_bViewportFromWindow = true;
+	else if ( m_bViewportFromWindow )
+		return false;   // from the moment the window has a size it decides
+	if ( dblW == m_dViewportW && dblH == m_dViewportH )
+		return false;
+	m_dViewportW = dblW;
+	m_dViewportH = dblH;
+	return true;
+}
+
+bool hm_wcmp_doc::setDevice( const TCHAR* szJson, hm_wxss_string* pstrError ) {
+	if ( !szJson || !*szJson ) {
+		m_device = hm_wcmp_device();   // the desktop default
+	} else if ( !hm_wcmp_device_parse( m_device, szJson, pstrError ) ) {
+		return false;
+	}
+	// a page without a window is the device's window ( a phone profile set
+	// before the connect: its first frame is already the phone's )
+	setViewport( m_device.m_dWindowW, m_device.m_dWindowH, false );
+	return true;
 }
 
 bool hm_wcmp_doc::setData( const TCHAR* szJson, hm_wxss_string* pstrError ) {

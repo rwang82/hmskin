@@ -2,12 +2,18 @@
 #define __HM_WCMP_RUNTIME_H__
 #include <windows.h>
 #include "win\hm_export_defs.h"
+#include "win\paint_system\hm_ps_drawtool_i.h"   // hm_box_radius
 
 class hm_css_node;
+struct hm_css_style;
 class hm_wcmp_doc;
 class hm_uiroot;
 class hm_keel_obj;
 class hm_layoutdecoder_css;
+
+// an element's corner radii as its style declares them ( logical px, or a
+// percentage of its box ); all 0 when it has none
+HMLIB_API hm_box_radius hm_wcmp_radius_of( const hm_css_style& s );
 
 // the engine objects of a page skin, all derived from its document ( ids
 // by hm_wcmp_ids.h ). each section loader's load( hm_manifest_wcmp* ) calls
@@ -33,6 +39,11 @@ bool HMLIB_API hm_wcmp_attach_surface( hm_uiroot* pUIRoot, hm_keel_obj* pKeelObj
 HMLIB_API hm_css_node* hm_wcmp_hit_test( hm_uiroot* pUIRoot, const POINT& ptClient, hm_css_node** ppUnclipped = NULL );
 // the page root's decoder: the one holding the document ( NULL = no page )
 HMLIB_API hm_layoutdecoder_css* hm_wcmp_page_decoder( hm_uiroot* pUIRoot );
+// the page window tells its size ( client px -> logical ): the viewport every
+// rpx / vw / vh of the page resolves against. true = it changed ( the styles
+// are stale until the next bind ); false = no page window, a minimized one, or
+// the size the page already has
+bool HMLIB_API hm_wcmp_sync_viewport( hm_uiroot* pUIRoot );
 // a re-render: bind, resources, visibility, surfaces, the layout, the repaint
 bool HMLIB_API hm_wcmp_render( hm_uiroot* pUIRoot );
 

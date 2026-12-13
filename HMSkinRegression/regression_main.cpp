@@ -736,7 +736,8 @@ int main() {
 				       "csslayoutcase custom property --height inherited through the nav tree" );
 				CHECK( item0->m_style.m_bBackground && item0->m_style.m_clrBackground == RGB( 0x07, 0xc1, 0x60 )
 				       && item0->m_style.m_clrText == RGB( 255, 255, 255 )
-				       && _near( item0->m_style.m_dBorderRadius, 16.0 )
+				       && _near( item0->m_style.m_radius[ 0 ].m_dValue, 16.0 )
+				       && _near( item0->m_style.m_radius[ 3 ].m_dValue, 16.0 )
 				       && item0->m_style.m_eTextAlign == HM_CSS_TEXT_ALIGN_CENTER
 				       && !item1->m_style.m_bBackground,
 				       "csslayoutcase .filter-item.active ( compound selector ) beats .filter-item" );

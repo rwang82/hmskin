@@ -10,8 +10,8 @@
 | ① | **WXSS 解析 + CSS 布局引擎**（纯计算，无头数值回归） | **完成**（`wcmp/hm_wxss.*`、`wcmp/hm_css_layout.*`，`csslayoutcase` 32 条，门禁 108/0） |
 | ①' | **适配层 spike**：`hm_layoutdecoder_css` 把 flex 结果写进 keelobj 的 layout obj，证明能接进现有绘制链 | **完成**（`hm_layout_obj::applyRect`、`hm_css_node::m_pUser`、`hm_layoutdecoder_css`；spike 回归 `cssspikecase` 在 ② 改走 loader 链后已删除，见 §3） |
 | ② | `hm_manifest_wcmp`：WXML 解析 → css 树 → keelobj/WMP 构建（取代 `hm_manifest_xml` 空壳） | **完成，已提交 8b4bdf3**（见 §4；数据绑定部分自 ③ 起由 §7 取代） |
-| ③ | 模板与列表：wx:for / wx:if + 数据上下文（setData），事件（处理函数名 + dataset，微信模型；查询 API 的命名随事件模型一起定，B12），列表控件（msgout 泛化），scroll-view 运行时；**其后：组件样式隔离（styleIsolation，B8/B9）**；`<button>` 的四态外观已提前完成（2026-12-08），剩下 `loading` / `open-type` / hover 时间参数随数据绑定一起 | **进行中**：③-1 静态绑定完成（求值器 / `hm_wcmp_doc` / 解析器只管结构 / 同步函数 + 页面控制器 / `hm_page_set_data`，门禁 108/0 + 46/0 + 40/0，未提交，见 §7）→ **③-2 `wx:for` 完成**（模板 / 克隆模型、元素编号、运行期建 / 释放 keelobj 与 WMP，门禁 108/0 + 58/0 + 46/0，未提交）→ **③-3 事件完成**（tap 按微信两段式分发、处理函数名可绑定、空名 = 不注册、禁用的按钮吞掉 tap；语义以**开发者工具实测**为准，见 §7.3；门禁 108/0 + 63/0 + 63/0，未提交）→ **③-4 滚动 + 输入完成**（滚轮 + scrolltolower / scrolltoupper / scroll；`<input>` 焦点通知 + 宿主喂文字；顺带修了 flex 自动最小尺寸；门禁 108/0 + 80/0 + 65/0，未提交，见 §7.5）→ **③-5 样式隔离 + 文字按步进完成**（完整的 `styleIsolation`；量宽换 DirectWrite、绘制仍是 GDI+、笔位落在盒子左边；门禁 108/0 + 97/0 + 78/0 + 65/0，未提交，见 §7.6） |
-| ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；预览宿主届时从回归 exe 拆成独立工程（B13） | 未开始 |
+| ③ | 模板与列表：wx:for / wx:if + 数据上下文（setData），事件（处理函数名 + dataset，微信模型；查询 API 的命名随事件模型一起定，B12），列表控件（msgout 泛化），scroll-view 运行时；**其后：组件样式隔离（styleIsolation，B8/B9）**；`<button>` 的四态外观已提前完成（2026-12-08），剩下 `loading` / `open-type` / hover 时间参数随数据绑定一起 | **完成，已提交 9bab6f4**：③-1 静态绑定 → ③-2 `wx:for` → ③-3 事件 → ③-4 滚动 + 输入 → ③-5 样式隔离 + 文字按步进（各步的依据、落地与门禁见 §7.1 ~ §7.6；事件 / 隔离 / 文字的语义以**开发者工具实测**为准）；列表控件（msgout 泛化）、`loading` / `open-type` / hover 时间参数仍未做 |
+| ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；预览宿主届时从回归 exe 拆成独立工程（B13） | **进行中**：④-1 设备档案 + 导航栏走对分支 + `env()` 完成（2026-12-13；胶囊**不画**，只留它的位置；语义照**开发者工具实测**；门禁 108 + 106 + 82 + 68 + 101 + 101，见 §8.1）→ **圆角 `border-radius`**（插在中间的一步：④-1 验收时用户提出；完成 2026-12-13，语义照**开发者工具实测**；门禁 108 + 107 + 83 + 69 + 73 + 102 + 102，见 §8.2）→ **④-2a 视口单位 + 拉伸重渲染**（完成 2026-12-13；`position: fixed` 按用户决定拆到下一步；门禁 108 + 117 + 87 + 73 + 77 + 112 + 112，见 §8.3）→ ④-2b `position: fixed` → ④-2c rpx 取整 → ④-3 custom-tab-bar |
 
 执行约定（用户要求）：**先证实接口能按现有框架落地，再铺功能细节**——所以 ①' spike 优先于扩展布局功能。spike 已证实：flex 结果可以原样走现有 keelobj / layout obj / DRAWSELF 链，框架只加了 3 个小接口（下节）。
 
@@ -74,13 +74,13 @@
 - 程序化建树：`_build_parking_page()` 的 49 个 css 节点 → 每节点一个 keelobj（CS 1 / MsgSink 10，挂 K1 下，id 从 1000 起），文字叶子挂 `hm_wmp_static`（`hm_rs_uires_text` 字体 0 / 颜色 1，GDI+）并 `Register(HM_EVENT_DRAWSELF)`；度量用 `hm_css_metrics_fake`（断言与字体无关）
 - 窗口 564×1002 px（= 376×668 逻辑，门禁 1.5x）；designWidth = 逻辑视口宽；WM_SIZE 后 `hm_keelobj_get_layout_rect` 与 csslayoutcase 同一套公式（逐边缩放，±1px）
 - `hm_wmp_get_text` 按（keelobj id, wmp id）取到文字 → WMP 挂接正确；`hm_lib_warm_render` 走通 K1 → 子树 → 文字 WMP 的 DRAWSELF 链
-- 改窗口尺寸（MoveWindow 450×900）再 WM_SIZE：页面/滚动区随视口重排，rpx 几何不变
+- 改窗口尺寸（MoveWindow 450×900）再 WM_SIZE：页面/滚动区随视口重排，rpx 几何不变（当时如此；自 ④-2a 起 rpx 跟着窗口重新换算，见 §8.3）
 
 ### 调试中确认的事实
 - **PropId 258 的窗口挂着 demo 皮肤的 NCA 边框**（K6 → `hm_wmp_bkgnd_nca::_OnNCCalcSize` 按 Thick 内缩客户区）：窗口创建时不触发 WM_NCCALCSIZE，客户区 = 窗口尺寸；`MoveWindow` 改尺寸后客户区比窗口小（450×900 → 420×765）。回归里视口一律**读回** `GetClientRect`，不要假设
 - `hm_wndmsgprocessor_i::_setId` 也是 protected（friend `hm_wmp_loader_base`）——spike 时代曾为此公开 `setId`，改走 loader 后撤回
 - 生命周期：css 树 / 度量接口必须活到 **shutdown 之后**（解码器随 layout obj 在 shutdown 销毁；提前删树会在 disconnect 触发 COORDSYS_CHANGE 重排时悬垂）
-- designWidth 在 `hm_wxss_compute` 时固定，重排不重算 rpx → 「窗口与 rpx 的关系」仍是 §5 的待定项
+- designWidth 在 `hm_wxss_compute` 时固定，重排不重算 rpx → 「窗口与 rpx 的关系」仍是 §5 的待定项（已定：④-2a 起文档带视口、窗口变了就重新 bind，见 §8.3）
 
 ## 4. 第二步 `hm_manifest_wcmp`（已实现、门禁绿，等 code review；自审记录见 doc/WCMP_REVIEW.md）
 
@@ -141,7 +141,7 @@
 
 **怎么在桌面上看页面（2026-12-07）**：一个进程只能有一次皮肤会话，所以页面有自己的宿主——`HMSkinRegressionWcmp.exe --show [秒]`（真实窗口 562×1000 px = 375×667 @1.5x，消息循环，秒数 > 0 自动关闭）；双击 **`tools\show_wcmp.cmd`** 即可（在 VM 桌面上双击，远程会话没有 window station）。门禁里用 `--show 2` 无头跑一遍这条路径（失败退出码 +100；退出码 2 = 窗口不可见——第一版宿主忘了 `ShowWindow`，无头检查只验证到「能建、能关」，所以现在显式问 `IsWindowVisible`）。demo.exe 里「点按钮打开 parking 页」只能做成拉起这个宿主进程（要改 demo 清单 + demo.cpp），待定。`--show [秒] [页面]`：参数是数字 = 自动关闭的秒数，否则是页面（路径，或 `wcmp\pages` 下的页面名）；双击 **`tools\show_wcmp_button.cmd`** = 按钮测试页（按住蓝按钮变深、灰按钮禁用且点击无效，事件回显在控制台）。**2026-12-07 用户在 VM 桌面上亲眼确认页面已显示**（评价：「细节很多不太好，但总算出来了」）——② 的功能目标达成，进入 code review；视觉细节待用户列清单后逐项修。目前看到的是无数据态：卡片无文字/图片、不能滚动、点击无响应（③）；文字盒子偏宽（见下）。**2026-12-11 起宿主会读页面旁边的 `<页面>.sample.json`**（`wcmp\pages\parking\parking.sample.json`：标题 + 4 张卡）喂给 `hm_page_set_data`——所以双击 `show_wcmp.cmd` 看到的是有内容的列表；没有这个文件的页面只喂一个标题。
 
-**未定项**：designWidth 常量 375；button/input 降级为 static。
+**未定项**：designWidth 常量 375（已定：④-2a 起是文档的视口，见 §8.3）；button/input 降级为 static。
 
 ## 5. 待用户确认
 
@@ -150,9 +150,9 @@
 - `hm_layoutdecoder_css` 现放在 `hm_layout_decoders.*`（frame 头引用了 wcmp 类型）；若在意分层可移到 `wcmp/`
 
 ## 6. 不在本阶段
-数据绑定求值 / 列表 / 事件（③）；编辑框 WMP、button 的 hover/按下态；`image` 的 `mode`；圆角与阴影渲染（样式值已保留）；多行文字换行与省略渲染；wrap 多行 flex；grid / table；动画、过渡
+数据绑定求值 / 列表 / 事件（③）；编辑框 WMP、button 的 hover/按下态；`image` 的 `mode`；阴影渲染（DESIGN.md：引擎不做阴影）；多行文字换行与省略渲染；wrap 多行 flex；grid / table；动画、过渡
 
-## 7. 第三步 ③：数据与事件（进行中，设计已获用户批准 2026-12-10）
+## 7. 第三步 ③：数据与事件（已完成，提交 9bab6f4；设计获用户批准 2026-12-10）
 
 **宿主接口（用户定）**
 ```c
@@ -339,3 +339,77 @@ struct hm_page_event { const TCHAR* m_szType /*tap/input/confirm/scrolltolower*/
 **门禁**：`stylecase`（纯计算：三种隔离、嵌套组件、slot 内容、`:host`、标签选择器、内置样式不被门控、循环克隆、`page-isolated`）；`isotest` 页（三个组件经 loader 链真实加载，逐块颜色断言）；`textcase`（引擎自己的绘制工具画进 DIB：量出的宽度就是画出来的宽度——笔位在盒子左边、右对齐 / 居中相对同一个盒子、刚好等宽的盒子不丢字且同行、`overflow: hidden` 的元素在边上裁、不带标志的 JSON 文字仍带 GDI+ 内边距；量：中文一字一 em、行尾空格不加宽）；parking 页收紧——`filter-item` 容差 16 → 1（两个中文字 + 内边距 = 104rpx，搜索框紧随其后）、类型标签的两字落在内边距之间、`price-unit` 一字 = 字体的设备 px。Release 108/0 + 97/0 + 78/0 + 65/0；Debug（断言开）三条路径 + 预览宿主干净。
 
 **没做 / 没测**：`externalClasses`、`virtualHost`、`~class` / `^class`、ID 选择器、`>` 子元素选择器；行高 `normal` 与微信对齐（模拟器 PingFang 1.4em，YaHei UI 1.27em）；`hover-class` 写在 isolated 组件内部的 `<view>` 上（我们本就只处理 `<button>` 的状态）；emoji / 缺字形的回退与微信逐个对照。
+
+
+## 8. 第四步 ④：设备、视口、页面配置（进行中，设计获用户批准 2026-12-13）
+
+**用户定的（2026-12-13）**：设备信息由**宿主用 JSON 交**（`hm_page_set_device`，字段名同微信的 `wx.getWindowInfo` / `getDeviceInfo` / `getMenuButtonBoundingClientRect`），不传时用桌面默认档；**胶囊不画**——第一版引擎画了它（独立预览也像），用户看过之后说「是不是不需要哦」，定成「删掉，只留位置」：胶囊是微信客户端自己的窗口按钮（菜单 / 关闭小程序），宿主有自己的；引擎只留它对布局的影响（导航栏右边给不让位）；④ 拆三步——**④-1** 设备档案 + 导航栏 + 胶囊 + `env()`、**④-2** rpx / vh / vw 随视口 + 窗口变化重渲染 + `position: fixed`、**④-3** custom-tab-bar；rpx 随窗口宽度（B14）。
+
+### 8.1 ④-1 落地的样子：设备档案、导航栏、胶囊、env()
+
+**依据（开发者工具实测，模拟器 iPhone 12/13 (Pro)，基础库 3.1.5，exparser）**
+- `wx.getWindowInfo()`：pixelRatio 3、screen = window = 390×844、statusBarHeight 47、safeArea `{left 0, top 47, right 390, bottom 810}`、screenTop 0。`wx.getDeviceInfo()`：brand `devtools`、model `iPhone 12/13 (Pro)`、**platform `devtools`**。
+- `wx.getMenuButtonBoundingClientRect()`：`{width 87, height 32, left 296, top 51, right 383, bottom 83}` → 胶囊上沿 = 状态栏 + **4**，到窗口右缘 7。
+- lllclient 里**设备信息的唯一布局消费者**是 `components/navigation-bar`（WeUI）：它的 `attached()` `setData` 四个值——`ios = platform !== 'android'`、`innerPaddingRight` / `leftWidth` = `windowWidth − rect.left`（胶囊右贴边时恒等于 7 + 87 = 94，是设备常量）、`safeAreaTop`（devtools / android 时 `height: calc(var(--height) + safeArea.top px); padding-top: safeArea.top px`，否则空）。栏高纯 CSS：ios 44px / android 48px，再加 `env(safe-area-inset-top)`。实测计算值：inner 390×91、左槽 94×44、中槽 202×44。
+- `env()`：**top = 0**（模拟器里没有！导航栏的 47 全靠内联的 `safeAreaTop`）、bottom 34、左右 0；`calc(16rpx + env(bottom))` = 42px。
+- rpx（窗口宽 390）：1→1、7→3、16→8、28→14、33→17、100→52、750→390——**向下取整、最小 1px**（④-2c 用）。`100vh` = 窗口高；`position: fixed; bottom: 0` 贴窗口底。
+- **胶囊外观**量过（截图逐像素：87×32、圆角 16、分隔线、三个点、圆环；白图标 / 黑图标两种样式的底色与描边）——第一版照这个画过，用户定不画之后引擎里已经没有这段；数字留在记忆 `reference_wechat_docs.md` 备查。
+- `navigationStyle: default` 下胶囊照样在（系统导航栏右侧，另有首页按钮）——所以不按 navigationStyle 门控。
+
+**落地**
+- **设备档案** `hm_wcmp_device`（新 `wcmp/hm_wcmp_device.h/.cpp`，逻辑 px、窗口坐标）：`platform` / `m_bAndroid` / `m_bDevtools`、`statusBarHeight`、`safeArea.top`（`m_dSafeTop`）、`env()` 的四边、胶囊（设备有没有 `m_bMenu`、宽、到窗口右缘的距离——只用来算导航栏让多少位）。`hm_wcmp_device_parse()` 读 JSON（`platform`、`screenWidth` / `screenHeight`、`statusBarHeight`、`safeArea`、`menuButton`、可选的 `safeAreaInsets`），**整体替换**，缺的字段取默认；`safeAreaInsets` 不给时从 safeArea 和 screen 推（top = safeArea.top，bottom = screenHeight − safeArea.bottom）；胶囊：手机平台（ios / android / devtools / ohos）有、默认 87 宽 + 右边距 7，桌面没有（除非 JSON 给了 `menuButton`）。桌面默认档：`windows`、状态栏 0、四边 0、**无胶囊**。存在 `hm_wcmp_doc::m_device`。
+- **宿主 API**：`hm_page_set_device( root, json )`（与 `hm_page_set_data` 同形；NULL / 空串 = 回到默认档；页面从投递的消息重渲染；**connect 之前调会同步渲染**，warm render 就是对的，connect 之后调晚一帧）。**首帧顺序**写进了 `hmskin.h` 的注释并设了门禁（`--device-first`）。
+- **脚本替身（script stand-in）**：我们不跑组件脚本，但按同一规则替它算。`hm_css_node::m_uStandIn`（`HM_WCMP_STANDIN_WEUI_NAVBAR`）在 `_SpawnComponent` 里判定——**组件标记里读到 `innerPaddingRight` / `leftWidth` / `safeAreaTop` 三个有辨识度的名字才算**（单独出现 `ios` 不算；按标记判定、不按路径，改名、拷进 `miniprogram_npm` 都还认得），`Clone()` 复制。每次 `bind()` 按设备档案重建一份帧：`ios`、`innerPaddingRight` / `leftWidth`（= 右边距 + 胶囊宽；**设备没有胶囊时右边让位 = 左槽自己的 16px 内边距，标题居中**）、`safeAreaTop`（android / devtools 时用 `safeArea.top`，否则空）。`_BindNode` 里宿主的 props 帧先压、替身帧后压——**微信里这四个是脚本 setData 的 data，同名属性赢不了它**。
+- **`env()`**：`hm_wxss_ctx` 加四边，`hm_wxss_compute` / `_with` / `_states` 各加一个带 ctx 的重载（旧签名是包装）；`_ParseCalc` 把 `env( 名字 )` 先换成带单位的 px 文本再拆项（名字里有连字符），`hm_wxss_parse_len` 按名字取四边，未知名字 = 0。
+- **胶囊不画**（用户 2026-12-13 定）：引擎里没有它的节点、控件和事件。它只以「让位」存在：微信里标题居左偏是因为右边有胶囊；预览 `--device ios` 时位置和微信一致，只是右上角是空的（宿主在那里放自己的东西，或者什么都不放）。
+- **顺带修的两个布局 bug**：`_CssScalePx` 对负坐标取整差 1px（滚到视口上方的元素：`(int)(v + 0.5)` 把 −2.5 截断成 −2）→ `floor`；**盒子不会比自己的内边距窄**（CSS：内容宽不能为负——`width: 0` + `padding: 0 16px` 是 16px，以前算成 0），主轴、侧轴都改了，`csspadcase` 钉住。
+- **预览**：`tools\show_wcmp.cmd --device ios|android|windows`（`ios` / `devtools` = 模拟器那一档，`android` = 典型机型、没实测，其余 = 桌面默认）。预览宿主替页面「演」了筛选条的处理函数（页面的脚本本来是宿主的事），照 `parking.ts` 的 `onTypeChange`：点的是已选中的那一项就什么都不做，否则 `hm_page_set_data( activeType + 该类型的车位列表 )`——选中的绿色项跟着切，下面的列表换成那一类（列表取自 `<页面>.sample.json`，0 = 全部；引擎这一侧只是「报页面事件 + 按数据重渲染」，换什么内容是宿主决定的）。`filtercase` 钉住这份示范给出的数据（用户 2026-12-13 在桌面上点过三个筛选项，切换正常）。
+
+**门禁**（`HMSkinRegressionWcmp`）：`envcase` / `devicecase` / `csspadcase`（纯计算：四边按名字取值、`calc` 里也能用、未知名字 = 0；档案的字段、派生值、手机有胶囊 / 桌面没有、坏 JSON 不改原值；盒子不窄于内边距）。parking 页默认档——导航栏 44px、左槽 16×44、中槽从 16 起（标题居中）、滚动区到 `50px + env(bottom)` 为止；`pagedevice`——切 ios（91px、左槽 94、`env(bottom)` 把滚动区垫高 34）、窄窗口（让位不变）、android（72px）、devtools（91px，走内联样式）、桌面给了 `menuButton`（44px 但让位 94）、NULL（回默认档：标题居中）；`--device-first ios|android` 两条**整页**路径（connect 之前设设备 → 第一帧就对，之后全部断言按该设备的公式跑）；btntest 页 `wx:for` 里的 `<navigation-bar>`（每个克隆 44px、标题居中）。Release 108 + 106 + 82 + 68 + 101 + 101，主回归 108 不变；Debug（断言开）五条路径 + 预览宿主干净。
+
+**没做 / 没测**：PC 微信上的真实数值（`platform` 取值、胶囊矩形、`safeArea`、`env()`——桌面默认档是假设，标「待 PC 实测」）；Android 与其它机型（自动化切不了模拟器机型，`android` 预置档是典型值）；真机上的 `env(top)`；胶囊的按下态、跟随深色模式；`navigationStyle: default` 时微信画的系统导航栏；其余 window 配置（lllclient 没用到）。
+
+### 8.2 圆角 `border-radius`（2026-12-13，插在 ④-1 和 ④-2 之间；设计获用户批准）
+
+**为什么插在这里**：④-1 验收时用户指出「圆角功能好像还没有实现吧」，定「下一步就做」。此前 `border-radius` 只解析单值存起来、没有任何地方读——背景 `FillRectangle`、图片 `DrawImage`，整页方角。lllclient 里 217 处 `border-radius`（`50%` 30 处、`999px` 6 处、rpx / px 单值为主；多值 5 处：`24rpx 24rpx 0 0`、`8px 8px 0 0`、`12px 12px 0 0`、`0 0 12rpx 12rpx`、`0 0 0 16rpx`；没有 `/` 椭圆写法、没有单角属性），其中 11 处和 `overflow: hidden` 同在一条规则里（卡片 + 头图、头像环、弹窗）。
+
+**依据（开发者工具实测，同 §8.1 的环境）**
+- 1 个值 = 四角；2 个 = 左上 / 右下、右上 / 左下；3 个 = 左上、右上 / 左下、右下；4 个 = 左上 右上 右下 左下（顺时针）。百分比：水平半径 = 宽的 %、垂直半径 = 高的 %（`50%` 在长方形上是椭圆）。
+- **相邻两角的半径之和超过边长时，所有半径按同一个比例缩小**（四条边各算一个「边长 / 该边两端的半径之和」，取最小的乘回去）——筛选条的胶囊（`32rpx` = 16 逻辑 px，盒子才 29.6 高）全靠它。
+- 子元素默认**不**被圆角裁，只有 `overflow: hidden` 才裁；`<image>` 自己的内容被自己的圆角裁（基础库给 `wx-image` 的默认样式带 `overflow: hidden`）。
+- 内置 `<button>` 的默认圆角 4px（基础库 v2 的 `wx-button{border-radius:4px;…}`，§7.4）——引擎的内置样式表补上了。
+- GDI+ 的约束：`FillPath` + 抗锯齿的圆角边缘是抗锯齿的；**裁剪区（`SetClip` / GDI 区域）没有抗锯齿**；抗锯齿的圆角图片只能「纹理画刷填充路径」。
+
+**落地**
+- **样式**（`hm_wxss`）：`hm_css_style::m_radius[4]`（左上、右上、右下、左下；px / rpx 解析成逻辑 px，`%` 保留成百分比）+ `HasRadius()`。解析按空白拆 1~4 个值照 CSS 铺到四角；`a / b` 椭圆写法不支持 → 整条声明进现有的 `skipped` 诊断（四角为 0）。圆角不继承。
+- **类型 `hm_box_radius`**（`paint_system/hm_ps_drawtool_i.h`——绘制接口头，uires 和 keelobj 都包含）：四个半径（逻辑 px + 是否百分比）+ `IsRound()`。它**在画的时候由矩形解析**（新的 `paint_system/hm_ps_roundrect.*`）：px × `hm_layout_scale()`、% × 宽 / 高、再做相邻半径的缩小；`hm_ps_round_rect_path()` 出 GDI+ 路径（四段 90° 弧，半径为 0 的角是一个点），`hm_ps_round_rect_rgn()` 出 GDI 区域。
+- **画**：`hm_rs_uires_color` / `hm_rs_uires_pic` 各加 `setRadius()`；`hm_ps_drawtool_i` 加两个**带默认实现**的虚函数（带半径的颜色 / 图片 draw，默认转给不带半径的——GDI 后端照旧画矩形）。GDI+ 后端：颜色 = 路径 + `FillPath`（抗锯齿 + `PixelOffsetModeHalf`；半径全 0 时仍是 `FillRectangle`——JSON 皮肤一个像素不变）；图片 = 整图拉伸时 `TextureBrush`（源矩形、变换缩放到目标矩形）`FillPath( 圆角路径 )`，双三次插值同 `DrawImage`。九宫格（`m_ufix*` 非 0，只有 JSON 皮肤用）带圆角的情况不存在：`hm_rs_uires_pic::show()` 里带圆角的整图一次画完、不拆九宫格。D2D 后端两个重载转发给 GDI+。
+- **数据流**：`hm_wcmp_showobj::m_radius`（颜色层 / 图片层都带）← `hm_wcmp_runtime` 的 `_PushSurface`（取**当前外观**的样式——按钮四个状态各用自己的样式，按下态的圆角也对）；`_fillWMP` 建颜色 / 图片 uires 时 `setRadius()`。顺带改正：同一层里颜色画在背景图**下面**（CSS：背景色垫在背景图下，以前反了）。
+- **裁剪子元素**：核心只加一个接口 `hm_keel_obj::setClipRadius()`（和 `setClipChildren` 同级）。`doDrawAll` 在 `IntersectClipRect` 之后，带圆角 → `ExtSelectClipRgn( RGN_AND )` 一个圆角区域；**区域按当前矩形生成并缓存**，矩形或半径变了才重建（窗口缩放、滚动都只改矩形、不经过 loader，不能在对账时算死）。`hm_loader_keelobj::load( hm_manifest_wcmp* )` 的对账：`overflow-x` / `overflow-y` 为 `hidden` 或滚动容器 → `setClipChildren( TRUE )` + `setClipRadius( 该元素的圆角 )`，其余都关——即**普通 `overflow: hidden` 也开始裁子元素**（以前只有滚动容器裁）。命中测试同步（`_ClipsKids`）：被 `overflow: hidden` 裁掉的部分点不到。
+- 缓冲策略不碰：页面皮肤的 WMP 都是 `BUF_NONE`，圆角外不画、露出父元素的背景（正合 CSS）。带缓冲（`BUF_ALLOC` / `BUF_CACHE_SIZE`）的控件若将来要圆角，缓冲位图的四角是未定义像素——记进延后清单。
+
+**门禁**（`HMSkinRegressionWcmp`）：`radiuscase`（纯计算：1~4 个值的铺法、rpx / `%`、`a / b` 进诊断）。新资产页 `rdtest`（深色容器 `#202020` 上摆试样，像素读回；`run_regression.cmd` 多一条路径）：胶囊 200×40 `32px`（半径超过半边高）、圆 80×80 `50%`、椭圆 160×80 `50%`、`16px 16px 0 0` 四角各自对不对、药丸 `999px`、`<image>` 50%（红图变圆）、`background: url()` + `50%`（蓝图变圆、垫在下面的黄不漏）、卡片 `16px` + `overflow: hidden`（里面满幅的蓝色头图在四角被裁掉）、带样式的 `<button>`（普通 + 按下态的角）和没有 class 的 `<button>`（内置 4px）。parking 页：选中的筛选项 `.filter-item.active` 的角像素 = 筛选条底色（方角时是绿），芯片上的文字扫描避开圆角。Release：主回归 108 + parking 107 + 按钮页 83 + 隔离页 69 + 试样页 73 + `--device-first ios` 102 + `android` 102，主回归 108 条不变（JSON 皮肤：颜色仍是矩形填充、9-patch 不变）；Debug 门禁变体（断言开）七条 wcmp 路径干净（keelobj 多了一份要释放的区域：新增运行期资源）。另：主回归 `HMSkinRegression` 的 **Debug** 版跑不到底——渲染器切到 GDI 的用例（`hm_set_drawtool_all( GDI )`）撞上 `hm_ps_drawtool_gdi::loadRes( pic )` 里一直没实现的桩（`assert( false )`），Release 里断言被编掉所以是绿的；早已存在，与这一步无关，待定怎么处理。`rdtest.png` / `wcmp_parking.png` 供目视。
+
+**没做 / 没测**：`a / b` 椭圆半径；单角属性（`border-top-left-radius` 等）；圆角处的命中形状（点在被切掉的角上仍算这个元素，微信的实际命中形状没测）；带缓冲策略的控件配圆角；`border` 边框本身随圆角弯（边框还没做）；抗锯齿的子元素裁剪（GDI 区域做不到，圆角裁剪的边缘有细微锯齿）；`box-shadow`（引擎不做）。
+
+### 8.3 ④-2a 落地的样子：单位跟着视口、拉伸后重新渲染（2026-12-13，设计获用户批准）
+
+**起因**：用户拉伸预览窗口发现「里面没刷新、画面糊了」。两层叠在一起。① **只有新露出的部分被重画**——预览宿主的窗口类没带 `CS_HREDRAW | CS_VREDRAW`（demo 带了），旧区域留旧画面、新区域按新布局画。已改成**引擎负责**：两个 drawtrigger 的 `_OnSize` 扩完内存画布就 `InvalidateRect( NULL, FALSE )`，宿主不必知道这件事。② **WM_SIZE 只重排、不重新 bind**，rpx / vw / vh 是按写死的 375×667 换算的 → 拉宽后「字不放大、盒子拉宽」。② 就是这一步；`position: fixed` 按用户决定拆到 ④-2b。
+
+**依据**
+- **基础库源码**（WAWebview.js 3.1.5 与开发者工具 `app.asar` 里编译后的 `setCssToHead`，两处同构）：rpx 在生成样式表时逐个换算 = `数值 × 窗口宽 / 750`；每张样式表登记一个重算函数，**窗口尺寸一变，`wx.onWindowResize` 用新的 `windowWidth` 把它们全部重跑**（样式表文字原地重写，不重载），再逼浏览器重算 media query；`onViewDidResize` → `setTimeout(16)` / `requestAnimationFrame` 谁先到谁触发——**拖动中实时重算，一帧最多一次**。mac / windows 平台的基准是活的视口宽（`documentElement.clientWidth`）。取整规则（floor、最小 1px、iOS 0.5px）留到 ④-2c。
+- **官方「响应显示区域变化」**：PC 要 app.json 写 `resizable: true` 窗口才能自由拉伸；`Page.onResize` / `pageLifetimes.resize` / `@media` 做响应式。lllclient：没写 `resizable`、没用 `onResize` / `@media`；`vh` 22 个文件（`height: 100vh` 为主）、`position: fixed` 15 个、rpx 30 个。`resizable` 用户定先不管：窗口能不能拉由宿主定。
+
+**落地**
+- **文档带视口**：`hm_wcmp_doc::m_dViewportW/H`（取代写死的 design 宽高，初始 375×667）+ `setViewport( w, h, bFromWindow )`；`bind()` 把它交给样式计算——宽管 rpx 和 vw，高管 vh。声明原文每次 bind 都重新解析，所以重新 bind 就够了。
+- **设备档案的窗口尺寸**：`hm_wcmp_device::m_dWindowW/H`——JSON 给了 `windowWidth` / `windowHeight` 用它，否则手机平台取屏幕尺寸，否则 375×667（桌面默认档的 `screenWidth` 是显示器的，不能用）。`setDevice()` 在窗口还没说过话时把视口设成它：connect 之前设 ios 档，首帧就按 390 宽排。
+- **窗口说话**：`hm_wcmp_sync_viewport( uiroot )`（runtime 的自由函数）读页面窗口的客户区 ÷ `hm_layout_scale()`（最小化、没有 HWND、宽高为 0 都不算数）；`hm_wcmp_render()` 开头先调它——不管谁要的重渲染，都按当前窗口排。
+- **触发**：`hm_wmp_page` 绑 `WM_SIZE` 和 `WM_WINDOWPOSCHANGED`（和 layouttrigger 同一对），视口变了才 `requestRender()`。**照旧只从投递的消息重渲染**：WM_SIZE 不是顶层消息（嵌在 SetWindowPos / ShowWindow 里），而重渲染会销毁 keelobj 和 WMP。`requestRender()` 记下投给哪个窗口，窗口换了就不再算「挂着一个」（投出去的消息随旧窗口消失时不会卡死）。不加节流：一次 WM_SIZE 最多一次渲染。
+- **字体不再无限涨**：宽度一变 rpx 字号就变；原始字体的 id 是 `face|设备px|粗细` 的散列，以前从不释放。现在 `_CreateFont` 登记页面建的每一个，`hm_wcmp_render()` 末尾（loader 链已经原地换过文字层之后）把没人用的 `destroyObj`。DirectWrite 的 TextFormat 缓存到 64 个整个清掉（下次量宽时重建）。
+- **预览宿主**：窗口按设备的窗口尺寸 × 缩放开（ios 390×844 → 585×1266 px，超出工作区夹到工作区）；`ShowWindow` 和 `UpdateWindow` 之间先泵一次消息（强制的同步绘制之前让投递的渲染跑掉）。
+
+**门禁**：`unitcase`（纯计算：rpx / vw / vh 跟着给的视口）、`docviewport`（设备档案定首帧视口；窗口说过话之后 setDevice 不再改它）、`pageviewport`（WM_SIZE 之后先不泵：只重排、rpx 盒子还是旧的；泵之后筛选条、筛选项、搜索框按新宽度，导航栏仍是 44px，页面根 = 客户区（奇数尺寸再钉一次），字体数增加；窗口说过话之后 set_device 只动导航栏；拉回原尺寸后页面复原、字体数回到基线）。`--device-first ios|android`：首帧按设备窗口排，connect 之后全部断言照旧按 W 的公式跑。主回归 108 不变；Debug 门禁变体七条路径（运行期销毁字体）。门禁数字见分步表。
+
+**验收（用户，2026-12-13）**：桌面上拖 `tools\show_wcmp.cmd` 的窗口，内容不糊、实时重排；微信里拖动窗口时界面实时重算（「拖动中实时重算」从只有源码依据变成实证）。
+
+**没做 / 没测**：rpx 的取整（④-2c）；`@media` / `match-media` / `MediaQueryObserver`；`Page.onResize` / `pageLifetimes.resize` / `wx.onWindowResize`（lllclient 没用）；拖动节流（无头量到：没有列表数据的 parking 页拉到 500×800、投递的那次重渲染 Release 1.3 ms / Debug 4 ms，门禁会打印；实测拖动卡再做）；宿主在客户区里放自己的界面（基准是客户区宽）。

@@ -289,7 +289,12 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 			hm_wcmp_attach_surface( pHMUIRoot, pNewKeelObj, pNode->m_uId );
 		}
 		pNewKeelObj->setVisible( hm_wcmp_node_shown( pNode ) ? TRUE : FALSE );
-		pNewKeelObj->setClipChildren( pNode->m_bScrollY ? TRUE : FALSE );   // a scroll-view is a viewport ( scroll-y may be bound )
+		// a scroll-view is a viewport ( scroll-y may be bound ); so is any box
+		// that hides its overflow - and then its children stop at its corners too
+		const bool bClip = pNode->m_bScrollY || pNode->m_style.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN
+		                  || pNode->m_style.m_eOverflowY == HM_CSS_OVERFLOW_HIDDEN;
+		pNewKeelObj->setClipChildren( bClip ? TRUE : FALSE );
+		pNewKeelObj->setClipRadius( bClip ? hm_wcmp_radius_of( pNode->m_style ) : hm_box_radius() );
 		if ( pNode == pDoc->getRoot() ) {
 			// the page root also re-lays the tree out, paints it and owns the
 			// page controller ( the re-render after setData ) - built once

@@ -303,6 +303,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClCompile Include="src\win\wcmp\hm_wxss.cpp" />
     <ClCompile Include="src\win\wcmp\hm_css_layout.cpp" />
     <ClCompile Include="src\win\wcmp\hm_css_metrics_dwrite.cpp" />
+    <ClCompile Include="src\win\wcmp\hm_wcmp_device.cpp" />
     <ClCompile Include="src\win\wcmp\hm_wxss_expr.cpp" />
     <ClCompile Include="src\win\wcmp\hm_wxml.cpp" />
     <ClCompile Include="src\win\wcmp\hm_wcmp_doc.cpp" />
@@ -342,6 +343,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClCompile Include="src\win\paint_system\hm_ps_canvas.cpp" />
     <ClCompile Include="src\win\paint_system\hm_ps_drawtool_gdi.cpp" />
     <ClCompile Include="src\win\paint_system\hm_ps_drawtool_gdiplus.cpp" />
+    <ClCompile Include="src\win\paint_system\hm_ps_roundrect.cpp" />
     <ClCompile Include="src\win\paint_system\hm_ps_drawtool_d2d.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_rawres_base.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_uires_color.cpp" />
@@ -423,6 +425,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClInclude Include="inc\win\paint_system\hm_ps_canvas.h" />
     <ClInclude Include="inc\win\paint_system\hm_ps_drawtool_gdi.h" />
     <ClInclude Include="inc\win\paint_system\hm_ps_drawtool_gdiplus.h" />
+    <ClInclude Include="inc\win\paint_system\hm_ps_roundrect.h" />
     <ClInclude Include="inc\win\paint_system\hm_ps_drawtool_d2d.h" />
     <ClInclude Include="inc\win\paint_system\hm_ps_drawtool_i.h" />
     <ClInclude Include="inc\win\paint_system\hm_ps_paint_layer_i.h" />
@@ -436,6 +439,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClInclude Include="inc\win\wmp\hm_wmp_static.h" />
     <ClInclude Include="inc\win\wcmp\hm_wxss.h" />
     <ClInclude Include="inc\win\wcmp\hm_css_layout.h" />
+    <ClInclude Include="inc\win\wcmp\hm_wcmp_device.h" />
     <ClInclude Include="inc\win\wcmp\hm_wxss_expr.h" />
     <ClInclude Include="inc\win\wcmp\hm_wxml.h" />
     <ClInclude Include="inc\win\wcmp\hm_wcmp_doc.h" />

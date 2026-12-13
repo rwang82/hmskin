@@ -171,6 +171,9 @@
     <ClCompile Include="src\win\paint_system\hm_ps_drawtool_gdiplus.cpp">
       <Filter>paint_system\src</Filter>
     </ClCompile>
+    <ClCompile Include="src\win\paint_system\hm_ps_roundrect.cpp">
+      <Filter>paint_system\src</Filter>
+    </ClCompile>
     <ClCompile Include="src\win\paint_system\hm_ps_drawtool_d2d.cpp">
       <Filter>paint_system\src</Filter>
     </ClCompile>
@@ -336,6 +339,9 @@
     <ClCompile Include="src\win\wcmp\hm_css_metrics_dwrite.cpp">
       <Filter>wcmp\src</Filter>
     </ClCompile>
+    <ClCompile Include="src\win\wcmp\hm_wcmp_device.cpp">
+      <Filter>wcmp\src</Filter>
+    </ClCompile>
     <ClCompile Include="src\win\wcmp\hm_wxss_expr.cpp">
       <Filter>wcmp\src</Filter>
     </ClCompile>
@@ -420,6 +426,9 @@
       <Filter>paint_system\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\paint_system\hm_ps_drawtool_gdiplus.h">
+      <Filter>paint_system\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\paint_system\hm_ps_roundrect.h">
       <Filter>paint_system\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\paint_system\hm_ps_drawtool_d2d.h">
@@ -624,6 +633,9 @@
       <Filter>wcmp\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\wcmp\hm_css_layout.h">
+      <Filter>wcmp\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\wcmp\hm_wcmp_device.h">
       <Filter>wcmp\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\wcmp\hm_wxss_expr.h">

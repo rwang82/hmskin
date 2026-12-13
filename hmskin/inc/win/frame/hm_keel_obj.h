@@ -7,6 +7,8 @@
 #include "win\hm_export_defs.h"
 #include <map>
 //
+#include "win\paint_system\hm_ps_drawtool_i.h"   // hm_box_radius
+
 class hm_layout_obj;
 class hm_wndmsgprocessor_i;
 //
@@ -73,10 +75,16 @@ public:
 	// rect ( draw-time property, no repaint side effects ).
 	void setClipChildren( BOOL bClipChildren );
 	BOOL isClipChildren() const;
+	// with clip-children on, the subtree is also cut to the box's rounded
+	// corners ( css overflow: hidden + border-radius ); all 0 = the plain box
+	void setClipRadius( const hm_box_radius& radius );
 
 	// helper
 private:
 	void _delAllLayoutObj();
+	// the rounded clip region for rc, kept while rc and the radii stay ( the
+	// rect changes on scroll and resize without the loaders running )
+	HRGN _RoundClipRgn( HDC hDC, const RECT& rc );
 	void _doDrawSelf( HDC hDC, HWND hWndCanvas );
 	void _doDrawChildKeelObjs( HDC hDC, HWND hWndCanvas );
 	void _doWndMsg( CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
@@ -97,6 +105,9 @@ protected:
 #pragma warning(pop)
 	unsigned int m_uFlag;
 	unsigned int m_uId;
+	hm_box_radius m_clipRadius;
+	HRGN m_hClipRgn;
+	RECT m_rcClipRgn;
 };
 
 //declare keel obj factory

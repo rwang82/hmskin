@@ -120,6 +120,7 @@ WM_PAINT → hm_wmp_drawtrigger（根 WMP,自绘接管）
      递归每个节点:
        ├─ 不相交 prcDirty → 整子树剔除（性能: 工作量随损伤面积而非控件数）
        ├─ clipChildren 置位 → SaveDC + IntersectClipRect(自身 rect)
+       │    + 圆角( setClipRadius ) → ExtSelectClipRgn( 圆角区域,按当前矩形缓存 )
        ├─ _doDrawSelf → Notify(HM_EVENT_DRAWSELF, HEDSPARAM*)
        │    └─ 挂在该 keelobj 的显示 WMP 收到 → _drawWithStrategy
        │         BUF_NONE     直画目标 DC
@@ -162,6 +163,8 @@ WM_LBUTTONDOWN →（消息流 3.1）→ checkbox WMP MSGBIND → _OnLButtonDown
   → decoderLayout()（本节点 decoder 求 rect）
   → Notify(LAYOUT_POSCHANGED) → 子 layout 收（观察 ref）→ 级联 calcPosition
   → 宿主 keelobj 桥接为 KEELOBJ_POSCHANGED，WMP 经 RegEvts 感知
+drawtrigger 收同一条 WM_SIZE: 扩内存画布 + InvalidateRect( NULL )——整个客户区
+  都随布局变了,不只新露出的部分( 宿主窗口类不必带 CS_HREDRAW / CS_VREDRAW )
 坐标系: coordinate_system_hwnd CSH_CLIENT/CSH_WINDOW 双型
   mapPosition( 目标 HWND, 目标型, &rc ) 跨窗映射（MapWindowPoints NC 感知）
 ```
@@ -221,6 +224,7 @@ WM_LBUTTONDOWN →（消息流 3.1）→ checkbox WMP MSGBIND → _OnLButtonDown
 - `update()`：事件中枢（WND_MSG 路由/DRAWSUBOBJS 递归驱动/LAYOUTOBJ_CHANGED 重绑/  
   WMP_STATECHANGED 失效）
 - `pushbackWndMsgNeed()`：消息需求收集（含子树+自有 WMP）
+- 运行期属性（非虚）：`setVisible` / `setClipChildren` / `setClipRadius`（裁子元素的圆角，GDI 区域按当前矩形缓存、析构释放）
 - 构造 protected + friend 工厂（只能经 KEELOBJ 工厂创建）
 
 ### 4.4 滚动:hm_scroll_core + hm_wmp_scrollview + hm_wmp_msgout
@@ -333,7 +337,7 @@ virtual void doFinalRelase( refres_id_type rrId ) = 0; // 引用数 →0: 释放
 
 ### 4.9 hm_ps_drawtool_i —— 绘制后端 Visitor（inc/win/paint_system/hm_ps_drawtool_i.h:13）
 
-全纯虚。三实现：gdi / gdiplus / d2d（混合后端:文字 DWrite,余转发 gdiplus）。
+除两个圆角重载外全纯虚。三实现：gdi / gdiplus / d2d（混合后端:文字 DWrite,余转发 gdiplus）。
 
 ```cpp
 virtual bool loadRes/unloadRes( hm_rs_rawres_pic* ) = 0;    // 图片编解码
@@ -341,6 +345,8 @@ virtual bool loadRes/unloadRes( hm_rs_rawres_font* ) = 0;   // 字体实体
 virtual bool loadRes/unloadRes( hm_rs_rawres_color* ) = 0;
 virtual void draw( HDC, rcCanvas, hm_rs_rawres_pic*, rcRawResPart ) = 0;   // 九宫格等
 virtual bool draw( HDC, rcCanvas, hm_rs_rawres_color* ) = 0;              // 纯色
+virtual bool draw( HDC, rcCanvas, hm_rs_rawres_color*, const hm_box_radius& );              // 圆角纯色:默认转给上面
+virtual void draw( HDC, rcCanvas, hm_rs_rawres_pic*, rcRawResPart, const hm_box_radius& );  // 圆角整图:默认转给上面
 virtual bool draw( HDC, rcCanvas, hm_uires_text_data*, font*, color*, bool bMultiLine ) = 0;
 virtual bool calcRect( HDC, &rcCanvas, szText, font*, color*, bool bMultiLine ) = 0;  // 文字测量
 ```
@@ -403,7 +409,10 @@ align、margin/padding/box-sizing、relative、scroll-view 内容 extent），�
 - **组件样式隔离（③-5，2026-12-12）**：节点带三个输入（`m_uScope` 样式归属 / `m_bAcceptShared` / `m_uHostOf`），解析时顺着 `_ParseChildren` 打标记；每个选择器带（作用域，适用方式 `ALWAYS` / `SCOPED` / `SHARED`）。组件默认 isolated、页面默认 shared，json 的 `styleIsolation` 与 `page-*` 照微信；层叠顺序 app.wxss < 页面 < 各组件，带作用域的规则不多算特异性；`:host` 只染自己的宿主；标签选择器不受隔离限制。详见 doc/WCMP.md §7.6。
 - **文字按步进（③-5，2026-12-13）**：量宽 `hm_css_metrics_dwrite`（DirectWrite，盒子 = 步进宽）；绘制仍是 GDI+——`hm_uires_text_data::TEXTFLAG_EXACT_ADVANCE` 让 `hm_ps_drawtool_gdiplus::draw` 把 DrawString 的内边距 ( px + 2 ) / 6 挪出布局矩形（否则笔位偏右、布局盒放不下的末字被丢），文字从盒子的左边起笔；`TEXTFLAG_CLIP_BOX` 才按 district 裁剪（css `overflow: hidden`）。文字层用 pos decoder 内缩元素的内边距（排在内容盒里）。JSON 皮肤的文字不带这两个标志，外观不变。
 
-门禁：`HMSkinRegressionWcmp`（解析 / 求值 / bind / 隔离纯计算 + parking 页的数据流 + 按钮页 + 隔离页 + 文字绘制）。
+- **设备（④-1，2026-12-13）**：`hm_wcmp_device`——宿主经 `hm_page_set_device( root, json )` 交的 JSON（platform / statusBarHeight / safeArea / menuButton / safeAreaInsets，逻辑 px），存在文档里，不传 = 桌面默认档。`env( safe-area-inset-* )` 经 `hm_wxss_ctx` 的四边取值（`hm_wxss_compute*` 的 ctx 重载）。组件脚本不跑——**脚本替身**：`_SpawnComponent` 按组件标记读到的数据名判定是哪个组件（WeUI navigation-bar），bind 时按设备算出它的 attached() 会 set 的四个值，作为该组件子树最内层的作用域帧（props 之外）。微信的胶囊（客户端自己的菜单 / 关闭按钮）**不画**：它只以「导航栏右边让多少位」存在——手机有、桌面没有（标题居中）。顺带：盒子不窄于自己的内边距（CSS 规则，主轴 / 侧轴）。
+- **圆角 `border-radius`（2026-12-13）**：`hm_css_style::m_radius[4]`（CSS 1~4 个值的铺法，px / rpx 成逻辑 px、`%` 留到画的时候）→ `hm_wcmp_showobj::m_radius` → uires 的 `setRadius()`。`hm_box_radius`（`paint_system/hm_ps_drawtool_i.h`）由矩形在画的时候解析（`hm_ps_roundrect.*`：缩放、百分比、相邻半径之和超边长时同比缩小）。GDI+：颜色 `FillPath`（抗锯齿）、整图 `TextureBrush` + `FillPath`；drawtool 接口的两个圆角重载带默认实现（GDI 后端照旧画矩形，JSON 皮肤不变）。`overflow: hidden`（任一轴）或滚动容器的 keelobj：`setClipChildren( TRUE )` + `setClipRadius()`——子元素裁到圆角（GDI 区域，按矩形缓存）；命中测试同步。详见 doc/WCMP.md §8.2。
+- **视口（④-2a，2026-12-13）**：`hm_wcmp_doc` 带视口（逻辑 px；窗口没有尺寸之前 = 设备档案的窗口尺寸，否则 375×667），`bind()` 用它换算 rpx / vw / vh。`hm_wcmp_sync_viewport()` 读页面窗口的客户区，`hm_wcmp_render()` 开头先调它；`hm_wmp_page` 绑 `WM_SIZE` / `WM_WINDOWPOSCHANGED`，视口变了才 `requestRender()`（仍是「只从投递的消息重渲染」）。页面建的原始字体有登记，重渲染末尾把没人用的释放；DirectWrite 的 TextFormat 缓存有上限。两个 drawtrigger 的 `_OnSize` 失效整个客户区（见 §3.5）。详见 doc/WCMP.md §8.3。
+门禁：`HMSkinRegressionWcmp`（解析 / 求值 / bind / 隔离纯计算 + parking 页的数据流 + 按钮页 + 隔离页 + 圆角试样页 + 文字绘制 + 设备（两条 `--device-first` 整页路径） + 视口（拉伸后重渲染））。
 
 ## 5. manifest 装配契约（声明式皮肤）
 

@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include "win\loader\hm_loader_base.h"   // HM_LOADER_FAIL / HM_LOADER_SKIP
+#include "win\paint_system\hm_ps_drawtool_i.h"   // hm_box_radius
 #include "win\wcmp\hm_wxss.h"
 //
 namespace Json {
@@ -21,6 +22,7 @@ struct hm_wcmp_showobj {
 	int m_nAlignment;                    // TEXT: 0 left / 1 center / 2 right
 	int m_nInsetL, m_nInsetT, m_nInsetR, m_nInsetB;   // TEXT: device px, all 0 = the district is the text's box
 	bool m_bClip;                                    // TEXT: the element clips its overflow ( css )
+	hm_box_radius m_radius;                          // COLOR / PIC: the element's corner radii ( css border-radius )
 	hm_wcmp_showobj() : m_eType( COLOR ), m_uRawId( 0 ), m_uFontId( 0 ), m_uColorId( 0 ), m_nAlignment( 0 ),
 		m_nInsetL( 0 ), m_nInsetT( 0 ), m_nInsetR( 0 ), m_nInsetB( 0 ), m_bClip( false ) {}
 };

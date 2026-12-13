@@ -45,7 +45,6 @@ void hm_css_style::Reset() {
 	m_clrText = RGB( 0, 0, 0 );
 	m_clrBackground = RGB( 0, 0, 0 );
 	m_bBackground = false;
-	m_dBorderRadius = 0.0;
 	m_dOpacity = 1.0;
 	m_mapVars.clear();
 }
@@ -55,7 +54,7 @@ void hm_css_style::Reset() {
 hm_css_node::hm_css_node()
 : m_bScrollY( false )
 , m_bHost( false )
-, m_uScope( 0 ), m_bAcceptShared( true ), m_uHostOf( 0 )
+, m_uScope( 0 ), m_bAcceptShared( true ), m_uHostOf( 0 ), m_uStandIn( 0 )
 , m_bTransparent( false )
 , m_bFromSlot( false )
 , m_bLoopTpl( false )
@@ -95,6 +94,7 @@ hm_css_node* hm_css_node::Clone() const {
 	pCopy->m_uScope = m_uScope;
 	pCopy->m_bAcceptShared = m_bAcceptShared;
 	pCopy->m_uHostOf = m_uHostOf;
+	pCopy->m_uStandIn = m_uStandIn;
 	pCopy->m_bTransparent = m_bTransparent;
 	pCopy->m_bFromSlot = m_bFromSlot;
 	pCopy->m_bLoopTpl = m_bLoopTpl;
@@ -369,10 +369,41 @@ static bool _ResolveVar( const hm_wxss_string& str, const hm_wxss_var_map* pVars
 	return true;
 }
 
+// env( safe-area-inset-* ): the device's insets ( step 4 ); any other name is 0
+static bool _EnvInset( const hm_wxss_string& strName, const hm_wxss_ctx& ctx, double& dInset ) {
+	hm_wxss_string name = strName;
+	_Trim( name );
+	if ( name == _T("safe-area-inset-top") )
+		dInset = ctx.m_dInsetTop;
+	else if ( name == _T("safe-area-inset-right") )
+		dInset = ctx.m_dInsetRight;
+	else if ( name == _T("safe-area-inset-bottom") )
+		dInset = ctx.m_dInsetBottom;
+	else if ( name == _T("safe-area-inset-left") )
+		dInset = ctx.m_dInsetLeft;
+	else
+		return false;
+	return true;
+}
+
+// a length as css px text ( the decimal point is ours, not the locale's )
+static hm_wxss_string _PxText( double dPx ) {
+	TCHAR buf[ 48 ];
+	int nWhole = (int)dPx;
+	int nFrac = (int)( ( dPx - nWhole ) * 1000.0 + 0.5 );
+	if ( nFrac >= 1000 ) {
+		nWhole += 1;
+		nFrac -= 1000;
+	}
+	_stprintf_s( buf, _T( "%d.%03dpx" ), nWhole, nFrac );
+	return hm_wxss_string( buf );
+}
+
 // calc( a + b - c ): terms are lengths ( rpx / px / 0 / env() ), no percent
 static bool _ParseCalc( const hm_wxss_string& inner, const hm_wxss_ctx& ctx, hm_css_len& len ) {
 	hm_wxss_string expr = inner;
-	// env( ... ) -> 0 ( desktop skins have no safe area )
+	// env( ... ) -> its inset in px before the terms are split ( the name
+	// itself has hyphens )
 	for ( ; ; ) {
 		size_t p = expr.find( _T("env(") );
 		if ( p == hm_wxss_string::npos )
@@ -380,7 +411,9 @@ static bool _ParseCalc( const hm_wxss_string& inner, const hm_wxss_ctx& ctx, hm_
 		size_t e = expr.find( _T(')'), p );
 		if ( e == hm_wxss_string::npos )
 			return false;
-		expr.replace( p, e - p + 1, _T("0") );
+		double dInset = 0.0;
+		_EnvInset( expr.substr( p + 4, e - p - 4 ), ctx, dInset );
+		expr.replace( p, e - p + 1, _PxText( dInset ) );
 	}
 	double dTotal = 0.0;
 	double dSign = 1.0;
@@ -432,7 +465,9 @@ bool HMLIB_API hm_wxss_parse_len( const hm_wxss_string& strValue, const hm_wxss_
 	if ( v.size() > 5 && v.compare( 0, 5, _T("calc(") ) == 0 && v[ v.size() - 1 ] == _T(')') )
 		return _ParseCalc( v.substr( 5, v.size() - 6 ), ctx, len );
 	if ( v.size() > 4 && v.compare( 0, 4, _T("env(") ) == 0 && v[ v.size() - 1 ] == _T(')') ) {
-		len = hm_css_len::Px( 0 );
+		double dInset = 0.0;
+		_EnvInset( v.substr( 4, v.size() - 5 ), ctx, dInset );
+		len = hm_css_len::Px( dInset );
 		return true;
 	}
 	double dNum = 0.0;
@@ -774,12 +809,19 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		else
 			bOk = false;
 	} else if ( name == _T("border-radius") ) {
+		// 1 - 4 values spread the css way: all; tl / br + tr / bl; tl, tr / bl, br; tl tr br bl
 		std::vector< hm_wxss_string > parts;
 		_SplitTopLevel( value, _T(' '), parts );
-		hm_css_len l;
-		bOk = !parts.empty() && hm_wxss_parse_len( parts[ 0 ], ctx, l ) && l.IsPx();
-		if ( bOk )
-			style.m_dBorderRadius = l.m_dValue;
+		hm_css_len ary[ 4 ];
+		bOk = !parts.empty() && parts.size() <= 4;
+		for ( size_t i = 0; bOk && i < parts.size(); ++i )
+			bOk = hm_wxss_parse_len( parts[ i ], ctx, ary[ i ] ) && ( ary[ i ].IsPx() || ary[ i ].IsPercent() );   // "a / b" ( elliptical ) is not supported
+		if ( bOk ) {
+			style.m_radius[ 0 ] = ary[ 0 ];
+			style.m_radius[ 1 ] = ( parts.size() > 1 ) ? ary[ 1 ] : ary[ 0 ];
+			style.m_radius[ 2 ] = ( parts.size() > 2 ) ? ary[ 2 ] : ary[ 0 ];
+			style.m_radius[ 3 ] = ( parts.size() > 3 ) ? ary[ 3 ] : ( ( parts.size() > 1 ) ? ary[ 1 ] : ary[ 0 ] );
+		}
 	} else if ( name == _T("opacity") ) {
 		bOk = _ParseNumber( value, style.m_dOpacity );
 	} else if ( name == _T("box-shadow") ) {
@@ -1034,11 +1076,15 @@ static void _ComputeNode( const hm_wxss_sheet& sheet, hm_css_node* pNode, const 
 
 bool HMLIB_API hm_wxss_compute( const hm_wxss_sheet& sheet, hm_css_node* pRoot,
                                 double dblDesignWidth, double dblViewportH ) {
-	if ( !pRoot )
-		return false;
 	hm_wxss_ctx ctx;
 	ctx.m_dDesignWidth = dblDesignWidth;
 	ctx.m_dViewportH = dblViewportH;
+	return hm_wxss_compute( sheet, pRoot, ctx );
+}
+
+bool HMLIB_API hm_wxss_compute( const hm_wxss_sheet& sheet, hm_css_node* pRoot, const hm_wxss_ctx& ctx ) {
+	if ( !pRoot )
+		return false;
 	hm_css_style base;
 	std::vector< std::string > computeDiags;
 	_ComputeNode( sheet, pRoot, base, ctx, computeDiags );
@@ -1060,7 +1106,7 @@ static COLORREF _OverBlack( COLORREF clr, double dBlack ) {
 	            (BYTE)( GetBValue( clr ) * ( 1.0 - dBlack ) + 0.5 ) );
 }
 
-static void _ComputeStates( const hm_wxss_sheet& sheet, hm_css_node* pNode, double dblDesignWidth, double dblViewportH ) {
+static void _ComputeStates( const hm_wxss_sheet& sheet, hm_css_node* pNode, const hm_wxss_ctx& ctx ) {
 	pNode->m_stateStyles.clear();   // rebuilt by every bind pass
 	if ( pNode->m_strTag == _T( "button" ) ) {
 		const hm_css_style& s = pNode->m_style;
@@ -1069,7 +1115,7 @@ static void _ComputeStates( const hm_wxss_sheet& sheet, hm_css_node* pNode, doub
 		if ( strHover.empty() || strHover.find( _T( "{{" ) ) != hm_wxss_string::npos )
 			strHover = _T( "button-hover" );   // the default ( a binding nobody can decide = the default )
 		if ( strHover != _T( "none" )
-		     && hm_wxss_compute_with( sheet, pNode, strHover, dblDesignWidth, dblViewportH, sPressed )
+		     && hm_wxss_compute_with( sheet, pNode, strHover, ctx, sPressed )
 		     && ( sPressed.m_clrText != s.m_clrText || sPressed.m_clrBackground != s.m_clrBackground
 		          || sPressed.m_bBackground != s.m_bBackground ) ) {
 			;   // the author styled the pressed look
@@ -1079,31 +1125,43 @@ static void _ComputeStates( const hm_wxss_sheet& sheet, hm_css_node* pNode, doub
 				sPressed.m_clrBackground = _OverBlack( s.m_clrBackground, 0.1 );
 			sPressed.m_clrText = _OverBlack( s.m_bBackground ? sPressed.m_clrBackground : RGB( 255, 255, 255 ), 0.6 );
 		}
-		if ( !hm_wxss_compute_with( sheet, pNode, _T( HM_WXSS_BTN_DISABLED_CLS ), dblDesignWidth, dblViewportH, sDisabled ) )
+		if ( !hm_wxss_compute_with( sheet, pNode, _T( HM_WXSS_BTN_DISABLED_CLS ), ctx, sDisabled ) )
 			sDisabled = s;
 		pNode->m_stateStyles.push_back( sPressed );
 		pNode->m_stateStyles.push_back( sDisabled );
 	}
 	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
-		_ComputeStates( sheet, pNode->m_containerChildren[ i ], dblDesignWidth, dblViewportH );
+		_ComputeStates( sheet, pNode->m_containerChildren[ i ], ctx );
 }
 
 bool HMLIB_API hm_wxss_compute_states( const hm_wxss_sheet& sheet, hm_css_node* pRoot,
                                        double dblDesignWidth, double dblViewportH ) {
+	hm_wxss_ctx ctx;
+	ctx.m_dDesignWidth = dblDesignWidth;
+	ctx.m_dViewportH = dblViewportH;
+	return hm_wxss_compute_states( sheet, pRoot, ctx );
+}
+
+bool HMLIB_API hm_wxss_compute_states( const hm_wxss_sheet& sheet, hm_css_node* pRoot, const hm_wxss_ctx& ctx ) {
 	if ( !pRoot )
 		return false;
-	_ComputeStates( sheet, pRoot, dblDesignWidth, dblViewportH );
+	_ComputeStates( sheet, pRoot, ctx );
 	return true;
 }
 
 bool HMLIB_API hm_wxss_compute_with( const hm_wxss_sheet& sheet, hm_css_node* pNode,
                                      const hm_wxss_string& strExtraClass,
                                      double dblDesignWidth, double dblViewportH, hm_css_style& styleOut ) {
-	if ( !pNode )
-		return false;
 	hm_wxss_ctx ctx;
 	ctx.m_dDesignWidth = dblDesignWidth;
 	ctx.m_dViewportH = dblViewportH;
+	return hm_wxss_compute_with( sheet, pNode, strExtraClass, ctx, styleOut );
+}
+
+bool HMLIB_API hm_wxss_compute_with( const hm_wxss_sheet& sheet, hm_css_node* pNode,
+                                     const hm_wxss_string& strExtraClass, const hm_wxss_ctx& ctx, hm_css_style& styleOut ) {
+	if ( !pNode )
+		return false;
 	hm_css_style inherited;
 	if ( pNode->m_pParent )
 		inherited = pNode->m_pParent->m_style;

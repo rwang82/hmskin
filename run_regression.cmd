@@ -90,6 +90,36 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 
+rem the border-radius specimens page: fills, pictures, a clipped card, a
+rem button ( css border-radius through the loader chain, pixels read back )
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\rdtest\rdtest.wxml > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
+rem the parking page on the devices the host names BEFORE the page has a
+rem window ( step 4: the first frame already follows the device )
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --device-first ios > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --device-first android > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
 rem the preview host path ( tools\show_wcmp.cmd ) driven headless: the
 rem window opens on the page and closes itself after 2 seconds.
 pushd "%OUTDIR%"

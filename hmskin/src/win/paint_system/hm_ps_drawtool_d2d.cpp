@@ -235,6 +235,12 @@ bool hm_ps_drawtool_d2d::unloadRes( hm_rs_rawres_color* pRawResColor ) {
 bool hm_ps_drawtool_d2d::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_color* pRawResColor ) {
 	return _gdiplus()->draw( hDC, rcCanvas, pRawResColor );
 }
+void hm_ps_drawtool_d2d::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_pic* pRawResPic, const RECT& rcRawResPart, const hm_box_radius& radius ) {
+	_gdiplus()->draw( hDC, rcCanvas, pRawResPic, rcRawResPart, radius );
+}
+bool hm_ps_drawtool_d2d::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_color* pRawResColor, const hm_box_radius& radius ) {
+	return _gdiplus()->draw( hDC, rcCanvas, pRawResColor, radius );
+}
 bool hm_ps_drawtool_d2d::calcRect( HDC hDC, RECT& rcCanvas, const TCHAR* szText, hm_rs_rawres_font* pRawResFont, hm_rs_rawres_color* pRawResColor, bool bMultiLine ) {
 	// GDI+ metrics on purpose: layouts built on them must not shift while the
 	// draw side A/Bs glyph quality ( see header comment )

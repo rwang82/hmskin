@@ -4,6 +4,7 @@
 #include "win\frame\hm_debug_utils.h"
 #include "win\frame\hm_perf_stats.h"
 #include "win\resource_system\hm_rs_uires_text.h"
+#include "win\paint_system\hm_ps_roundrect.h"
 #include <stdexcept>
 #include <AtlConv.h>
 //
@@ -85,6 +86,49 @@ bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_c
 
 	graph.FillRectangle( &brush, rcCanvas.left, rcCanvas.top, rcCanvas.right - rcCanvas.left, rcCanvas.bottom - rcCanvas.top );
 	return true;
+}
+//
+bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_color* pRawResColor, const hm_box_radius& radius ) {
+	if ( !pRawResColor ) return false;
+	if ( !radius.IsRound() )
+		return draw( hDC, rcCanvas, pRawResColor );
+	Gdiplus::Graphics graph( hDC );
+	graph.SetSmoothingMode( Gdiplus::SmoothingModeAntiAlias );
+	graph.SetPixelOffsetMode( Gdiplus::PixelOffsetModeHalf );   // antialiased geometry lands on whole pixels, like FillRectangle's
+	Gdiplus::GraphicsPath path;
+	hm_ps_round_rect_path( rcCanvas, radius, path );
+	Gdiplus::SolidBrush brush( pRawResColor->getGPColor() );
+	graph.FillPath( &brush, &path );
+	return true;
+}
+//
+void hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_pic* pRawResPic, const RECT& rcRawResPart, const hm_box_radius& radius ) {
+	if ( !pRawResPic ) return;
+	if ( !radius.IsRound() ) {
+		draw( hDC, rcCanvas, pRawResPic, rcRawResPart );
+		return;
+	}
+	Gdiplus::Image* pImage = pRawResPic->getGPImage();
+	if ( !pImage ) return;
+	const INT nSrcW = rcRawResPart.right - rcRawResPart.left, nSrcH = rcRawResPart.bottom - rcRawResPart.top;
+	if ( nSrcW < 1 || nSrcH < 1 )
+		return;
+	Gdiplus::Graphics graph( hDC );
+	graph.SetSmoothingMode( Gdiplus::SmoothingModeAntiAlias );
+	graph.SetInterpolationMode( Gdiplus::InterpolationModeHighQualityBicubic );
+	graph.SetPixelOffsetMode( Gdiplus::PixelOffsetModeHalf );
+	// the picture as a texture stretched onto the canvas, filled through the
+	// rounded path: its edge is antialiased ( a clip region's would not be )
+	Gdiplus::GraphicsPath path;
+	hm_ps_round_rect_path( rcCanvas, radius, path );
+	Gdiplus::Rect rcSrc( rcRawResPart.left, rcRawResPart.top, nSrcW, nSrcH );
+	Gdiplus::TextureBrush brush( pImage, Gdiplus::WrapModeClamp, rcSrc );
+	const Gdiplus::REAL fSX = (Gdiplus::REAL)( rcCanvas.right - rcCanvas.left ) / (Gdiplus::REAL)nSrcW;
+	const Gdiplus::REAL fSY = (Gdiplus::REAL)( rcCanvas.bottom - rcCanvas.top ) / (Gdiplus::REAL)nSrcH;
+	Gdiplus::Matrix matrix( fSX, 0.0f, 0.0f, fSY, (Gdiplus::REAL)rcCanvas.left, (Gdiplus::REAL)rcCanvas.top );
+	brush.SetTransform( &matrix );
+	graph.FillPath( &brush, &path );
+	pRawResPic->freeGPImage();
 }
 //
 bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_data* pText, hm_rs_rawres_font* pRawResFont, hm_rs_rawres_color* pRawResColor, bool bMultiLine ) {

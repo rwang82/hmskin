@@ -22,6 +22,12 @@ typedef std::basic_string< TCHAR > hm_wxss_string;
 #define HM_WCMP_PLACEHOLDER_CLR RGB( 0x80, 0x80, 0x80 )
 typedef std::map< hm_wxss_string, hm_wxss_string > hm_wxss_var_map;
 
+// script stand-ins: data a component's script sets when it attaches, which
+// the engine does not run - it computes the same values from the device and
+// hands them to the component's bindings ( hm_wcmp_doc, step 4 )
+enum HM_WCMP_STANDIN { HM_WCMP_STANDIN_NONE = 0, HM_WCMP_STANDIN_WEUI_NAVBAR = 1 };
+
+
 enum HM_CSS_UNIT { HM_CSS_UNIT_AUTO = 0, HM_CSS_UNIT_PX, HM_CSS_UNIT_PERCENT };
 
 struct HMLIB_API hm_css_len {
@@ -81,7 +87,14 @@ struct HMLIB_API hm_css_style {
 	COLORREF m_clrBackground;
 	bool m_bBackground;
 	hm_wxss_string m_strBackgroundImage;   // url( ... ) payload, empty = none
-	double m_dBorderRadius;
+	hm_css_len m_radius[ 4];               // border-radius: top-left, top-right, bottom-right, bottom-left ( px, or % of the box )
+	bool HasRadius() const {
+		for ( int i = 0; i < 4; ++i ) {
+			if ( m_radius[ i ].IsDefinite() && m_radius[ i ].m_dValue > 0.0 )
+				return true;
+		}
+		return false;
+	}
 	double m_dOpacity;
 	hm_wxss_string m_strBoxShadow;
 	hm_wxss_var_map m_mapVars;            // custom properties visible at this node ( own + inherited )
@@ -128,6 +141,7 @@ public:
 	unsigned int m_uScope;                // style scope ( WeChat's styleIsolation ): 0 = the page, n = the component whose markup wrote the node
 	bool m_bAcceptShared;                 // shared class styles ( app.wxss, the page's, shared components' ) reach it
 	unsigned int m_uHostOf;               // a host node: the scope of the component it hosts
+	unsigned int m_uStandIn;              // a host node: the script stand-in its component needs ( HM_WCMP_STANDIN_* )
 	bool m_bTransparent;                  // a <block>: no box of its own, its children join the parent's flow
 	bool m_bFromSlot;                     // slot content: bound in the PAGE's scope, not the component's
 	bool m_bLoopTpl;                      // wx:for: never rendered itself, one clone per item sits before it
@@ -237,10 +251,28 @@ public:
 // false only for an unbalanced block.
 bool HMLIB_API hm_wxss_parse( const TCHAR* szText, hm_wxss_sheet& sheet, const hm_wxss_origin& origin = hm_wxss_origin() );
 
+// value parsing context: rpx and vw map through the viewport width ( the first
+// member keeps its older name ), vh through the viewport height, var() through
+// the custom properties visible at the node,
+// env( safe-area-inset-* ) through the four insets ( logical px, 0 = none ).
+struct HMLIB_API hm_wxss_ctx {
+	double m_dDesignWidth;
+	double m_dViewportH;
+	double m_dInsetTop;
+	double m_dInsetRight;
+	double m_dInsetBottom;
+	double m_dInsetLeft;
+	const hm_wxss_var_map* m_pVars;
+	hm_wxss_ctx() : m_dDesignWidth( 375.0 ), m_dViewportH( 667.0 ),
+		m_dInsetTop( 0.0 ), m_dInsetRight( 0.0 ), m_dInsetBottom( 0.0 ), m_dInsetLeft( 0.0 ), m_pVars( NULL ) {}
+};
+
 // cascade + inheritance over the tree. dblDesignWidth maps rpx, dblViewportH
-// maps vh ( both logical px ).
+// maps vh ( both logical px ); the ctx overload also carries the safe-area
+// insets env() reads.
 bool HMLIB_API hm_wxss_compute( const hm_wxss_sheet& sheet, hm_css_node* pRoot,
                                 double dblDesignWidth, double dblViewportH );
+bool HMLIB_API hm_wxss_compute( const hm_wxss_sheet& sheet, hm_css_node* pRoot, const hm_wxss_ctx& ctx );
 
 // one node's style again with one more class ( a button's pressed look =
 // its hover-class, the disabled look ): the same cascade, inherited from
@@ -248,23 +280,17 @@ bool HMLIB_API hm_wxss_compute( const hm_wxss_sheet& sheet, hm_css_node* pRoot,
 bool HMLIB_API hm_wxss_compute_with( const hm_wxss_sheet& sheet, hm_css_node* pNode,
                                      const hm_wxss_string& strExtraClass,
                                      double dblDesignWidth, double dblViewportH, hm_css_style& styleOut );
+bool HMLIB_API hm_wxss_compute_with( const hm_wxss_sheet& sheet, hm_css_node* pNode,
+                                     const hm_wxss_string& strExtraClass, const hm_wxss_ctx& ctx, hm_css_style& styleOut );
 
 // the other looks of the controls in the tree, by WeChat's rules: a button's
 // pressed look = its style with the hover-class ( default "button-hover";
 // nobody styled it -> the base library's darkening ), its disabled look =
-// the style with HM_WXSS_BTN_DISABLED_CLS. the resource loaders book what
+// its style with HM_WXSS_BTN_DISABLED_CLS. the resource loaders book what
 // these use, the wmp loader only references them.
 bool HMLIB_API hm_wxss_compute_states( const hm_wxss_sheet& sheet, hm_css_node* pRoot,
                                        double dblDesignWidth, double dblViewportH );
-
-// value parsing context: rpx maps through the design width, vh through the
-// viewport height, var() through the custom properties visible at the node.
-struct HMLIB_API hm_wxss_ctx {
-	double m_dDesignWidth;
-	double m_dViewportH;
-	const hm_wxss_var_map* m_pVars;
-	hm_wxss_ctx() : m_dDesignWidth( 375.0 ), m_dViewportH( 667.0 ), m_pVars( NULL ) {}
-};
+bool HMLIB_API hm_wxss_compute_states( const hm_wxss_sheet& sheet, hm_css_node* pRoot, const hm_wxss_ctx& ctx );
 
 // helpers shared with the wxml loader ( inline styles )
 bool HMLIB_API hm_wxss_parse_len( const hm_wxss_string& strValue, const hm_wxss_ctx& ctx, hm_css_len& len );

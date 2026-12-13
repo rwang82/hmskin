@@ -4,6 +4,7 @@
 #include "win\frame\hm_coordinate_system_hwnd.h"
 #include "win\resource_system\hm_rs_uires_i.h"
 #include "win\paint_system\hm_ps_paint_layer_i.h"
+#include "win\paint_system\hm_ps_roundrect.h"
 #include "common\hm_cmn_envcfg.h"
 #include "win\frame\hm_debug_utils.h"
 #include "win\wmp\hm_wndmsgprocessor_i.h"
@@ -22,7 +23,9 @@ hm_keel_obj::hm_keel_obj()
 , m_pLayoutObj( NULL )
 , m_pParentObj( NULL )
 , m_uId( KEELOBJ_INVALID_ID )
+, m_hClipRgn( NULL )
 {
+	memset( &m_rcClipRgn, 0, sizeof( RECT ) );
 	Register( this, HM_EVENT_LAYOUTOBJ_CHANGED );
 }
 //
@@ -41,6 +44,10 @@ hm_keel_obj::~hm_keel_obj()
 	m_pParentObj = NULL;
 	//delete all layout obj
 	_delAllLayoutObj();
+	if ( m_hClipRgn ) {
+		::DeleteObject( m_hClipRgn );
+		m_hClipRgn = NULL;
+	}
 	//
 	UnRegister( this, HM_EVENT_LAYOUTOBJ_CHANGED );
 	// drop the state-changed subscriptions on all WMPs: WMPs live in the
@@ -557,6 +564,12 @@ void hm_keel_obj::doDrawAll( HDC hDC, HWND hWndCanvas, const RECT* prcDirty )
 			&& pLayoutObjSelf->mapPosition( hWndCanvas, coordinate_system_hwnd::CSH_CLIENT_TYPE, rcSelf ) ) {
 			nDCSave = ::SaveDC( hDC );
 			::IntersectClipRect( hDC, rcSelf.left, rcSelf.top, rcSelf.right, rcSelf.bottom );
+			// a rounded box ( css overflow: hidden + border-radius ): its children stop at the curve too
+			if ( m_clipRadius.IsRound() ) {
+				HRGN hRgn = _RoundClipRgn( hDC, rcSelf );
+				if ( hRgn )
+					::ExtSelectClipRgn( hDC, hRgn, RGN_AND );
+			}
 		}
 	}
 	//
@@ -607,6 +620,28 @@ void hm_keel_obj::setClipChildren( BOOL bClipChildren ) {
 //
 BOOL hm_keel_obj::isClipChildren() const {
 	return m_uFlag & HMKEELOBJ_FLAG_CLIPCHILDREN;
+}
+//
+void hm_keel_obj::setClipRadius( const hm_box_radius& radius ) {
+	m_clipRadius = radius;
+	// the cached region was built for the previous radii
+	if ( m_hClipRgn ) {
+		::DeleteObject( m_hClipRgn );
+		m_hClipRgn = NULL;
+	}
+}
+//
+HRGN hm_keel_obj::_RoundClipRgn( HDC hDC, const RECT& rc ) {
+	if ( m_hClipRgn && ::EqualRect( &m_rcClipRgn, &rc ) )
+		return m_hClipRgn;
+	if ( m_hClipRgn ) {
+		::DeleteObject( m_hClipRgn );
+		m_hClipRgn = NULL;
+	}
+	// NULL when the region cannot be built: the children stay cut to the box
+	m_hClipRgn = hm_ps_round_rect_rgn( hDC, rc, m_clipRadius );
+	m_rcClipRgn = rc;
+	return m_hClipRgn;
 }
 //////////////////////////////////////////////////////////////////////////
 IMPLEMENT_FACTORY( hm_keel_obj )

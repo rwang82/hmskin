@@ -1,8 +1,12 @@
 @echo off
 rem preview host for a wcmp page skin ( doc/WCMP.md ): double-click on the
-rem VM desktop - a 375 x 667 window with the page opens. optional arguments:
-rem a page name under wcmp\pages ( "btntest" ) and / or seconds until the
-rem window closes by itself. the exe is built by run_regression.cmd (
+rem VM desktop - a window of the device's size with the page opens ( the
+rem desktop default: 375 x 667 logical; drag its edges - the page follows ).
+rem optional arguments:
+rem a page name under wcmp\pages ( "btntest" ), seconds until the window
+rem closes by itself, and --device ios|android|windows ( step 4: the device
+rem the page believes it runs on - status bar, safe area, the room
+rem WeChat's capsule takes; the capsule itself is never drawn ). the exe is built by run_regression.cmd (
 rem Release ARM64 ); the events the page fires are echoed on this console.
 setlocal
 set "OUTDIR=%~dp0..\ARM64\Release"

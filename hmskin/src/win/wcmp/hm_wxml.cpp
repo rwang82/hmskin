@@ -230,6 +230,16 @@ static void _FillSlots( hm_css_node* pNode, hm_css_node* pUsage, const _slots_ty
 	}
 }
 
+// which script stand-in a component needs: the weui navigation-bar is known
+// by the data its markup reads ( its attached() sets them from the device ),
+// wherever its files live and whatever the tag is called
+static unsigned int _StandInOf( const TCHAR* szComp ) {
+	if ( _tcsstr( szComp, _T( "innerPaddingRight" ) ) && _tcsstr( szComp, _T( "leftWidth" ) )
+	     && _tcsstr( szComp, _T( "safeAreaTop" ) ) )
+		return HM_WCMP_STANDIN_WEUI_NAVBAR;
+	return HM_WCMP_STANDIN_NONE;
+}
+
 // a custom component usage: the tag itself is a node - the component's HOST
 // ( as in WeChat without virtualHost ) - carrying the usage attributes (
 // class / style / hidden / slot ... ); the component's markup hangs below
@@ -246,6 +256,7 @@ static void _SpawnComponent( const TCHAR* szComp, const TCHAR* s, size_t& i, siz
 	pHost->m_uScope = sc.m_uScope;
 	pHost->m_bAcceptShared = sc.m_bAcceptShared;
 	pHost->m_uHostOf = sc.m_uScope;
+	pHost->m_uStandIn = _StandInOf( szComp );
 	_scope scInner( sc.m_uScope, false );   // not registered ( a hand-built context ): an isolated piece of the user's scope
 	std::map< hm_wxss_string, hm_wxml_component >::const_iterator itInfo = ctx.m_mapStyles.find( strTag );
 	if ( itInfo != ctx.m_mapStyles.end() ) {

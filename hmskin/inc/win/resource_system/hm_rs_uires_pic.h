@@ -2,6 +2,7 @@
 #define __hm_rs_uires_pic_H__
 #include "win\resource_system\hm_rs_uires_i.h"
 #include "win\resource_system\hm_rs_rawres_base.h"
+#include "win\paint_system\hm_ps_drawtool_i.h"
 #include "win\hm_export_defs.h"
 
 class HMLIB_API hm_rs_uires_pic : public hm_rs_uires_i
@@ -19,6 +20,11 @@ public:
 	//
 	virtual bool unloadRawRes( hm_ps_drawtool_i* pDrawTool );
 	
+	// the box's corner radii ( css border-radius ): a picture drawn as one
+	// piece is rounded to them
+	void setRadius( const hm_box_radius& radius ) { m_radius = radius; }
+	const hm_box_radius& getRadius() const { return m_radius; }
+
 	// 
 public:
 	hm_rs_rawres_pic* getRawResPic();
@@ -37,6 +43,7 @@ protected:
 public:
 	// specify which part of the picture
 	RECT m_rcSelect;
+	hm_box_radius m_radius;
 	// specify which part of ui resource is fixed thickness.
 	unsigned int m_ufixL;
 	unsigned int m_ufixT;

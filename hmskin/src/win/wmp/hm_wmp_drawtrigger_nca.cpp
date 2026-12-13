@@ -74,8 +74,9 @@ void hm_wmp_drawtrigger_nca::_OnSize( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg
 	newSize.cx = rcCanvas.right - rcCanvas.left;
 	newSize.cy = rcCanvas.bottom - rcCanvas.top;
 	m_hmCanvas.updateMemBitmapSize( newSize );
-
-
+	// the whole client area moved with the layout, not only what the resize
+	// exposed ( a host window need not have CS_HREDRAW / CS_VREDRAW )
+	::InvalidateRect( pWP->hwnd, NULL, FALSE );
 }
 //
 void hm_wmp_drawtrigger_nca::_OnNCPaint( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
