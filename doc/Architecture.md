@@ -34,8 +34,10 @@
 │  │ 具体控件: bkgnd/static/button/checkbox/radio/scrollbar/            │   │
 │  │           scrollview(编排)/msgout(自持滚动,内嵌 hm_scroll_core)/   │   │
 │  │           tab/rootmenu/popupmenu/movewnd/drawtrigger/            │   │
-│  │           layouttrigger                                         │   │
+│  │           layouttrigger/page( 页面控制器: 重渲染 )                │   │
 │  │        wcmp: hm_wxss( WXSS 解析/层叠 ) → hm_css_layout( flex )     │   │
+│  │              hm_wxml( 结构 ) + hm_wxss_expr( 绑定求值 )            │   │
+│  │              → hm_wcmp_doc( 文档: 树 + 样式表 + 数据, bind )       │   │
 │  └────────────────────────────────────────────────────────────────────┘   │
 │  ┌─ 资源层 ──────────────────────────────────────────────────────────┐   │
 │  │ hm_rs_uires_i（抽象资源,继承 subject,广播 CONTENTCHANGED）         │   │
@@ -71,6 +73,9 @@
          └─ KeelObj loader: 逐条目 createObj → WndMsgSource 绑定
              → ParentKeelObjId 挂树 → LayoutObj(CSId+decoder,DPI 咽喉点
              乘 scale) → WMP 数组挂载 + RegEvts
+       页面皮肤( wcmp )的重渲染 = 同一个入口的另一个重载
+       hm_manifest_loader::load( manifest*, uiroot ): 用 init() 那张登记表把文档
+       再访问一遍, 每个 load( hm_manifest_wcmp* ) 写成「对账」( hm_wcmp_render )
   ├─ hm_wndpropid_connect( pRoot, hWnd, PropId )     窗口登记
   │    → depository 记 PropId↔HWND → 窗口级消息 sink 激活
   └─ hm_lib_enable_trackpopupmenu_hook 可选开弹窗接管
@@ -187,6 +192,8 @@ WM_LBUTTONDOWN →（消息流 3.1）→ checkbox WMP MSGBIND → _OnLButtonDown
 **宏族**（声明用 `DECLARE_MSGBIND()`，实现用 `MSGBIND_BEGIN(cls) MSGBIND(WM_X,_OnX) ... MSGBIND_END()` +  
 `ORDERWNDMSG_BEGIN(cls) ORDERWNDMSG(WM_X) ... ORDERWNDMSG_END()`）。  
 基类 `update()` 带默认空体：显示类控件覆写它收 DRAWSELF 等引擎事件。
+
+**清单种类**（2026-12-12）：`getManifest()` = 哪种清单建出了这个 WMP——`HM_WMP_MANIFEST_JSON`（默认）/ `HM_WMP_MANIFEST_WCMP`，由建它的 loader 入口设置（`hm_wmp_loader_base::createWMP( const hm_wcmp_wmp&, … )` 把页面皮肤的每一个 WMP 统一设成 WCMP；`_setManifest` 是 protected，只有 loader 基类这个 friend 调）。WMP 在**自己要通知宿主的地方**据此决定：JSON = 被换肤窗口上的一个控件，照发 `HMSKIN_EVENT_*` 给宿主监听、照发原生控件消息（`WM_COMMAND` 等）给父窗口；WCMP = 页面皮肤，**WMP 不单独通知宿主（两类都不发），只有页面控制器上报**（`HMSKIN_EVENT_PAGE_EVENT`）。新控件接进页面皮肤时在各自的通知点做同样的判断，不要加控件自己的开关。
 
 ### 4.2 hm_wmp_display —— 显示控件基类（inc/win/wmp/hm_wmp_display.h:71）
 
@@ -375,14 +382,28 @@ virtual void Update( void* pSubject, UINT idEvent, LPARAM p1, LPARAM p2, BOOL* p
 tag / .class / .a.b / .a .b 选择器、var() / calc() / env()、层叠与文字继承）产出 `hm_css_style`；
 `hm_css_layout` 对 `hm_css_node` 树做 **flex 单行子集**布局（内在尺寸、grow/shrink、justify、
 align、margin/padding/box-sizing、relative、scroll-view 内容 extent），文字经 `hm_css_text_metrics_i`
-（确定性假实现供回归、GDI+ 实现供引擎）。全部**逻辑 px**（rpx 按设计宽度换算），引擎缩放只在
+（确定性假实现供回归、DirectWrite 实现供引擎）。全部**逻辑 px**（rpx 按设计宽度换算），引擎缩放只在
 适配层写矩形时乘。接入框架的方式：`hm_layoutdecoder_css` 挂页面根 keelobj 的 layout，重排时把每个
 节点的矩形写进对应 keelobj 的 layout obj（设计见 doc/WCMP.md §3）。**第 2 步 `hm_manifest_wcmp`
-已取代原 `hm_manifest_xml` 空壳**：它只负责解析（`hm_wxml`：WXML 子集 → `hm_css_node` 树，外加
-字体 / 颜色 / 图片 / WMP / 节点的描述表），构建仍走**同一条 section loader 链**——每个 loader 的
+已取代原 `hm_manifest_xml` 空壳**：构建仍走**同一条 section loader 链**——每个 loader 的
 `load(hm_manifest_wcmp*, hm_uiroot*)`（顶替原 `load(hm_manifest_xml*)` 槽位），`visit` 即
 `pLoader->load(this, pUIRoot)`；`hm_loader_keelobj` 给页面根挂 `hm_layoutdecoder_css`。
-控件按类分发：文字 → `hm_wmp_static`、纯表面 → `hm_wmp_bkgnd`、`<button>` → `hm_wmp_button`（四态外观由 css 层按微信规则算好，按下 = `hover-class`）。门禁：`HMSkinRegressionWcmp`。
+控件按类分发：文字 → `hm_wmp_static`、纯表面 → `hm_wmp_bkgnd`、`<button>` → `hm_wmp_button`（四态外观由 css 层按微信规则算好，按下 = `hover-class`）。
+
+**第 3 步（③-1，2026-12-10）：页面成为「活」的文档**
+- `hm_manifest_wcmp` 只剩**文档**：`hm_wcmp_doc`（`wcmp/`）= 元素树 + 样式表 + 页面数据，`getDocument()` 交给各 loader 读、`detachDocument()` 交给页面根的 `hm_layoutdecoder_css` **持有**（随根 keelobj 最先销毁）。清单对象照旧加载后即删。
+- `hm_wxml` 只管结构：每个元素进树，属性原文留 `m_mapAttrs`，文字留模板 `m_strTextTpl`；`<block>` / `<page-meta>` 是透明节点（布局把子元素并进父级的流）。
+- `hm_wxss_expr`（纯计算的 JS 子集求值器）+ `hm_wcmp_doc::bind()`：一遍 = 文字 / class / style / src / hidden / disabled / 组件 props 按数据求值，然后层叠与控件状态外观重算。wx:if/elif/else 按兄弟链在 bind 里决定。
+- `hm_wcmp_runtime`（`loader/`）：页面皮肤的引擎对象由文档派生——`hm_wcmp_sync_pics/fonts/colors/wmps`、`hm_wcmp_render`。各 loader 的 wcmp 分支只是一句调用；**重渲染 = `hm_manifest_loader::load( manifest, uiroot )` 用同一张登记表把文档再访问一遍**（`hm_manifest_wcmp` 向页面根的解码器借用文档），每个 `load( hm_manifest_wcmp* )` 写成「对账」：已有的跳过、缺的补建、离开的释放。构建只发生在 loader 的 `load()` 里，顺序只在 `init()` 一处。表面 WMP 用 `hm_wmp_display::replaceDistrict()` 原地替换，每个非透明节点加载时就有一个（可为空）表面，之后不增删。
+- `hm_wmp_page`（页面根上，id 2002）：`hm_page_set_data( root, JSON )` 只合并数据并投递一次 `HMWM_PAGE_RENDER`；重渲染只从这条投递消息跑——事件处理函数里同步调 setData 也安全（那时没有鼠标消息在分发）。
+- **wx:for（③-2，2026-12-11）**：带 `wx:for` 的元素是模板（永不渲染、无引擎对象），每条数据是模板子树的一个克隆，插在模板前；条数不变时克隆原地重新绑定，变了才在尾部增删（不做 key diff）。每个有盒子的元素带一个号 `hm_css_node::m_uId`（静态元素加载时编一次，循环实例克隆时领号）——keelobj 用它、表面 WMP 用 `hm_wcmp_surface_id()`。重渲染时离开树的元素的 keelobj / WMP 被销毁、新元素的被建立——都在 `hm_loader_keelobj::load( hm_manifest_wcmp* )` 里（私有 `_CreatePageKeelObj` / `_CreateLayoutObj` 的 wcmp 重载 / `_CreateLayoutDecoderCSS`，与 JSON 分支的 `_CreateXxx` 家族同形）。
+- **事件（③-3，2026-12-12）**：`hm_css_node::m_containerHandlers`——元素上写的事件监听，**每个（事件，阶段）一条**（微信实测如此：多个绑定按属性名序生效，后者定名字、最先的定种类）；处理函数名在 `bind()` 里和别的属性一样求值（可来自数据，不修剪；空名不注册）。`hm_wmp_page` 在鼠标按下 / 抬起做集中命中测试，tap 按微信的两段式分发（捕获：根 → 目标；冒泡：目标 → 根；`catch` 在本元素终结、一次事件只触发一个 `mut-bind`；**禁用的 button / checkbox / radio / switch 在冒泡阶段到它为止，捕获阶段照常** `m_bNoTap`），路径上每个会被调用的监听器报一条 `HMSKIN_EVENT_PAGE_EVENT`（处理函数名 + 所在元素的 dataset + `{"x","y"}`）——投递，不在鼠标消息里。页面皮肤的 WMP 不单独通知宿主（`HM_WMP_MANIFEST_WCMP`，见 §4.1）：按钮的点击不上报，只走页面事件。
+- **滚动与输入（③-4，2026-12-12）**：`hm_css_node::m_dScrollTop`（逻辑 px）在 `_CssApplyTree` 里让滚动容器的子树整体上移（钳位），所以绘制 / 命中 / 查询的矩形天然一致；`hm_layoutdecoder_css::applyScroll()` 只重写矩形不重排（滚轮一格不走布局）。`hm_wmp_page` 绑 `WM_MOUSEWHEEL`（一格 100 逻辑 px，最近的还能滚的 `scroll-y` 祖先），按基础库规则投递 `scroll` / `scrolltolower` / `scrolltoupper`（组件事件，只发给该元素自己的监听器，`_FireSelf`）；命中按滚动视口裁剪，被遮住的目标让页面控制器截断后续 keelobj 观察者。`<input>`：tap 聚焦 → 投递 `HMSKIN_EVENT_PAGE_INPUT`（`hm_page_input`：矩形 / 值 / placeholder / maxlength / type），宿主用 `hm_page_input_text` / `hm_page_input_confirm` 把文字喂回来（原地改输入框的文字层，节点记「用户输入」直到绑定的 value 变化）。顺带修正 flex 自动最小尺寸（有确定尺寸的取 `min( 尺寸, 内容 )`）。
+- 框架侧的两处修正：`~hm_keel_obj` 维护父节点的子节点表（关机按 id 升序先销毁父节点；运行期销毁的前提）；`hm_manifest_json` 对「不是 JSON」不再 assert（它是 `CreateManifestData` 的第一个探测对象）。
+- **组件样式隔离（③-5，2026-12-12）**：节点带三个输入（`m_uScope` 样式归属 / `m_bAcceptShared` / `m_uHostOf`），解析时顺着 `_ParseChildren` 打标记；每个选择器带（作用域，适用方式 `ALWAYS` / `SCOPED` / `SHARED`）。组件默认 isolated、页面默认 shared，json 的 `styleIsolation` 与 `page-*` 照微信；层叠顺序 app.wxss < 页面 < 各组件，带作用域的规则不多算特异性；`:host` 只染自己的宿主；标签选择器不受隔离限制。详见 doc/WCMP.md §7.6。
+- **文字按步进（③-5，2026-12-13）**：量宽 `hm_css_metrics_dwrite`（DirectWrite，盒子 = 步进宽）；绘制仍是 GDI+——`hm_uires_text_data::TEXTFLAG_EXACT_ADVANCE` 让 `hm_ps_drawtool_gdiplus::draw` 把 DrawString 的内边距 ( px + 2 ) / 6 挪出布局矩形（否则笔位偏右、布局盒放不下的末字被丢），文字从盒子的左边起笔；`TEXTFLAG_CLIP_BOX` 才按 district 裁剪（css `overflow: hidden`）。文字层用 pos decoder 内缩元素的内边距（排在内容盒里）。JSON 皮肤的文字不带这两个标志，外观不变。
+
+门禁：`HMSkinRegressionWcmp`（解析 / 求值 / bind / 隔离纯计算 + parking 页的数据流 + 按钮页 + 隔离页 + 文字绘制）。
 
 ## 5. manifest 装配契约（声明式皮肤）
 

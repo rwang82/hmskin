@@ -5,6 +5,7 @@
 #include "win\hm_export_defs.h"
 #include "win\wcmp\hm_css_layout.h"
 //
+class hm_wcmp_doc;
 class HMLIB_API hm_layoutdecoder_clientarea : public hm_layoutdecoder_i
 {
 public:
@@ -247,8 +248,10 @@ public:
 // absolute rect into the layout object the node maps to
 // ( hm_css_node::m_pUser ). the root is this decoder's out obj, the children
 // carry NO decoder of their own - applyRect fires the normal POSCHANGED
-// cascade for each of them.
-class HMLIB_API hm_layoutdecoder_css : public hm_layoutdecoder_i
+// cascade for each of them. the decoder also OWNS the page document (
+// hm_wcmp_doc: tree + stylesheet + data ) - it dies with the page root's
+// keelobj, first at shutdown.
+class hm_layoutdecoder_css : public hm_layoutdecoder_i
 {
 public:
 	hm_layoutdecoder_css( out_obj_ptr_type pOutObj );
@@ -257,12 +260,19 @@ public:
 	//interface
 public:
 	virtual void decoderLayout();
+	// the tree as it was laid out, written again after only a scroll
+	// position changed ( a wheel notch ): no layout, the rects alone
+	void applyScroll();
 
 public:
-	// both OWNED: the tree must outlive the manifest object ( the loader
-	// deletes it right after the visit ), so it dies with this decoder
-	hm_css_node* m_pCssRoot;            // the tree mapped onto this keelobj subtree
+	// both OWNED ( the document is handed over by hm_manifest_wcmp, which
+	// dies right after the visit )
+	hm_wcmp_doc* m_pDoc;                // NULL = no layout
 	hm_css_text_metrics_i* m_pMetrics;  // NULL = no layout
+	hm_css_node* getRoot() const;
+
+private:
+	bool _Viewport( RECT& rcViewport );
 };
 
 #endif //__HM_LAYOUT_DECODERS_H__

@@ -70,11 +70,36 @@ HMLIB_API bool hm_keelobj_set_clip_children( hm_uiroot* pHMUIRoot, unsigned int 
 // returns false when the keelobj or its layout is absent.
 HMLIB_API bool hm_keelobj_get_layout_rect( hm_uiroot* pHMUIRoot, unsigned int uKeelObjId, RECT* prc );
 //////////////////////////////////////////////////////////////////////////
-// wcmp skins ( mini-program pages ): current rect of the nIndex-th element
-// in document order carrying the css class szClass - how hosts and the gate
-// address page nodes ( pages carry no manifest ids ). false when no page is
-// loaded or the element does not exist.
+// wcmp skins ( mini-program pages ): the nIndex-th element in document
+// order carrying the css class szClass - how hosts and the gate address
+// page nodes ( pages carry no manifest ids ). szClass may name several
+// classes separated by spaces: all must be present ( "filter-item active" ).
+// a hidden element ( wx:if not taken, hidden ) counts as non-existent.
+// false when no page is loaded or there is no such element.
 HMLIB_API bool hm_wcmp_query_rect( hm_uiroot* pHMUIRoot, const TCHAR* szClass, int nIndex, RECT* prc );
+// the same element with more to read: its rect, whether a control is
+// disabled, and its bound text ( copied into m_szText when given ).
+struct hm_wcmp_node_info {
+	RECT m_rc;                 // in the page's coordinate system
+	BOOL m_bDisabled;
+	LPTSTR m_szText;           // NULL = not wanted
+	int m_nTextMax;            // the buffer's size in TCHARs
+};
+HMLIB_API bool hm_wcmp_query_node( hm_uiroot* pHMUIRoot, const TCHAR* szClass, int nIndex, hm_wcmp_node_info* pInfo );
+//////////////////////////////////////////////////////////////////////////
+// page skins, step 3: the page's data ( doc/WCMP.md ). a JSON OBJECT text
+// merged the setData way - a key may be a data path ( "list[0].price" ),
+// missing objects and arrays on it are created. the page re-renders from a
+// posted message, so a host may call this from inside an event handler.
+HMLIB_API bool hm_page_set_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
+//////////////////////////////////////////////////////////////////////////
+// page skins, step 3-4: what the user typed into the focused <input> ( the
+// host collects the text its own way - HMSKIN_EVENT_PAGE_INPUT tells it
+// where the input is ). the engine shows the text ( never past maxlength )
+// and reports it the WeChat way: hm_page_input_text fires the input's
+// bindinput, hm_page_input_confirm its bindconfirm. false = none is focused.
+HMLIB_API bool hm_page_input_text( hm_uiroot* pHMUIRoot, const TCHAR* szValue );
+HMLIB_API bool hm_page_input_confirm( hm_uiroot* pHMUIRoot, const TCHAR* szValue );
 //////////////////////////////////////////////////////////////////////////
 // agent/debug aid: dump the live keelobj tree as JSON - one node per
 // keelobj { id, parentId, visible, rect } where rect is mapped into the

@@ -14,7 +14,7 @@ struct HMLIB_API hm_css_text_size {
 };
 
 // single-line text metrics. the deterministic fake keeps the regression
-// font-independent; the GDI+ implementation is the engine's.
+// font-independent; DirectWrite is the engine's ( GDI+ its fallback ).
 class HMLIB_API hm_css_text_metrics_i {
 public:
 	virtual ~hm_css_text_metrics_i() {}
@@ -37,6 +37,19 @@ public:
 	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace );
 private:
 	void* m_pImpl;   // font cache ( keeps gdiplus.h out of this header )
+};
+
+// DirectWrite: the advances the system shapes the text with - what a browser
+// lays out by - taken from the very font the engine draws with ( same face,
+// device px, weight ); text formats are cached per ( face, size, weight ).
+// without a DirectWrite factory the GDI+ metrics answer instead
+class HMLIB_API hm_css_metrics_dwrite : public hm_css_text_metrics_i {
+public:
+	hm_css_metrics_dwrite();
+	virtual ~hm_css_metrics_dwrite();
+	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace );
+private:
+	void* m_pImpl;   // the factory and the format cache ( keeps dwrite.h out of this header )
 };
 
 // the face of a text whose font-family names nothing usable

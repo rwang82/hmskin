@@ -1,0 +1,611 @@
+#include "stdafx.h"
+#include "win\wcmp\hm_wcmp_doc.h"
+#include "win\wcmp\hm_wxml.h"
+#include "win\loader\hm_wcmp_ids.h"
+#include <algorithm>
+
+#define HM_WCMP_DESIGN_WIDTH ( 375.0 )  // logical px of the full-screen phone page ( rpx base )
+#define HM_WCMP_DESIGN_HEIGHT ( 667.0 )
+
+// base-library component defaults: below every author style
+static const TCHAR s_szBuiltinWxss[] =
+	_T( "button { display: block; position: relative; margin-left: auto; margin-right: auto;" )
+	_T( " padding-left: 14px; padding-right: 14px; box-sizing: border-box; font-size: 18px;" )
+	_T( " text-align: center; line-height: 2.55555556; overflow: hidden; color: #000000; background-color: #f8f8f8; }" )
+	_T( "input { display: block; overflow: hidden; }" )
+	// the disabled look ( WeChat: button[disabled] ); a class the engine adds, written
+	// twice so it outranks the author's class rules like the attribute selector does
+	_T( "." HM_WXSS_BTN_DISABLED_CLS "." HM_WXSS_BTN_DISABLED_CLS " { color: #aeaeae; background-color: #f7f7f7; }" );
+
+//////////////////////////////////////////////////////////////////////////
+// bind
+static hm_wxss_string _Trim( const hm_wxss_string& strIn ) {
+	size_t a = strIn.find_first_not_of( _T( " \t\r\n" ) );
+	if ( a == hm_wxss_string::npos )
+		return hm_wxss_string();
+	size_t b = strIn.find_last_not_of( _T( " \t\r\n" ) );
+	return strIn.substr( a, b - a + 1 );
+}
+
+static const hm_wxss_string* _Attr( const hm_css_node* pNode, const TCHAR* szName ) {
+	std::map< hm_wxss_string, hm_wxss_string >::const_iterator it = pNode->m_mapAttrs.find( szName );
+	return ( it == pNode->m_mapAttrs.end() ) ? NULL : &it->second;
+}
+
+// the value is exactly one binding, "{{ expr }}": nothing else in it
+static bool _OneBinding( const hm_wxss_string& str ) {
+	if ( str.size() < 4 || str.compare( 0, 2, _T( "{{" ) ) != 0 || str.compare( str.size() - 2, 2, _T( "}}" ) ) != 0 )
+		return false;
+	size_t j = str.find( _T( "}}" ), 2 );
+	return ( j != hm_wxss_string::npos ) && ( j + 2 == str.size() );
+}
+
+// an attribute evaluated: one binding keeps its type ( a number, an array ),
+// literals mixed with bindings render as text. false = no such attribute
+static bool _AttrValue( const hm_css_node* pNode, const TCHAR* szName, const hm_wxss_scope& scope, hm_js_value& out ) {
+	out.SetUndefined();
+	const hm_wxss_string* pstrValue = _Attr( pNode, szName );
+	if ( !pstrValue )
+		return false;
+	hm_wxss_string strValue = _Trim( *pstrValue );
+	if ( _OneBinding( strValue ) )
+		hm_wxss_expr_eval( strValue.c_str() + 2, strValue.size() - 4, scope, out );
+	else
+		out.SetString( hm_wxss_interp( strValue.c_str(), scope ) );
+	return true;
+}
+
+// what a "disabled" attribute means on a tag ( WeChat's component attribute
+// table, checked in its devtools ): 0 = the tag has no such attribute ( a
+// view, a text, an image ), 1 = it has, taps still reach it ( input,
+// textarea, picker, slider, movable-view ), 2 = a disabled control answers
+// no tap at all ( button, checkbox, radio, switch )
+static int _DisabledKind( const hm_wxss_string& strTag ) {
+	static const TCHAR* s_aryDead[] = { _T( "button" ), _T( "checkbox" ), _T( "radio" ), _T( "switch" ) };
+	static const TCHAR* s_aryLive[] = { _T( "input" ), _T( "movable-view" ), _T( "picker" ), _T( "slider" ), _T( "textarea" ) };
+	for ( int i = 0; i < 4; ++i ) {
+		if ( strTag == s_aryDead[ i ] )
+			return 2;
+	}
+	for ( int i = 0; i < 5; ++i ) {
+		if ( strTag == s_aryLive[ i ] )
+			return 1;
+	}
+	return 0;
+}
+
+// a boolean attribute ( hidden / disabled / scroll-y / wx:if ): present
+// without a value = true, one binding = the js truthiness of its value, the
+// literal "false" = false, anything else = its text is not empty
+static bool _AttrTruth( const hm_css_node* pNode, const TCHAR* szName, const hm_wxss_scope& scope ) {
+	const hm_wxss_string* pstrValue = _Attr( pNode, szName );
+	if ( !pstrValue )
+		return false;
+	hm_wxss_string strValue = _Trim( *pstrValue );
+	if ( strValue.empty() )
+		return true;
+	if ( _OneBinding( strValue ) ) {
+		hm_js_value v;
+		return hm_wxss_expr_eval( strValue.c_str() + 2, strValue.size() - 4, scope, v ) && v.IsTruthy();
+	}
+	if ( strValue == _T( "false" ) )
+		return false;
+	return !hm_wxss_interp( strValue.c_str(), scope ).empty();
+}
+
+// a numeric attribute and its default ( scroll-view thresholds, an input's
+// maxlength ): absent, empty or not a number = the default
+static double _AttrNumber( const hm_css_node* pNode, const TCHAR* szName, const hm_wxss_scope& scope, double dDefault ) {
+	hm_js_value v;
+	if ( !_AttrValue( pNode, szName, scope, v ) || v.IsUndefined() )
+		return dDefault;
+	const double d = v.ToNumber();
+	return ( d == d ) ? d : dDefault;
+}
+
+// a text attribute and its default ( an input's type / confirm-type ):
+// absent, empty or undefined = the default
+static void _AttrText( const hm_css_node* pNode, const TCHAR* szName, const hm_wxss_scope& scope,
+                       hm_wxss_string& strOut, const TCHAR* szDefault ) {
+	hm_js_value v;
+	strOut = ( _AttrValue( pNode, szName, scope, v ) && !v.ToString().empty() ) ? v.ToString() : szDefault;
+}
+
+static void _SplitClasses( const hm_wxss_string& strCls, std::vector< hm_wxss_string >& containerCls ) {
+	containerCls.clear();
+	size_t a = 0;
+	while ( a < strCls.size() ) {
+		size_t b = strCls.find_first_of( _T( " \t\r\n" ), a );
+		if ( b == hm_wxss_string::npos )
+			b = strCls.size();
+		if ( b > a )
+			containerCls.push_back( strCls.substr( a, b - a ) );
+		a = b + 1;
+	}
+}
+
+// the inline style with its bindings evaluated; a declaration left without a
+// value ( "color: {{c}}" ) is dropped
+static hm_wxss_string _BoundStyle( const hm_wxss_string& strTpl, const hm_wxss_scope& scope ) {
+	hm_wxss_string strOut;
+	hm_wxss_string strIn = hm_wxss_interp( strTpl.c_str(), scope );
+	size_t a = 0;
+	while ( a < strIn.size() ) {
+		size_t b = strIn.find( _T( ';' ), a );
+		if ( b == hm_wxss_string::npos )
+			b = strIn.size();
+		hm_wxss_string strDecl = _Trim( strIn.substr( a, b - a ) );
+		a = b + 1;
+		size_t c = strDecl.find( _T( ':' ) );
+		if ( c == hm_wxss_string::npos || _Trim( strDecl.substr( c + 1 ) ).empty() )
+			continue;
+		if ( !strOut.empty() )
+			strOut += _T( "; " );
+		strOut += strDecl;
+	}
+	return strOut;
+}
+
+// the dataset of an element: its data-* attributes evaluated, as the JSON an
+// event carries. WeChat's key rules: lowercased, a hyphen upper-cases the
+// next letter ( data-element-type -> elementType, data-elementType -> elementtype )
+static void _BindDataset( hm_css_node* pNode, const hm_wxss_scope& scope ) {
+	hm_js_value ds;
+	bool bAny = false;
+	for ( std::map< hm_wxss_string, hm_wxss_string >::const_iterator it = pNode->m_mapAttrs.begin();
+	      it != pNode->m_mapAttrs.end(); ++it ) {
+		if ( it->first.compare( 0, 5, _T( "data-" ) ) != 0 )
+			continue;
+		if ( !bAny ) {
+			ds.SetObject();
+			bAny = true;
+		}
+		hm_wxss_string strKey;
+		bool bUpper = false;
+		for ( size_t c = 5; c < it->first.size(); ++c ) {
+			TCHAR ch = it->first[ c ];
+			if ( ch == _T( '-' ) ) {
+				bUpper = true;
+				continue;
+			}
+			if ( ch >= _T( 'A' ) && ch <= _T( 'Z' ) )
+				ch = (TCHAR)( ch - _T( 'A' ) + _T( 'a' ) );   // upper-case turns lower-case first
+			if ( bUpper && ch >= _T( 'a' ) && ch <= _T( 'z' ) )
+				ch = (TCHAR)( ch - _T( 'a' ) + _T( 'A' ) );
+			bUpper = false;
+			strKey += ch;
+		}
+		hm_js_value v;
+		if ( _AttrValue( pNode, it->first.c_str(), scope, v ) )
+			( *ds.ObjectSet( strKey ) ) = v;
+	}
+	pNode->m_strDataset = bAny ? hm_js_to_json( ds ) : hm_wxss_string();
+}
+
+// an event binding's attribute name: bind / catch / mut-bind / capture-bind /
+// capture-catch, the ":" before the event name optional and outdated ( bindtap
+// is bind:tap )
+static bool _ParseEventAttr( const hm_wxss_string& strName, hm_wxss_string& strEvent,
+                             bool& bCatch, bool& bMut, bool& bCapture ) {
+	bCatch = bMut = bCapture = false;
+	size_t n = 0;
+	if ( strName.compare( 0, 8, _T( "capture-" ) ) == 0 ) {
+		bCapture = true;
+		n = 8;
+	}
+	if ( strName.compare( n, 4, _T( "mut-" ) ) == 0 ) {
+		bMut = true;
+		n += 4;
+	}
+	if ( strName.compare( n, 5, _T( "catch" ) ) == 0 )
+		bCatch = true;
+	else if ( strName.compare( n, 4, _T( "bind" ) ) == 0 )
+		n += 4;
+	else
+		return false;
+	if ( bCatch )
+		n += 5;
+	if ( n < strName.size() && strName[ n ] == _T( ':' ) )
+		n++;
+	strEvent = strName.substr( n );
+	return !strEvent.empty();
+}
+
+// the event listeners of an element the way WeChat ( exparser, measured in
+// its devtools ) keeps them: ONE per event and phase. the bindings apply in
+// attribute-name order, a later one replaces the handler's name while the
+// first one's kind ( catch / mut-bind ) stays. the name is bound like any
+// attribute and taken as written ( it may be chosen by the data, it is never
+// trimmed ); an empty first name registers nothing
+static void _BindHandlers( hm_css_node* pNode, const hm_wxss_scope& scope ) {
+	std::vector< hm_css_handler >& container = pNode->m_containerHandlers;
+	container.clear();
+	for ( std::map< hm_wxss_string, hm_wxss_string >::const_iterator it = pNode->m_mapAttrs.begin();
+	      it != pNode->m_mapAttrs.end(); ++it ) {
+		hm_css_handler h;
+		if ( !_ParseEventAttr( it->first, h.m_strEvent, h.m_bCatch, h.m_bMut, h.m_bCapture ) )
+			continue;
+		hm_js_value v;
+		_AttrValue( pNode, it->first.c_str(), scope, v );
+		size_t i = 0;
+		while ( i < container.size()
+		        && ( container[ i ].m_strEvent != h.m_strEvent || container[ i ].m_bCapture != h.m_bCapture ) )
+			++i;
+		if ( i == container.size() ) {
+			h.m_strHandler = v.ToString();
+			if ( h.m_strHandler.empty() )
+				continue;
+			container.push_back( h );
+		} else {
+			container[ i ].m_strHandler = v.ToString();
+		}
+	}
+}
+
+// the attributes of a component usage that are no prop: the look of the host
+// node itself, slot placement, events, the dataset
+static bool _IsPropName( const hm_wxss_string& strName ) {
+	static const TCHAR* s_arySkip[] = { _T( "class" ), _T( "style" ), _T( "hidden" ), _T( "slot" ), _T( "id" ) };
+	hm_wxss_string strEvent;
+	bool bCatch, bMut, bCapture;
+	if ( strName.compare( 0, 3, _T( "wx:" ) ) == 0 || strName.compare( 0, 5, _T( "data-" ) ) == 0
+	     || _ParseEventAttr( strName, strEvent, bCatch, bMut, bCapture ) )
+		return false;
+	for ( int i = 0; i < 5; ++i ) {
+		if ( strName == s_arySkip[ i ] )
+			return false;
+	}
+	return true;
+}
+
+// what a bind pass hands on: where the numbers of the elements that leave
+// the tree go, for the owner of their engine objects
+struct _BindCtx {
+	std::vector< unsigned int >* m_pIdsGone;
+};
+
+static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _BindCtx& ctx );
+
+// loop instances are numbered as they are cloned, never reused ( a page
+// skin is the only skin of its process )
+static unsigned int _NextLoopId() {
+	static unsigned int s_uNext = HM_WCMP_ID_LOOP_BASE;
+	return s_uNext++;
+}
+
+// an element the engine keeps a keelobj and a surface for
+static bool _HasEngineBox( const hm_css_node* pNode ) {
+	return !pNode->m_bTransparent && !pNode->m_bLoopTpl;
+}
+
+// the numbers of a subtree that leaves the tree
+static void _ForgetIds( hm_css_node* pNode, _BindCtx& ctx ) {
+	if ( pNode->m_uId && ctx.m_pIdsGone )
+		ctx.m_pIdsGone->push_back( pNode->m_uId );
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+		_ForgetIds( pNode->m_containerChildren[ i ], ctx );
+}
+
+static void _AssignLoopIds( hm_css_node* pNode ) {
+	if ( _HasEngineBox( pNode ) )
+		pNode->m_uId = _NextLoopId();
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+		_AssignLoopIds( pNode->m_containerChildren[ i ] );
+}
+
+static hm_css_node::container_type::iterator _ChildPos( hm_css_node* pParent, hm_css_node* pKid ) {
+	return std::find( pParent->m_containerChildren.begin(), pParent->m_containerChildren.end(), pKid );
+}
+
+// wx:for: the template stays in the tree and is never rendered; one clone of
+// its subtree per item sits before it. while the item count holds the clones
+// are kept and only bound anew - the engine objects are not churned - else
+// the tail grows or goes ( no key diff: item i is instance i )
+static void _ExpandLoop( hm_css_node* pTpl, hm_wxss_scope& scope, _BindCtx& ctx ) {
+	hm_js_value vList;
+	_AttrValue( pTpl, _T( "wx:for" ), scope, vList );
+	const bool bArr = ( vList.GetType() == hm_js_value::ARRAY );
+	const bool bStr = ( vList.GetType() == hm_js_value::STRING );   // WeChat: a string loops over its characters
+	const bool bObj = ( vList.GetType() == hm_js_value::OBJECT );   // ... an object over its key-value pairs
+	const bool bNum = ( vList.GetType() == hm_js_value::NUMBER );   // ... a number that many times, the item being the index
+	size_t nCount = 0;
+	if ( bArr || bStr )
+		nCount = vList.Size();
+	else if ( bObj )
+		nCount = vList.GetObject().size();
+	else if ( bNum ) {
+		const double dN = vList.ToNumber();
+		if ( dN >= 1.0 && dN < 1.0e6 )
+			nCount = (size_t)dN;
+	}
+	const hm_wxss_string strList = bStr ? vList.ToString() : hm_wxss_string();
+	const hm_wxss_string* pstrItem = _Attr( pTpl, _T( "wx:for-item" ) );
+	const hm_wxss_string* pstrIndex = _Attr( pTpl, _T( "wx:for-index" ) );
+	const hm_wxss_string strItem = ( pstrItem && !pstrItem->empty() ) ? _Trim( *pstrItem ) : _T( "item" );
+	const hm_wxss_string strIndex = ( pstrIndex && !pstrIndex->empty() ) ? _Trim( *pstrIndex ) : _T( "index" );
+	//
+	hm_css_node::container_type& kids = pTpl->m_pParent->m_containerChildren;
+	std::vector< hm_css_node* >& ins = pTpl->m_containerInstances;
+	while ( ins.size() > nCount ) {   // fewer items: the tail goes
+		hm_css_node* pDead = ins.back();
+		_ForgetIds( pDead, ctx );
+		kids.erase( _ChildPos( pTpl->m_pParent, pDead ) );
+		delete pDead;
+		ins.pop_back();
+	}
+	while ( ins.size() < nCount ) {   // more items: a clone joins before the template
+		hm_css_node* pIns = pTpl->Clone();
+		pIns->m_bLoopIns = true;
+		pIns->m_bLoopTpl = false;
+		pIns->m_pParent = pTpl->m_pParent;
+		_AssignLoopIds( pIns );
+		kids.insert( _ChildPos( pTpl->m_pParent, pTpl ), pIns );
+		ins.push_back( pIns );
+	}
+	for ( size_t i = 0; i < ins.size(); ++i ) {   // every instance gets its item / index
+		hm_css_node* pIns = ins[ i ];
+		if ( !pIns->m_pLoopFrame )
+			pIns->m_pLoopFrame = new hm_js_value();
+		pIns->m_pLoopFrame->SetObject();
+		hm_js_value* pItem = pIns->m_pLoopFrame->ObjectSet( strItem );
+		hm_js_value* pIndex = pIns->m_pLoopFrame->ObjectSet( strIndex );
+		if ( bArr ) {
+			*pItem = *vList.Index( i );
+			pIndex->SetNumber( (double)i );
+		} else if ( bStr ) {
+			pItem->SetString( strList.substr( i, 1 ) );
+			pIndex->SetNumber( (double)i );
+		} else if ( bObj ) {
+			const hm_js_value::member_type& member = vList.GetObject()[ i ];
+			*pItem = *member.second;
+			pIndex->SetString( member.first );
+		} else {
+			pItem->SetNumber( (double)i );
+			pIndex->SetNumber( (double)i );
+		}
+		_BindNode( pIns, scope, false, ctx );
+	}
+}
+
+// the children of one element, in two passes: slot content is bound in the
+// scope given ( the PAGE's - it was written there ), the rest in the frame
+// the component pushes. the wx:if / elif / else chains run per pass; a loop
+// template is expanded in place and ends a chain
+static void _BindChildren( hm_css_node* pParent, hm_wxss_scope& scope, bool bSlot, _BindCtx& ctx ) {
+	bool bChain = false, bChainTaken = false;
+	for ( size_t i = 0; i < pParent->m_containerChildren.size(); ++i ) {
+		hm_css_node* pKid = pParent->m_containerChildren[ i ];
+		if ( pKid->m_bFromSlot != bSlot )
+			continue;
+		if ( pKid->m_bLoopIns )
+			continue;   // bound with its template
+		if ( pKid->m_bLoopTpl ) {
+			const size_t nBefore = pParent->m_containerChildren.size();
+			pKid->m_bHidden = true;
+			_ExpandLoop( pKid, scope, ctx );
+			i += pParent->m_containerChildren.size() - nBefore;   // the clones sit before the template
+			bChain = false;
+			continue;
+		}
+		bool bHide = false;
+		if ( _Attr( pKid, _T( "wx:if" ) ) ) {
+			bHide = !_AttrTruth( pKid, _T( "wx:if" ), scope );
+			bChain = true;
+			bChainTaken = !bHide;
+		} else if ( bChain && _Attr( pKid, _T( "wx:else" ) ) ) {
+			bHide = bChainTaken;
+			bChain = false;
+		} else if ( bChain && _Attr( pKid, _T( "wx:elif" ) ) ) {
+			bHide = bChainTaken || !_AttrTruth( pKid, _T( "wx:elif" ), scope );
+			bChainTaken = bChainTaken || !bHide;
+		} else {
+			bChain = false;   // a plain element ends the chain
+		}
+		_BindNode( pKid, scope, bHide, ctx );
+	}
+}
+
+static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _BindCtx& ctx ) {
+	// a loop instance's own attributes see its item / index
+	const bool bLoopScope = ( pNode->m_bLoopIns && pNode->m_pLoopFrame != NULL );
+	if ( bLoopScope )
+		scope.Push( pNode->m_pLoopFrame );
+	if ( pNode->m_bLoopIns && _Attr( pNode, _T( "wx:if" ) ) )
+		bHide = !_AttrTruth( pNode, _T( "wx:if" ), scope );   // wx:for + wx:if on one element: the item decides
+	hm_js_value v;
+	if ( _AttrValue( pNode, _T( "class" ), scope, v ) )
+		_SplitClasses( v.ToString(), pNode->m_containerCls );
+	else
+		pNode->m_containerCls.clear();
+	const hm_wxss_string* pstrStyle = _Attr( pNode, _T( "style" ) );
+	pNode->m_strStyle = pstrStyle ? _BoundStyle( *pstrStyle, scope ) : hm_wxss_string();
+	pNode->m_strSrc = _AttrValue( pNode, _T( "src" ), scope, v ) ? v.ToString() : hm_wxss_string();
+	pNode->m_strPlaceholder = _AttrValue( pNode, _T( "placeholder" ), scope, v ) ? v.ToString() : hm_wxss_string();
+	// the ends are trimmed like a css line box trims them ( a binding that
+	// renders nothing must not leave its surrounding space behind )
+	pNode->m_strText = _Trim( hm_wxss_interp( pNode->m_strTextTpl.c_str(), scope ) );
+	if ( pNode->m_strTag == _T( "input" ) ) {
+		// an input shows what the user typed, else its value, else the
+		// placeholder. the typed text goes only when the bound value changes
+		// ( WeChat keeps what was typed across re-renders )
+		hm_js_value vValue;
+		hm_wxss_string strValue;
+		if ( _AttrValue( pNode, _T( "value" ), scope, vValue ) )
+			strValue = vValue.ToString();
+		if ( strValue != pNode->m_strBoundValue ) {
+			pNode->m_strBoundValue = strValue;
+			pNode->m_bTyped = false;   // a new value from the data replaces what the user typed
+		}
+		hm_wxss_string strShown = pNode->m_bTyped ? pNode->m_strTypedValue : strValue;
+		pNode->m_bPlaceholder = strShown.empty() && !pNode->m_strPlaceholder.empty();
+		pNode->m_strText = pNode->m_bPlaceholder ? pNode->m_strPlaceholder : strShown;
+		pNode->m_nMaxLength = (int)_AttrNumber( pNode, _T( "maxlength" ), scope, 140.0 );
+		_AttrText( pNode, _T( "type" ), scope, pNode->m_strInputType, _T( "text" ) );
+		_AttrText( pNode, _T( "confirm-type" ), scope, pNode->m_strConfirmType, _T( "done" ) );
+	}
+	pNode->m_bHidden = bHide || _AttrTruth( pNode, _T( "hidden" ), scope );
+	pNode->m_bDisabled = _DisabledKind( pNode->m_strTag ) != 0 && _AttrTruth( pNode, _T( "disabled" ), scope );
+	pNode->m_bNoTap = _DisabledKind( pNode->m_strTag ) == 2 && pNode->m_bDisabled;
+	pNode->m_dLowerThreshold = _AttrNumber( pNode, _T( "lower-threshold" ), scope, 50.0 );   // WeChat's defaults
+	pNode->m_dUpperThreshold = _AttrNumber( pNode, _T( "upper-threshold" ), scope, 50.0 );
+	pNode->m_bScrollY = _AttrTruth( pNode, _T( "scroll-y" ), scope );
+	_BindDataset( pNode, scope );
+	_BindHandlers( pNode, scope );
+	// a component's props: the usage attributes evaluated in the enclosing
+	// scope, the frame of its own markup
+	if ( pNode->m_bHost ) {
+		if ( !pNode->m_pFrame )
+			pNode->m_pFrame = new hm_js_value();
+		pNode->m_pFrame->SetObject();
+		for ( std::map< hm_wxss_string, hm_wxss_string >::const_iterator it = pNode->m_mapAttrs.begin();
+		      it != pNode->m_mapAttrs.end(); ++it ) {
+			if ( !_IsPropName( it->first ) )
+				continue;
+			hm_js_value prop;
+			if ( _AttrValue( pNode, it->first.c_str(), scope, prop ) )
+				( *pNode->m_pFrame->ObjectSet( it->first ) ) = prop;
+		}
+	}
+	_BindChildren( pNode, scope, true, ctx );
+	if ( pNode->m_pFrame )
+		scope.Push( pNode->m_pFrame );
+	_BindChildren( pNode, scope, false, ctx );
+	if ( pNode->m_pFrame )
+		scope.Pop();
+	if ( bLoopScope )
+		scope.Pop();
+}
+
+static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,
+                      double dblDesignWidth, double dblViewportH, _BindCtx& ctx ) {
+	hm_wxss_scope scope;
+	scope.Push( pData );
+	_BindNode( pRoot, scope, false, ctx );
+	if ( pSheet ) {
+		hm_wxss_compute( *pSheet, pRoot, dblDesignWidth, dblViewportH );
+		hm_wxss_compute_states( *pSheet, pRoot, dblDesignWidth, dblViewportH );
+	}
+}
+
+bool HMLIB_API hm_wcmp_bind_tree( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,
+                                  double dblDesignWidth, double dblViewportH ) {
+	if ( !pRoot )
+		return false;
+	std::vector< unsigned int > idsGone;   // a scratch tree: nobody owns engine objects for it
+	_BindCtx ctx;
+	ctx.m_pIdsGone = &idsGone;
+	_RunBind( pRoot, pSheet, pData, dblDesignWidth, dblViewportH, ctx );
+	return true;
+}
+
+bool HMLIB_API hm_wcmp_node_shown( const hm_css_node* pNode ) {
+	for ( const hm_css_node* p = pNode; p; p = p->m_pParent ) {
+		if ( p->m_bHidden )
+			return false;
+	}
+	return pNode != NULL;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// hm_wcmp_doc
+hm_wcmp_doc::hm_wcmp_doc()
+: m_pRoot( NULL )
+, m_nStaticIds( 0 )
+, m_dDesignWidth( HM_WCMP_DESIGN_WIDTH )
+, m_dDesignHeight( HM_WCMP_DESIGN_HEIGHT ) {
+	m_data.SetObject();
+}
+
+hm_wcmp_doc::~hm_wcmp_doc() {
+	delete m_pRoot;
+}
+
+// the static elements are numbered once, in document order; loop instances
+// carry numbers of their own and never shift them
+static void _AssignStaticIds( hm_css_node* pNode, size_t& nCount ) {
+	if ( _HasEngineBox( pNode ) )
+		pNode->m_uId = HM_WCMP_KEELOBJID_BASE + (unsigned int)nCount++;
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+		_AssignStaticIds( pNode->m_containerChildren[ i ], nCount );
+}
+
+bool hm_wcmp_doc::load( const TCHAR* szPagePath ) {
+	hm_wxml_page page;
+	if ( !hm_wxml_load_page( szPagePath, page ) )
+		return false;
+	m_strPageDir = page.m_strPageDir;
+	m_strRoot = page.m_strRoot;
+	hm_wxss_parse( s_szBuiltinWxss, m_sheet, hm_wxss_origin( 0, true, true ) );   // the builtin styles are never gated
+	for ( size_t i = 0; i < page.m_styles.size(); ++i )
+		hm_wxss_parse( page.m_styles[ i ].m_strText.c_str(), m_sheet, hm_wxss_origin( page.m_styles[ i ].m_uScope, page.m_styles[ i ].m_bShared ) );
+	m_pRoot = new hm_css_node();
+	m_pRoot->m_strTag = _T( "page" );
+	if ( !hm_wxml_parse( page.m_strMarkup.c_str(), m_pRoot, page.m_ctx, 0, page.m_bPageAcceptShared ) )
+		::OutputDebugString( _T( "hmskin: page markup is not balanced, the rest of it is used as parsed.\n" ) );
+	size_t nCount = 0;
+	_AssignStaticIds( m_pRoot, nCount );
+	m_nStaticIds = nCount;
+	bind();
+	return true;
+}
+
+void hm_wcmp_doc::bind() {
+	_BindCtx ctx;
+	ctx.m_pIdsGone = &m_idsGone;
+	_RunBind( m_pRoot, &m_sheet, &m_data, m_dDesignWidth, m_dDesignHeight, ctx );
+	reindex();
+}
+
+bool hm_wcmp_doc::setData( const TCHAR* szJson, hm_wxss_string* pstrError ) {
+	hm_js_value patch;
+	if ( !hm_js_parse_json( szJson, patch, pstrError ) )
+		return false;
+	if ( patch.GetType() != hm_js_value::OBJECT ) {
+		if ( pstrError )
+			*pstrError = _T( "setData: the payload is not a JSON object" );
+		return false;
+	}
+	const hm_js_value::object_type& obj = patch.GetObject();
+	for ( size_t i = 0; i < obj.size(); ++i )
+		hm_js_path_set( m_data, obj[ i ].first.c_str(), obj[ i ].second );
+	return true;
+}
+
+hm_wxss_string hm_wcmp_doc::resolvePath( const hm_wxss_string& strSrc ) const {
+	if ( !strSrc.empty() && ( strSrc[ 0 ] == _T( '/' ) || strSrc[ 0 ] == _T( '\\' ) ) )
+		return m_strRoot + strSrc.substr( 1 );
+	return m_strPageDir + strSrc;
+}
+
+// pre-order: the page root first, every parent before its children
+static void _IndexNodes( hm_css_node* pNode, std::vector< hm_css_node* >& nodes,
+                         std::map< unsigned int, hm_css_node* >& mapIds ) {
+	nodes.push_back( pNode );
+	if ( pNode->m_uId )
+		mapIds[ pNode->m_uId ] = pNode;
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+		_IndexNodes( pNode->m_containerChildren[ i ], nodes, mapIds );
+}
+
+void hm_wcmp_doc::reindex() {
+	m_nodes.clear();
+	m_mapIds.clear();
+	if ( m_pRoot )
+		_IndexNodes( m_pRoot, m_nodes, m_mapIds );
+}
+
+hm_css_node* hm_wcmp_doc::findNode( unsigned int uId ) const {
+	std::map< unsigned int, hm_css_node* >::const_iterator it = m_mapIds.find( uId );
+	return ( it != m_mapIds.end() ) ? it->second : NULL;
+}
+
+bool hm_wcmp_doc::isNodeId( unsigned int uId ) const {
+	if ( uId >= HM_WCMP_ID_LOOP_BASE )
+		return true;   // a loop instance's number
+	return ( uId >= HM_WCMP_KEELOBJID_BASE ) && ( uId - HM_WCMP_KEELOBJID_BASE < m_nStaticIds );
+}
+
+void hm_wcmp_doc::takeGoneIds( std::vector< unsigned int >& ids ) {
+	ids.clear();
+	ids.swap( m_idsGone );
+}

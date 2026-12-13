@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "win\wcmp\hm_wxss.h"
+#include "win\wcmp\hm_wxss_expr.h"   // hm_css_node owns its scope frame
 #include <math.h>
 #include <assert.h>
 #include <algorithm>
@@ -54,9 +55,23 @@ void hm_css_style::Reset() {
 hm_css_node::hm_css_node()
 : m_bScrollY( false )
 , m_bHost( false )
+, m_uScope( 0 ), m_bAcceptShared( true ), m_uHostOf( 0 )
+, m_bTransparent( false )
+, m_bFromSlot( false )
+, m_bLoopTpl( false )
+, m_bLoopIns( false )
 , m_pParent( NULL )
+, m_uId( 0 )
+, m_bHidden( false )
+, m_bDisabled( false )
+, m_bNoTap( false )
+, m_dLowerThreshold( 0.0 ), m_dUpperThreshold( 0.0 )
+, m_bTyped( false ), m_bPlaceholder( false ), m_nMaxLength( 140 )
+, m_pFrame( NULL )
+, m_pLoopFrame( NULL )
 , m_dX( 0.0 ), m_dY( 0.0 ), m_dW( 0.0 ), m_dH( 0.0 )
 , m_dContentW( 0.0 ), m_dContentH( 0.0 )
+, m_dViewportH( 0.0 ), m_dScrollTop( 0.0 )
 , m_pUser( NULL ) {
 }
 
@@ -64,6 +79,33 @@ hm_css_node::~hm_css_node() {
 	for ( size_t i = 0; i < m_containerChildren.size(); ++i )
 		delete m_containerChildren[ i ];
 	m_containerChildren.clear();
+	delete m_pFrame;
+	delete m_pLoopFrame;
+}
+
+// a wx:for instance: the same markup again - attributes and text templates
+// as written, no bound state, no frames, no engine number. loop instances
+// below are not copied: their templates expand anew
+hm_css_node* hm_css_node::Clone() const {
+	hm_css_node* pCopy = new hm_css_node();
+	pCopy->m_strTag = m_strTag;
+	pCopy->m_mapAttrs = m_mapAttrs;
+	pCopy->m_strTextTpl = m_strTextTpl;
+	pCopy->m_bHost = m_bHost;
+	pCopy->m_uScope = m_uScope;
+	pCopy->m_bAcceptShared = m_bAcceptShared;
+	pCopy->m_uHostOf = m_uHostOf;
+	pCopy->m_bTransparent = m_bTransparent;
+	pCopy->m_bFromSlot = m_bFromSlot;
+	pCopy->m_bLoopTpl = m_bLoopTpl;
+	for ( size_t i = 0; i < m_containerChildren.size(); ++i ) {
+		if ( m_containerChildren[ i ]->m_bLoopIns )
+			continue;
+		hm_css_node* pKid = m_containerChildren[ i ]->Clone();
+		pKid->m_pParent = pCopy;
+		pCopy->m_containerChildren.push_back( pKid );
+	}
+	return pCopy;
 }
 
 hm_css_node* hm_css_node::AddChild() {
@@ -248,11 +290,16 @@ static bool _ParseSelector( const hm_wxss_string& str, hm_wxss_selector& sel ) {
 	return true;
 }
 
-static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& part ) {
+static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& part, unsigned int uScope ) {
 	if ( !part.m_strTag.empty() && pNode->m_strTag != part.m_strTag )
 		return false;
-	if ( part.m_bHost && !pNode->m_bHost )
-		return false;
+	if ( part.m_bHost ) {
+		// ":host" = the node the stylesheet's component is hosted on; the
+		// page's own ":host" is the page root
+		const bool bHost = pNode->m_bHost ? ( pNode->m_uHostOf == uScope ) : ( uScope == 0 && !pNode->m_pParent );
+		if ( !bHost )
+			return false;
+	}
 	for ( size_t i = 0; i < part.m_containerCls.size(); ++i ) {
 		if ( !pNode->HasClass( part.m_containerCls[ i ] ) )
 			return false;
@@ -260,15 +307,21 @@ static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& pa
 	return true;
 }
 
+// the one place a rule meets a node: first how far the selector reaches,
+// then what it selects
 static bool _MatchSelector( const hm_css_node* pNode, const hm_wxss_selector& sel ) {
 	if ( sel.m_containerParts.empty() )
 		return false;
-	if ( !_MatchCompound( pNode, sel.m_containerParts.back() ) )
+	if ( sel.m_eReach == HM_WXSS_REACH_SCOPED && pNode->m_uScope != sel.m_uScope )
+		return false;
+	if ( sel.m_eReach == HM_WXSS_REACH_SHARED && !pNode->m_bAcceptShared )
+		return false;
+	if ( !_MatchCompound( pNode, sel.m_containerParts.back(), sel.m_uScope ) )
 		return false;
 	// ancestors, right to left
 	const hm_css_node* pAnc = pNode->m_pParent;
 	for ( int i = (int)sel.m_containerParts.size() - 2; i >= 0; --i ) {
-		while ( pAnc && !_MatchCompound( pAnc, sel.m_containerParts[ i ] ) )
+		while ( pAnc && !_MatchCompound( pAnc, sel.m_containerParts[ i ], sel.m_uScope ) )
 			pAnc = pAnc->m_pParent;
 		if ( !pAnc )
 			return false;
@@ -834,7 +887,7 @@ static void _SkipAtRule( const hm_wxss_string& src, size_t& pos, hm_wxss_sheet& 
 	pos = ( i < src.size() ) ? i + 1 : src.size();
 }
 
-bool HMLIB_API hm_wxss_parse( const TCHAR* szText, hm_wxss_sheet& sheet ) {
+bool HMLIB_API hm_wxss_parse( const TCHAR* szText, hm_wxss_sheet& sheet, const hm_wxss_origin& origin ) {
 	if ( !szText )
 		return false;
 	hm_wxss_string src;
@@ -876,10 +929,17 @@ bool HMLIB_API hm_wxss_parse( const TCHAR* szText, hm_wxss_sheet& sheet ) {
 		_SplitTopLevel( selText, _T(','), sels );
 		for ( size_t k = 0; k < sels.size(); ++k ) {
 			hm_wxss_selector sel;
-			if ( _ParseSelector( sels[ k ], sel ) )
+			if ( _ParseSelector( sels[ k ], sel ) ) {
+				sel.m_uScope = origin.m_uScope;
+				bool bClassed = false;   // a tag-name selector is not subject to the isolation
+				for ( size_t c = 0; c < sel.m_containerParts.size() && !bClassed; ++c )
+					bClassed = !sel.m_containerParts[ c ].m_containerCls.empty();
+				sel.m_eReach = ( origin.m_bAlways || !bClassed ) ? HM_WXSS_REACH_ALWAYS
+				             : ( origin.m_bShared ? HM_WXSS_REACH_SHARED : HM_WXSS_REACH_SCOPED );
 				rule.m_containerSelectors.push_back( sel );
-			else
+			} else {
 				sheet.m_containerDiagnostics.push_back( "skipped selector '" + _Narrow( sels[ k ] ) + "'" );
+			}
 		}
 		_ParseDeclarations( body, rule.m_containerDecls );
 		if ( !rule.m_containerSelectors.empty() && !rule.m_containerDecls.empty() )
@@ -1001,6 +1061,7 @@ static COLORREF _OverBlack( COLORREF clr, double dBlack ) {
 }
 
 static void _ComputeStates( const hm_wxss_sheet& sheet, hm_css_node* pNode, double dblDesignWidth, double dblViewportH ) {
+	pNode->m_stateStyles.clear();   // rebuilt by every bind pass
 	if ( pNode->m_strTag == _T( "button" ) ) {
 		const hm_css_style& s = pNode->m_style;
 		hm_css_style sPressed, sDisabled;

@@ -117,6 +117,17 @@ public:
 	virtual hm_wndmsgprocessor_i* _createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot );
 };
 //
+// page skins only ( doc/WCMP.md step 3 ): the page controller on the page root
+class hm_wmp_page_loader : public hm_wmp_loader_base {
+public:
+	hm_wmp_page_loader();
+	virtual ~hm_wmp_page_loader();
+
+public:
+	virtual hm_wndmsgprocessor_i* _createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot );
+	virtual hm_wndmsgprocessor_i* _createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot );
+};
+//
 class hm_wmp_movewnd_loader : public hm_wmp_loader_base {
 public:
 	hm_wmp_movewnd_loader();

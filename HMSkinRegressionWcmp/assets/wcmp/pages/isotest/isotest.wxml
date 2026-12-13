@@ -1,0 +1,11 @@
+<!--isotest.wxml - WeChat's styleIsolation through the real loader chain ( doc/WCMP.md 7.6 )-->
+<view class="page">
+  <view class="probe t p-t"/>
+  <view class="probe page-only p-po"/>
+  <view class="probe shared-only p-so"/>
+  <view class="app-only p-ao"/>
+  <view class="probe iso-a-only p-leak"/>
+  <iso-a class="host-a"><view class="probe page-only s-a"/></iso-a>
+  <iso-b class="host-b"/>
+  <iso-c/>
+</view>

@@ -100,15 +100,16 @@ bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_
 	pTextData = new TCHAR[ sizeTextData ];
 	CFuncPack fpkDelBuf( ::gfnDelBuf< TCHAR >, pTextData );
 	_tcscpy_s( pTextData, sizeTextData, pText->m_tstrData.c_str() );
+	const bool bExact = ( pText->m_eTextFlag & hm_uires_text_data::TEXTFLAG_EXACT_ADVANCE ) != 0;
+	const hm_uires_text_data::ENUMALGINMENT eAlign = pText->m_eAlginment;
 	// single-line labels: NoWrap ( never wrap ) and NO LineLimit - a line slightly taller
 	// than a knife-edge rect must still render ( bottom-clipped a pixel );
 	// LineLimit made whole lines vanish at fractional DPI scales.
-	Gdiplus::StringFormat strFormat( bMultiLine ? (Gdiplus::StringFormatFlags)0 : Gdiplus::StringFormatFlagsNoWrap, LANG_NEUTRAL );
-	Gdiplus::SolidBrush brushTextClr( pRawResColor->getGPColor() );
+	Gdiplus::StringFormat strFormat( ( bMultiLine && !bExact ) ? (Gdiplus::StringFormatFlags)0 : Gdiplus::StringFormatFlagsNoWrap, LANG_NEUTRAL );
 	//
-	if ( pText->m_eAlginment == hm_uires_text_data::EALGINMENT_RIGHT ) {
+	if ( eAlign == hm_uires_text_data::EALGINMENT_RIGHT ) {
 		strFormat.SetAlignment( Gdiplus::StringAlignmentFar );
-	} else if ( pText->m_eAlginment == hm_uires_text_data::EALGINMENT_VCENTER ) {
+	} else if ( eAlign == hm_uires_text_data::EALGINMENT_VCENTER ) {
 		strFormat.SetAlignment( Gdiplus::StringAlignmentCenter );
 		// vertical centering needs line alignment; SetAlignment only centers horizontally
 		// ( text used to hug the top of its district in buttons etc. )
@@ -116,6 +117,36 @@ bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_
 	} else {
 		strFormat.SetAlignment( Gdiplus::StringAlignmentNear );
 	}
+	if ( bExact ) {
+		// DrawString starts the pen this far inside its layout rect, and drops
+		// a last glyph whose layout box no longer fits in it ( measured: the
+		// inset is ( px + 2 ) / 6, shifting by it reproduces a driver string's
+		// pixels glyph for glyph, and the box wants the same room again past
+		// the text ). so the rect takes the inset out on its near side and has
+		// all its room on the far one: the pen lands on the district's left
+		// edge, centered and right-aligned text stay relative to the same box
+		const int nPx = (int)pRawResFont->getFontParam().m_uSize;
+		const Gdiplus::REAL rInset = (Gdiplus::REAL)( ( nPx + 2 ) / 6 );
+		const Gdiplus::REAL rRoom = (Gdiplus::REAL)( ( (int)pText->m_tstrData.size() + 2 ) * nPx * 2 );   // two em per glyph
+		if ( eAlign == hm_uires_text_data::EALGINMENT_RIGHT ) {
+			// a quarter px past the edge: GDI+ truncates the pen to whole
+			// pixels, a float hair under the edge would put it a pixel left
+			rcDraw.X = rcDraw.GetRight() + rInset + 0.25f - rRoom;
+			rcDraw.Width = rRoom;
+		} else if ( eAlign == hm_uires_text_data::EALGINMENT_VCENTER ) {
+			rcDraw.X -= rRoom;
+			rcDraw.Width += 2.0f * rRoom;
+		} else {
+			rcDraw.X -= rInset;
+			rcDraw.Width = rRoom;
+		}
+		strFormat.SetFormatFlags( Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsNoClip );
+		if ( pText->m_eTextFlag & hm_uires_text_data::TEXTFLAG_CLIP_BOX ) {
+			// a pixel of room left and right: a glyph's antialiased fringe may reach past the measured advance
+			graph.SetClip( Gdiplus::Rect( rcCanvas.left - 1, rcCanvas.top, rcCanvas.right - rcCanvas.left + 2, rcCanvas.bottom - rcCanvas.top ) );
+		}
+	}
+	Gdiplus::SolidBrush brushTextClr( pRawResColor->getGPColor() );
 //	StringFormatFlags quick reference ( GDI+ docs have the full list ):
 //	  NoWrap    0x00001000   never word-wrap inside the layout rect
 //	  LineLimit 0x00002000   NOT used here - whole lines vanish at fractional

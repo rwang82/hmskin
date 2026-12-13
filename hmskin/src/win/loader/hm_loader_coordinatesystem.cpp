@@ -109,6 +109,8 @@ bool hm_loader_coordinatesystem::load( hm_manifest_wcmp* pManifestData, hm_uiroo
 	hm_rs_wndmark wndMark;
 	wndMark.m_eflag = hm_rs_wndmark::WNDMARK_WNDPROPID;
 	wndMark.m_uWndPropID = pHMUIRoot->m_cfg.m_uPageWndPropId;   // the host's window ( hm_startup_param )
+	if ( pHMUIRoot->m_pCoordSysFactory->getObj( HM_WCMP_CSID ) )
+		return true;   // a re-render visits this load() again: built while the page loaded
 	if ( !pHMUIRoot->m_pWndMark2CSIdTable->bindObjId2WndMark( HM_WCMP_CSID, wndMark ) )
 		return false;
 	if ( !pHMUIRoot->m_pCoordSysFactory->createObj< coordinate_system_hwnd, coordinate_system_hwnd::ENUMCSHTYPE >(

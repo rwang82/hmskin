@@ -302,7 +302,11 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClCompile Include="src\win\wmp\hm_wmp_radio.cpp" />
     <ClCompile Include="src\win\wcmp\hm_wxss.cpp" />
     <ClCompile Include="src\win\wcmp\hm_css_layout.cpp" />
+    <ClCompile Include="src\win\wcmp\hm_css_metrics_dwrite.cpp" />
+    <ClCompile Include="src\win\wcmp\hm_wxss_expr.cpp" />
     <ClCompile Include="src\win\wcmp\hm_wxml.cpp" />
+    <ClCompile Include="src\win\wcmp\hm_wcmp_doc.cpp" />
+    <ClCompile Include="src\win\loader\hm_wcmp_runtime.cpp" />
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -353,6 +357,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClCompile Include="src\win\wmp\hm_wmp_drawtrigger.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_drawtrigger_nca.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_layouttrigger.cpp" />
+    <ClCompile Include="src\win\wmp\hm_wmp_page.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_movewnd.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_popupmenu.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_rootmenu.cpp" />
@@ -431,7 +436,10 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClInclude Include="inc\win\wmp\hm_wmp_static.h" />
     <ClInclude Include="inc\win\wcmp\hm_wxss.h" />
     <ClInclude Include="inc\win\wcmp\hm_css_layout.h" />
+    <ClInclude Include="inc\win\wcmp\hm_wxss_expr.h" />
     <ClInclude Include="inc\win\wcmp\hm_wxml.h" />
+    <ClInclude Include="inc\win\wcmp\hm_wcmp_doc.h" />
+    <ClInclude Include="inc\win\loader\hm_wcmp_runtime.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_bkgnd_nca.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_button.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_button_nca.h" />
@@ -439,6 +447,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClInclude Include="inc\win\wmp\hm_wmp_drawtrigger.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_drawtrigger_nca.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_layouttrigger.h" />
+    <ClInclude Include="inc\win\wmp\hm_wmp_page.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_movewnd.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_popupmenu.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_rootmenu.h" />

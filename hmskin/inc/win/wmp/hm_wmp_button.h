@@ -45,7 +45,7 @@ public:
 	// a button that must not react ( a page skin's "disabled" ): the disabled
 	// state is shown and no click leaves it
 	void setDisabled( BOOL bDisabled );
-	
+
 private:
 	void _doDrawSkin( HDC hDC, const RECT& rcCanvas, ENUMBTNSTATE eBtnState );
 	ENUMBTNSTATE _getCurState();

@@ -33,6 +33,11 @@
 #include "win\wmp\hm_wmp_popupmenu.h"
 #include "win\wmp\hm_wmp_scrollbar.h"
 #include "win\wmp\hm_wmp_msgout.h"
+#include "win\wmp\hm_wmp_page.h"
+#include "win\loader\hm_wcmp_ids.h"
+#include "win\loader\hm_wcmp_runtime.h"
+#include "win\wcmp\hm_wcmp_doc.h"
+#include <vector>
 #include "win\hook_system\hm_hs_apihook.h"
 #include "win\wndctrl_repository\hm_wndctrl_base.h"
 #include "win\resource_system\hm_rs_rawres_base.h"
@@ -396,29 +401,31 @@ HMLIB_API bool hm_keelobj_get_layout_rect( hm_uiroot* pHMUIRoot, unsigned int uK
 //////////////////////////////////////////////////////////////////////////
 // wcmp node lookup by css class ( see hmskin.h ): the page tree hangs off
 // the one layout decoder of its class, then it is a document-order walk.
+// szClass may name several classes separated by spaces - all must be present
 struct hm_wcmp_query_ctx {
-	hm_layoutdecoder_css* m_pDecoder;
-	hm_wxss_string strClass;
+	std::vector< hm_wxss_string > containerCls;
 	int nIndex;
-	hm_layout_obj* m_pLayoutObj;
+	hm_css_node* m_pNode;
 };
 
-static void __cdecl hm_wcmp_find_decoder( hm_keel_obj* pKeelObj, void* pParam ) {
-	hm_layout_obj* pLayout = pKeelObj->getLayoutObj();
-	if ( !pLayout || !pLayout->hasLayoutDecoder() )
-		return;
-	hm_layoutdecoder_css* pDecoder = dynamic_cast< hm_layoutdecoder_css* >( pLayout->getLayoutDecoder() );
-	if ( pDecoder )
-		( ( hm_wcmp_query_ctx* )pParam )->m_pDecoder = pDecoder;
-}
-
+// a hidden subtree ( wx:if not taken, hidden ) is not rendered: not found.
+// a <block> has no box of its own, only its children are found
 static bool hm_wcmp_find_node( hm_css_node* pNode, hm_wcmp_query_ctx* pCtx ) {
-	if ( pNode->HasClass( pCtx->strClass ) ) {
-		if ( pCtx->nIndex == 0 ) {
-			pCtx->m_pLayoutObj = ( hm_layout_obj* )pNode->m_pUser;
-			return true;
+	if ( pNode->m_bHidden )
+		return false;
+	if ( !pNode->m_bTransparent ) {
+		size_t nHit = 0;
+		for ( size_t i = 0; i < pCtx->containerCls.size(); ++i ) {
+			if ( pNode->HasClass( pCtx->containerCls[ i ] ) )
+				++nHit;
 		}
-		--pCtx->nIndex;
+		if ( nHit == pCtx->containerCls.size() && !pCtx->containerCls.empty() ) {
+			if ( pCtx->nIndex == 0 ) {
+				pCtx->m_pNode = pNode;
+				return true;
+			}
+			--pCtx->nIndex;
+		}
 	}
 	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
 		if ( hm_wcmp_find_node( pNode->m_containerChildren[ i ], pCtx ) )
@@ -427,22 +434,94 @@ static bool hm_wcmp_find_node( hm_css_node* pNode, hm_wcmp_query_ctx* pCtx ) {
 	return false;
 }
 
-HMLIB_API bool hm_wcmp_query_rect( hm_uiroot* pHMUIRoot, const TCHAR* szClass, int nIndex, RECT* prc ) {
-	if ( !pHMUIRoot || !pHMUIRoot->m_pKeelObjFactory || !szClass || nIndex < 0 || !prc )
+static bool hm_wcmp_find( hm_uiroot* pHMUIRoot, const TCHAR* szClass, int nIndex, hm_css_node** ppNode ) {
+	if ( !ppNode || !pHMUIRoot || !pHMUIRoot->m_pKeelObjFactory || !szClass || nIndex < 0 )
 		return false;
 	hm_wcmp_query_ctx ctx;
-	ctx.m_pDecoder = NULL;
-	ctx.strClass = szClass;
 	ctx.nIndex = nIndex;
-	ctx.m_pLayoutObj = NULL;
-	pHMUIRoot->m_pKeelObjFactory->enumObjs( hm_wcmp_find_decoder, &ctx );
-	if ( !ctx.m_pDecoder || !ctx.m_pDecoder->m_pCssRoot )
+	ctx.m_pNode = NULL;
+	// the class list: separated by whitespace
+	for ( const TCHAR* p = szClass; *p; ) {
+		while ( *p == _T( ' ' ) || *p == _T( '\t' ) )
+			++p;
+		hm_wxss_string strCls;
+		while ( *p && *p != _T( ' ' ) && *p != _T( '\t' ) )
+			strCls += *p++;
+		if ( !strCls.empty() )
+			ctx.containerCls.push_back( strCls );
+	}
+	if ( ctx.containerCls.empty() )
 		return false;
-	if ( !hm_wcmp_find_node( ctx.m_pDecoder->m_pCssRoot, &ctx ) || !ctx.m_pLayoutObj )
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pHMUIRoot );
+	if ( !pDecoder || !pDecoder->getRoot() )
 		return false;
-	*prc = ctx.m_pLayoutObj->m_rect;
+	if ( !hm_wcmp_find_node( pDecoder->getRoot(), &ctx ) || !ctx.m_pNode )
+		return false;
+	*ppNode = ctx.m_pNode;
 	return true;
 }
+
+HMLIB_API bool hm_wcmp_query_rect( hm_uiroot* pHMUIRoot, const TCHAR* szClass, int nIndex, RECT* prc ) {
+	hm_css_node* pNode = NULL;
+	hm_layout_obj* pLayoutObj = NULL;
+	if ( !prc || !hm_wcmp_find( pHMUIRoot, szClass, nIndex, &pNode ) )
+		return false;
+	pLayoutObj = ( hm_layout_obj* )pNode->m_pUser;
+	if ( !pLayoutObj )
+		return false;
+	*prc = pLayoutObj->m_rect;
+	return true;
+}
+
+HMLIB_API bool hm_wcmp_query_node( hm_uiroot* pHMUIRoot, const TCHAR* szClass, int nIndex, hm_wcmp_node_info* pInfo ) {
+	hm_css_node* pNode = NULL;
+	hm_layout_obj* pLayoutObj = NULL;
+	if ( !pInfo || !hm_wcmp_find( pHMUIRoot, szClass, nIndex, &pNode ) )
+		return false;
+	pLayoutObj = ( hm_layout_obj* )pNode->m_pUser;
+	if ( !pLayoutObj )
+		return false;
+	pInfo->m_rc = pLayoutObj->m_rect;
+	pInfo->m_bDisabled = pNode->m_bDisabled ? TRUE : FALSE;
+	if ( pInfo->m_szText && pInfo->m_nTextMax > 0 ) {
+		int n = (int)pNode->m_strText.size();
+		if ( n >= pInfo->m_nTextMax )
+			n = pInfo->m_nTextMax - 1;
+		_tcsncpy( pInfo->m_szText, pNode->m_strText.c_str(), n );
+		pInfo->m_szText[ n ] = 0;
+	}
+	return true;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// page skins, step 3 ( doc/WCMP.md ): the data. a JSON object whose keys may
+// be data paths ( "parkingList[0].price" ), merged the setData way
+HMLIB_API bool hm_page_set_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson ) {
+	if ( !pHMUIRoot || !szJson )
+		return false;
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pHMUIRoot );
+	if ( !pDecoder || !pDecoder->m_pDoc )
+		return false;
+	if ( !pDecoder->m_pDoc->setData( szJson, NULL ) )
+		return false;
+	// only the data changed: the render itself runs from a posted message,
+	// never inside a mouse message ( a handler may call this synchronously )
+	hm_wmp_page* pPage = dynamic_cast< hm_wmp_page* >( pHMUIRoot->m_pWMPFactory->getObj( HM_WCMP_WMPID_PAGE ) );
+	if ( pPage )
+		pPage->requestRender();
+	return true;
+}
+
+HMLIB_API bool hm_page_input_text( hm_uiroot* pHMUIRoot, const TCHAR* szValue ) {
+	hm_wmp_page* pPage = pHMUIRoot ? dynamic_cast< hm_wmp_page* >( pHMUIRoot->m_pWMPFactory->getObj( HM_WCMP_WMPID_PAGE ) ) : NULL;
+	return pPage ? pPage->inputText( szValue, false ) : false;
+}
+
+HMLIB_API bool hm_page_input_confirm( hm_uiroot* pHMUIRoot, const TCHAR* szValue ) {
+	hm_wmp_page* pPage = pHMUIRoot ? dynamic_cast< hm_wmp_page* >( pHMUIRoot->m_pWMPFactory->getObj( HM_WCMP_WMPID_PAGE ) ) : NULL;
+	return pPage ? pPage->inputText( szValue, true ) : false;
+}
+
 //////////////////////////////////////////////////////////////////////////
 // agent/debug aid: keelobj tree JSON dump ( see hmskin.h ). hand-rolled
 // JSON - the payload is numbers/bools only, no escaping is needed.

@@ -1,0 +1,4 @@
+.croot { padding: 10rpx; }
+.t { background-color: #0000d2; }
+.c-t { width: 160rpx; height: 60rpx; margin: 10rpx; }
+.c-pin { width: 160rpx; height: 60rpx; margin: 10rpx; }

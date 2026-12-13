@@ -4,76 +4,77 @@
 #include <string.h>
 #include <wchar.h>
 #include "win\wcmp\hm_wxml.h"
+#include "win\wcmp\hm_wcmp_doc.h"
 #include "win\hm_win_misc.h"
 #include "json.h"
 #include <vector>
 #include <utility>
 
+// the parser builds STRUCTURE and nothing else: every element goes into the
+// tree, wx:if / hidden / {{ ... }} stay as written in the attributes and
+// the text templates - hm_wcmp_doc::bind decides them against the data.
+// <block> ( and <page-meta> ) become transparent nodes: no box of their own,
+// their children join the parent's flow ( hm_css_layout ).
+
 typedef std::vector< std::pair< hm_wxss_string, hm_wxss_string > > _attrs_type;
-// literal props of a component usage, visible to wx:if inside the component
-typedef std::map< hm_wxss_string, hm_wxss_string > _vars_type;
 // element -> slot name ( the usage's children by their "slot" attr, the
 // component's <slot> elements by their "name" attr; absent = default slot )
 typedef std::map< hm_css_node*, hm_wxss_string > _slots_type;
 
 static void _ParseChildren( const TCHAR* s, size_t& i, size_t n, hm_css_node* pParent, const hm_wxml_ctx& ctx,
-                            _slots_type& slots, const _vars_type* pVars, int nDepth,
-                            const hm_wxss_string& strClose, bool& bError );
+                            _slots_type& slots, int nDepth, const hm_wxss_string& strClose, bool& bError );
 
 static bool _IsSpace( TCHAR c ) {
 	return c == _T( ' ' ) || c == _T( '\t' ) || c == _T( '\r' ) || c == _T( '\n' );
 }
 
-static hm_wxss_string _Trim( const hm_wxss_string& strIn ) {
-	size_t a = 0, b = strIn.size();
-	while ( a < b && _IsSpace( strIn[ a ] ) ) ++a;
-	while ( b > a && _IsSpace( strIn[ b - 1 ] ) ) --b;
-	return strIn.substr( a, b - a );
-}
-
-// "{{...}}" removed, whitespace runs collapsed to one space, ends trimmed
-static hm_wxss_string _StripBindings( const hm_wxss_string& strIn ) {
-	hm_wxss_string strOut;
-	bool bSpace = false;
-	for ( size_t i = 0; i < strIn.size(); ) {
-		if ( strIn.compare( i, 2, _T( "{{" ) ) == 0 ) {
-			size_t j = strIn.find( _T( "}}" ), i + 2 );
-			i = ( j == hm_wxss_string::npos ) ? strIn.size() : j + 2;
-			continue;
-		}
-		TCHAR c = strIn[ i++ ];
-		if ( _IsSpace( c ) ) {
-			bSpace = true;
-			continue;
-		}
-		if ( bSpace && !strOut.empty() )
-			strOut += _T( ' ' );
-		bSpace = false;
-		strOut += c;
-	}
-	return strOut;
-}
-
-// text up to the next '<' ( a few entities decoded, bindings stripped )
+// text up to the next '<' as a TEMPLATE: entities decoded, whitespace runs
+// outside bindings collapsed to one space, the ends trimmed, "{{ ... }}"
+// kept verbatim for bind()
 static hm_wxss_string _ReadText( const TCHAR* s, size_t& i, size_t n ) {
 	static const struct { const TCHAR* m_szName; TCHAR m_c; } s_aryEntity[] = {
 		{ _T( "&nbsp;" ), _T( ' ' ) }, { _T( "&lt;" ), _T( '<' ) }, { _T( "&gt;" ), _T( '>' ) },
 		{ _T( "&quot;" ), _T( '"' ) }, { _T( "&amp;" ), _T( '&' ) } };
-	hm_wxss_string strRaw;
+	hm_wxss_string strOut;
+	bool bSpace = false;
 	while ( i < n && s[ i ] != _T( '<' ) ) {
+		if ( s[ i ] == _T( '{' ) && i + 1 < n && s[ i + 1 ] == _T( '{' ) ) {
+			size_t j = i + 2;
+			while ( j + 1 < n && !( s[ j ] == _T( '}' ) && s[ j + 1 ] == _T( '}' ) ) )
+				++j;
+			size_t e = ( j + 1 < n ) ? j + 2 : n;
+			if ( bSpace && !strOut.empty() )
+				strOut += _T( ' ' );
+			strOut.append( s + i, e - i );
+			bSpace = false;
+			i = e;
+			continue;
+		}
 		size_t k;
 		for ( k = 0; k < 5; ++k ) {
 			size_t len = _tcslen( s_aryEntity[ k ].m_szName );
-			if ( _tcsncmp( s + i, s_aryEntity[ k ].m_szName, len ) == 0 ) {
-				strRaw += s_aryEntity[ k ].m_c;
+			if ( i + len <= n && _tcsncmp( s + i, s_aryEntity[ k ].m_szName, len ) == 0 ) {
+				if ( bSpace && !strOut.empty() )
+					strOut += _T( ' ' );
+				bSpace = false;
+				strOut += s_aryEntity[ k ].m_c;
 				i += len;
 				break;
 			}
 		}
-		if ( k == 5 )
-			strRaw += s[ i++ ];
+		if ( k == 5 ) {
+			TCHAR c = s[ i++ ];
+			if ( _IsSpace( c ) )
+				bSpace = true;
+			else {
+				if ( bSpace && !strOut.empty() )
+					strOut += _T( ' ' );
+				bSpace = false;
+				strOut += c;
+			}
+		}
 	}
-	return _StripBindings( strRaw );
+	return strOut;
 }
 
 // tag / attribute name
@@ -143,58 +144,8 @@ static bool _ParseAttrs( const TCHAR* s, size_t& i, size_t n, _attrs_type& attrs
 	return false;
 }
 
-static const TCHAR* _Attr( const _attrs_type& attrs, const TCHAR* szName ) {
-	for ( size_t i = 0; i < attrs.size(); ++i ) {
-		if ( attrs[ i ].first == szName )
-			return attrs[ i ].second.c_str();
-	}
-	return NULL;
-}
-
-// a bare data field ( "{{loading}}" ): letters, digits, '_' - no operators
-static bool _IsIdentifier( const hm_wxss_string& str ) {
-	if ( str.empty() )
-		return false;
-	for ( size_t i = 0; i < str.size(); ++i ) {
-		TCHAR c = str[ i ];
-		if ( !( ( c >= _T( 'a' ) && c <= _T( 'z' ) ) || ( c >= _T( 'A' ) && c <= _T( 'Z' ) )
-		       || ( c >= _T( '0' ) && c <= _T( '9' ) ) || c == _T( '_' ) ) )
-			return false;
-	}
-	return true;
-}
-
-// decidable without page data: literal true / false, a literal prop of the
-// enclosing component usage, and a data field nobody set yet ( falsy, as in
-// a real page before setData ). every other expression is not decidable.
-static bool _LiteralBool( const hm_wxss_string& strExpr, const _vars_type* pVars, bool& bValue ) {
-	hm_wxss_string str = _Trim( strExpr );
-	if ( str.size() >= 4 && str.compare( 0, 2, _T( "{{" ) ) == 0 && str.compare( str.size() - 2, 2, _T( "}}" ) ) == 0 ) {
-		str = _Trim( str.substr( 2, str.size() - 4 ) );
-		_vars_type::const_iterator it = pVars ? pVars->find( str ) : _vars_type::const_iterator();
-		if ( !pVars || it == pVars->end() ) {
-			if ( _IsIdentifier( str ) ) {
-				bValue = false;
-				return true;
-			}
-			return false;
-		}
-		str = it->second;
-	}
-	if ( str == _T( "true" ) ) { bValue = true; return true; }
-	if ( str == _T( "false" ) ) { bValue = false; return true; }
-	return false;
-}
-
-// a wx:if / wx:elif condition without page data: a literal false ( and an
-// unset bare field ) is false, everything else counts as taken
-static bool _CondTrue( const TCHAR* szExpr, const _vars_type* pVars ) {
-	bool bValue = true;
-	return !( _LiteralBool( szExpr, pVars, bValue ) && !bValue );
-}
-
-// i = just past a rejected open tag; skips the whole element ( nested
-// same-name elements tracked ). false = the file ended inside it.
+// i = just past an open tag; skips the whole element ( nested same-name
+// elements tracked ). false = the file ended inside it.
 static bool _SkipElement( const TCHAR* s, size_t& i, size_t n, const hm_wxss_string& strTag ) {
 	int nDepth = 1;
 	while ( i < n && nDepth > 0 ) {
@@ -223,61 +174,24 @@ static bool _SkipElement( const TCHAR* s, size_t& i, size_t n, const hm_wxss_str
 	return nDepth == 0;
 }
 
-static void _PushClasses( hm_css_node* pNode, const hm_wxss_string& strCls ) {
-	size_t a = 0;
-	while ( a < strCls.size() ) {
-		size_t b = strCls.find( _T( ' ' ), a );
-		if ( b == hm_wxss_string::npos )
-			b = strCls.size();
-		pNode->m_containerCls.push_back( strCls.substr( a, b - a ) );
-		a = b + 1;
-	}
-}
-
-// an inline style with its bindings stripped; declarations left without a
-// value ( "color: {{c}}" -> "color:" ) are dropped
-static hm_wxss_string _CleanStyle( const hm_wxss_string& strStyle ) {
-	hm_wxss_string strOut;
-	hm_wxss_string strIn = _StripBindings( strStyle );
-	size_t a = 0;
-	while ( a < strIn.size() ) {
-		size_t b = strIn.find( _T( ';' ), a );
-		if ( b == hm_wxss_string::npos )
-			b = strIn.size();
-		hm_wxss_string strDecl = _Trim( strIn.substr( a, b - a ) );
-		a = b + 1;
-		size_t c = strDecl.find( _T( ':' ) );
-		if ( c == hm_wxss_string::npos || _Trim( strDecl.substr( c + 1 ) ).empty() )
-			continue;
-		if ( !strOut.empty() )
-			strOut += _T( "; " );
-		strOut += strDecl;
-	}
-	return strOut;
-}
-
 static void _ApplyAttrs( hm_css_node* pNode, const _attrs_type& attrs, _slots_type& slots ) {
 	for ( size_t i = 0; i < attrs.size(); ++i ) {
 		const hm_wxss_string& strName = attrs[ i ].first;
-		const hm_wxss_string& strValue = attrs[ i ].second;
-		pNode->m_mapAttrs[ strName ] = strValue;   // kept as written for the later steps
-		if ( strName == _T( "class" ) ) {
-			_PushClasses( pNode, _StripBindings( strValue ) );
-		} else if ( strName == _T( "style" ) ) {
-			pNode->m_strStyle = _CleanStyle( strValue );
-		} else if ( strName == _T( "src" ) ) {
-			pNode->m_strSrc = _StripBindings( strValue );
-		} else if ( strName == _T( "scroll-y" ) ) {
-			pNode->m_bScrollY = true;
-		} else if ( strName == _T( "placeholder" ) ) {
-			pNode->m_strText = _StripBindings( strValue );
-		} else if ( strName == _T( "slot" ) ) {
-			slots[ pNode ] = strValue;
-		} else if ( strName == _T( "name" ) && pNode->m_strTag == _T( "slot" ) ) {
-			slots[ pNode ] = strValue;
-		}
+		pNode->m_mapAttrs[ strName ] = attrs[ i ].second;   // kept as written for bind()
+		if ( strName == _T( "slot" ) || ( strName == _T( "name" ) && pNode->m_strTag == _T( "slot" ) ) )
+			slots[ pNode ] = attrs[ i ].second;
 	}
 }
+
+// the style scope a piece of markup is written in ( hm_css_node::m_uScope / m_bAcceptShared )
+struct _scope {
+	unsigned int m_uScope;
+	bool m_bAcceptShared;
+	_scope( unsigned int uScope, bool bAcceptShared ) : m_uScope( uScope ), m_bAcceptShared( bAcceptShared ) {}
+};
+
+static void _ParseChildren( const TCHAR* s, size_t& i, size_t n, hm_css_node* pParent, const hm_wxml_ctx& ctx,
+                            _slots_type& slots, int nDepth, const _scope& sc, const hm_wxss_string& strClose, bool& bError );
 
 // every <slot> in pNode's subtree gives way to the usage children of the same
 // slot name ( default slot = children without a slot attribute )
@@ -308,6 +222,7 @@ static void _FillSlots( hm_css_node* pNode, hm_css_node* pUsage, const _slots_ty
 				continue;
 			}
 			pUsageKid->m_pParent = pNode;
+			pUsageKid->m_bFromSlot = true;   // bound in the page's scope
 			kids.insert( kids.begin() + i, pUsageKid );
 			usageKids.erase( usageKids.begin() + j );
 			++i;
@@ -318,31 +233,36 @@ static void _FillSlots( hm_css_node* pNode, hm_css_node* pUsage, const _slots_ty
 // a custom component usage: the tag itself is a node - the component's HOST
 // ( as in WeChat without virtualHost ) - carrying the usage attributes (
 // class / style / hidden / slot ... ); the component's markup hangs below
-// it and the usage's children fill its slots
+// it and the usage's children fill its slots. the usage attributes stay
+// templates on the host: bind() evaluates them into the component's props
 static void _SpawnComponent( const TCHAR* szComp, const TCHAR* s, size_t& i, size_t n, bool bSelfClose, const _attrs_type& attrs,
-                             hm_css_node* pParent, const hm_wxml_ctx& ctx, _slots_type& slots, const _vars_type* pVars, int nDepth,
+                             hm_css_node* pParent, const hm_wxml_ctx& ctx, _slots_type& slots, int nDepth, const _scope& sc,
                              const hm_wxss_string& strTag, bool& bError ) {
 	hm_css_node* pHost = pParent->AddChild();
 	pHost->m_strTag = strTag;
 	pHost->m_bHost = true;
+	// the usage tag is the USER's node ( its class is the user's ); it hosts
+	// the component's scope, whose isolation decides what its own markup takes
+	pHost->m_uScope = sc.m_uScope;
+	pHost->m_bAcceptShared = sc.m_bAcceptShared;
+	pHost->m_uHostOf = sc.m_uScope;
+	_scope scInner( sc.m_uScope, false );   // not registered ( a hand-built context ): an isolated piece of the user's scope
+	std::map< hm_wxss_string, hm_wxml_component >::const_iterator itInfo = ctx.m_mapStyles.find( strTag );
+	if ( itInfo != ctx.m_mapStyles.end() ) {
+		pHost->m_uHostOf = itInfo->second.m_uScope;
+		scInner = _scope( itInfo->second.m_uScope, itInfo->second.m_bAcceptShared );
+	}
 	_ApplyAttrs( pHost, attrs, slots );
 	//
-	_vars_type vars;   // the usage's literal props, visible to wx:if inside the component
-	for ( size_t k = 0; k < attrs.size(); ++k ) {
-		hm_wxss_string strV = _Trim( attrs[ k ].second );
-		if ( strV.size() >= 4 && strV.compare( 0, 2, _T( "{{" ) ) == 0 && strV.compare( strV.size() - 2, 2, _T( "}}" ) ) == 0 )
-			strV = _Trim( strV.substr( 2, strV.size() - 4 ) );
-		vars[ attrs[ k ].first ] = strV;
-	}
 	hm_css_node usage;
 	_slots_type slotsUsage;
 	if ( !bSelfClose )
-		_ParseChildren( s, i, n, &usage, ctx, slotsUsage, pVars, nDepth, strTag, bError );
+		_ParseChildren( s, i, n, &usage, ctx, slotsUsage, nDepth, sc, strTag, bError );
 	//
 	hm_css_node comp;
 	_slots_type slotsComp;
 	size_t iComp = 0;
-	_ParseChildren( szComp, iComp, _tcslen( szComp ), &comp, ctx, slotsComp, &vars, nDepth + 1, hm_wxss_string(), bError );
+	_ParseChildren( szComp, iComp, _tcslen( szComp ), &comp, ctx, slotsComp, nDepth + 1, scInner, hm_wxss_string(), bError );
 	//
 	hm_css_node::container_type& roots = comp.m_containerChildren;
 	for ( size_t r = 0; r < roots.size(); ++r ) {
@@ -356,14 +276,12 @@ static void _SpawnComponent( const TCHAR* szComp, const TCHAR* s, size_t& i, siz
 
 // strClose = the closing tag that ends this body ( empty = document level )
 static void _ParseChildren( const TCHAR* s, size_t& i, size_t n, hm_css_node* pParent, const hm_wxml_ctx& ctx,
-                            _slots_type& slots, const _vars_type* pVars, int nDepth,
-                            const hm_wxss_string& strClose, bool& bError ) {
-	bool bChain = false, bChainTaken = false;   // the wx:if / elif / else chain of the sibling elements
+                            _slots_type& slots, int nDepth, const _scope& sc, const hm_wxss_string& strClose, bool& bError ) {
 	while ( i < n ) {
 		if ( s[ i ] != _T( '<' ) ) {
 			hm_wxss_string strText = _ReadText( s, i, n );
 			if ( !strText.empty() )
-				pParent->m_strText = pParent->m_strText.empty() ? strText : pParent->m_strText + _T( ' ' ) + strText;
+				pParent->m_strTextTpl = pParent->m_strTextTpl.empty() ? strText : pParent->m_strTextTpl + _T( ' ' ) + strText;
 			continue;
 		}
 		if ( _tcsncmp( s + i, _T( "<!--" ), 4 ) == 0 ) {
@@ -387,7 +305,7 @@ static void _ParseChildren( const TCHAR* s, size_t& i, size_t n, hm_css_node* pP
 		++i;
 		hm_wxss_string strTag = _ReadName( s, i, n );
 		if ( strTag.empty() ) {   // a bare '<' in text ( must be &lt; - survive it )
-			pParent->m_strText += _T( '<' );
+			pParent->m_strTextTpl += _T( '<' );
 			continue;
 		}
 		_attrs_type attrs;
@@ -396,69 +314,42 @@ static void _ParseChildren( const TCHAR* s, size_t& i, size_t n, hm_css_node* pP
 			bError = true;
 			return;
 		}
-		// conditional rendering: wx:if opens a sibling chain, wx:elif /
-		// wx:else continue it ( an orphan elif / else is a plain element )
-		bool bRender = true;
-		const TCHAR* szIf = _Attr( attrs, _T( "wx:if" ) );
-		const TCHAR* szElif = _Attr( attrs, _T( "wx:elif" ) );
-		bool bElse = _Attr( attrs, _T( "wx:else" ) ) != NULL;
-		if ( szIf ) {
-			bRender = _CondTrue( szIf, pVars );
-			bChain = true;
-			bChainTaken = bRender;
-		} else if ( bChain && bElse ) {
-			bRender = !bChainTaken;
-			bChain = false;
-		} else if ( bChain && szElif ) {
-			bRender = !bChainTaken && _CondTrue( szElif, pVars );
-			bChainTaken = bChainTaken || bRender;
-		} else {
-			bChain = false;   // a plain element ends the chain
-		}
-		// hidden: a bare attribute or a literal true hides; a data binding
-		// nobody set yet may clear at runtime - shown
-		const TCHAR* szHidden = _Attr( attrs, _T( "hidden" ) );
-		if ( bRender && szHidden ) {
-			bool bHidden = false;
-			if ( !*szHidden || ( _LiteralBool( szHidden, pVars, bHidden ) && bHidden ) )
-				bRender = false;
-		}
-		if ( !bRender ) {
+		if ( strTag == _T( "wxs" ) ) {   // a wxs module: script, no markup
 			if ( !bSelfClose && !_SkipElement( s, i, n, strTag ) )
 				bError = true;
-			continue;
-		}
-		// transparent containers: children join the parent directly
-		if ( strTag == _T( "block" ) || strTag == _T( "page-meta" ) ) {
-			if ( !bSelfClose )
-				_ParseChildren( s, i, n, pParent, ctx, slots, pVars, nDepth, strTag, bError );
 			continue;
 		}
 		std::map< hm_wxss_string, hm_wxss_string >::const_iterator itComp = ctx.m_mapComponents.find( strTag );
 		if ( itComp != ctx.m_mapComponents.end() ) {
 			if ( nDepth < 16 )
-				_SpawnComponent( itComp->second.c_str(), s, i, n, bSelfClose, attrs, pParent, ctx, slots, pVars, nDepth, strTag, bError );
+				_SpawnComponent( itComp->second.c_str(), s, i, n, bSelfClose, attrs, pParent, ctx, slots, nDepth, sc, strTag, bError );
 			else if ( !bSelfClose && !_SkipElement( s, i, n, strTag ) )
 				bError = true;
 			continue;
 		}
 		hm_css_node* pNode = pParent->AddChild();
 		pNode->m_strTag = strTag;
+		pNode->m_uScope = sc.m_uScope;   // styled by the scope this markup was written in
+		pNode->m_bAcceptShared = sc.m_bAcceptShared;
+		pNode->m_bTransparent = ( strTag == _T( "block" ) || strTag == _T( "page-meta" ) );
 		_ApplyAttrs( pNode, attrs, slots );
+		pNode->m_bLoopTpl = ( pNode->m_mapAttrs.find( _T( "wx:for" ) ) != pNode->m_mapAttrs.end() );
 		if ( !bSelfClose )
-			_ParseChildren( s, i, n, pNode, ctx, slots, pVars, nDepth, strTag, bError );
+			_ParseChildren( s, i, n, pNode, ctx, slots, nDepth, sc, strTag, bError );
 	}
 	if ( !strClose.empty() )   // the file ended inside the element
 		bError = true;
 }
 
-bool HMLIB_API hm_wxml_parse( const TCHAR* szText, hm_css_node* pRoot, const hm_wxml_ctx& ctx ) {
+bool HMLIB_API hm_wxml_parse( const TCHAR* szText, hm_css_node* pRoot, const hm_wxml_ctx& ctx, unsigned int uScope, bool bAcceptShared ) {
 	if ( !szText || !pRoot )
 		return false;
 	_slots_type slots;
 	size_t i = 0;
 	bool bError = false;
-	_ParseChildren( szText, i, _tcslen( szText ), pRoot, ctx, slots, NULL, 0, hm_wxss_string(), bError );
+	_ParseChildren( szText, i, _tcslen( szText ), pRoot, ctx, slots, 0, _scope( uScope, bAcceptShared ), hm_wxss_string(), bError );
+	// the tree as it renders without data: every binding is undefined
+	hm_wcmp_bind_tree( pRoot, NULL, NULL, 0.0, 0.0 );
 	return !bError;
 }
 
@@ -513,10 +404,44 @@ static _path_string _FindProjectRoot( const _path_string& strDir ) {
 // the page / component json carries one thing the markup needs:
 // "usingComponents" ( tag -> component path ), read with jsoncpp ( the
 // engine's json library; these files allow comments and trailing commas ).
+// "styleIsolation" of a page / component json, as WeChat has it ( measured
+// in its devtools ): isolated = its class rules stay inside, it takes no
+// shared ones; apply-shared = stays inside, takes shared; shared = reaches
+// whoever takes shared, and takes shared. the page-* forms are the same
+// three with app.wxss off in that page. anything else = the defaults
+static void _ReadIsolation( const TCHAR* szJsonPath, bool& bShared, bool& bAcceptShared, bool& bAppOff ) {
+	std::string strJson;
+	if ( !_ReadFile( szJsonPath, strJson ) )
+		return;
+	Json::Value valRoot;
+	Json::Reader reader;
+	if ( !reader.parse( strJson, valRoot ) || !valRoot[ "styleIsolation" ].isString() )
+		return;
+	const std::string strVal = valRoot[ "styleIsolation" ].asString();
+	if ( strVal == "isolated" || strVal == "apply-shared" || strVal == "shared"
+	     || strVal == "page-isolated" || strVal == "page-apply-shared" || strVal == "page-shared" ) {
+		bShared = ( strVal == "shared" || strVal.compare( 0, 6, "page-" ) == 0 );
+		bAcceptShared = !( strVal == "isolated" || strVal == "page-isolated" );
+		bAppOff = ( strVal.compare( 0, 6, "page-" ) == 0 );
+	}
+}
+
+// the scope of a component path: the same file is one scope however many
+// tags and pages use it
+static unsigned int _ScopeOf( hm_wxml_ctx& ctx, const _path_string& strPath ) {
+	hm_wxss_string strScope( strPath );
+	for ( size_t i = 0; i < ctx.m_strScopes.size(); ++i ) {
+		if ( ctx.m_strScopes[ i ] == strScope )
+			return (unsigned int)i + 1;
+	}
+	ctx.m_strScopes.push_back( strScope );
+	return (unsigned int)ctx.m_strScopes.size();
+}
+
 // the components' markup joins the context, their wxss the cascade ( a
-// component's own components after ).
+// component's own wxss before the components it uses itself )
 static void _LoadComponents( const TCHAR* szJsonPath, const _path_string& strRoot, const _path_string& strDir,
-                             hm_wxml_ctx& ctx, std::vector< hm_wxss_string >& strStyles, int nDepth ) {
+                             hm_wxml_ctx& ctx, std::vector< hm_wxml_style >& styles, int nDepth ) {
 	std::string strJson;
 	if ( nDepth > 8 || !_ReadFile( szJsonPath, strJson ) )
 		return;
@@ -536,13 +461,18 @@ static void _LoadComponents( const TCHAR* szJsonPath, const _path_string& strRoo
 		MultiByteToTChar( valUsing[ members[ i ] ].asString(), strBase );
 		_path_string strBasePath = ( !strBase.empty() && strBase[ 0 ] == _T( '/' ) )
 		                           ? strRoot + strBase.substr( 1 ) : strDir + strBase;
+		hm_wxml_component& comp = ctx.m_mapStyles[ strTag ];
+		comp.m_uScope = _ScopeOf( ctx, strBasePath );
+		comp.m_bShared = comp.m_bAcceptShared = false;   // isolated unless its json says otherwise
+		bool bAppOff = false;
+		_ReadIsolation( ( strBasePath + _T( ".json" ) ).c_str(), comp.m_bShared, comp.m_bAcceptShared, bAppOff );
 		hm_wxss_string strText;
 		if ( _ReadTextFile( ( strBasePath + _T( ".wxml" ) ).c_str(), strText ) )
 			ctx.m_mapComponents[ strTag ] = strText;
 		if ( _ReadTextFile( ( strBasePath + _T( ".wxss" ) ).c_str(), strText ) )
-			strStyles.push_back( strText );
+			styles.push_back( hm_wxml_style( strText, comp.m_uScope, comp.m_bShared ) );
 		_LoadComponents( ( strBasePath + _T( ".json" ) ).c_str(), strRoot, _DirOf( strBasePath + _T( ".wxss" ) ),
-		                 ctx, strStyles, nDepth + 1 );
+		                 ctx, styles, nDepth + 1 );
 	}
 }
 
@@ -555,12 +485,16 @@ bool HMLIB_API hm_wxml_load_page( const TCHAR* szPagePath, hm_wxml_page& page ) 
 	page.m_strPageDir = _DirOf( strPath );
 	page.m_strRoot = _FindProjectRoot( page.m_strPageDir );
 	_path_string strBase = strPath.substr( 0, strPath.size() - 5 );   // without ".wxml"
-	// cascade order: app.wxss < the components' wxss < the page's own
+	// the page root's own isolation ( the page-* forms ), then the cascade
+	// order as WeChat has it: app.wxss < the page's own < the components'
+	bool bShared = true, bAppOff = false;
+	_ReadIsolation( ( strBase + _T( ".json" ) ).c_str(), bShared, page.m_bPageAcceptShared, bAppOff );
+	page.m_bAppStyles = !bAppOff;
 	hm_wxss_string strText;
-	if ( _ReadTextFile( ( page.m_strRoot + _T( "app.wxss" ) ).c_str(), strText ) )
-		page.m_styles.push_back( strText );
-	_LoadComponents( ( strBase + _T( ".json" ) ).c_str(), page.m_strRoot, page.m_strPageDir, page.m_ctx, page.m_styles, 0 );
+	if ( page.m_bAppStyles && _ReadTextFile( ( page.m_strRoot + _T( "app.wxss" ) ).c_str(), strText ) )
+		page.m_styles.push_back( hm_wxml_style( strText, 0, true ) );
 	if ( _ReadTextFile( ( strBase + _T( ".wxss" ) ).c_str(), strText ) )
-		page.m_styles.push_back( strText );
+		page.m_styles.push_back( hm_wxml_style( strText, 0, true ) );
+	_LoadComponents( ( strBase + _T( ".json" ) ).c_str(), page.m_strRoot, page.m_strPageDir, page.m_ctx, page.m_styles, 0 );
 	return _ReadTextFile( szPagePath, page.m_strMarkup );
 }

@@ -18,6 +18,10 @@ public:
  
 public:
 	bool load( hm_uiroot* pHMUIRoot );
+	// a manifest that is at hand already ( a page skin re-rendering ): the
+	// same registered chain visits it, every loader's load() brings its own
+	// section up to date
+	bool load( hm_manifest_base* pManifestData, hm_uiroot* pHMUIRoot );
 
 private:
 	void init();

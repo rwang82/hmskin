@@ -1,0 +1,69 @@
+#ifndef __HM_WMP_PAGE_H__
+#define __HM_WMP_PAGE_H__
+#include <tchar.h>
+#include <string>
+#include <vector>
+#include <map>
+#include "win\wmp\hm_wndmsgprocessor_i.h"
+#include "win\hm_export_defs.h"
+#include "hmskin_event_defs.h"
+//
+class hm_css_node;
+class hm_uiroot;
+
+// the page skin's controller, attached to the page root ( doc/WCMP.md step
+// 3 ). it owns the re-render: hm_page_set_data only merges the data and
+// asks for a render here - the work runs from the posted HMWM_PAGE_RENDER,
+// never inside a mouse message. and it owns the input: the page root sees
+// every window message first, so one central hit test finds the element
+// under the pointer; a tap goes WeChat's way ( capture phase, bubbling,
+// catch, mut-bind ), the wheel goes to the scroll-view under the pointer, a
+// tap on an <input> gives it the keyboard focus. every listener that would
+// be called is reported to the host as HMSKIN_EVENT_PAGE_EVENT, the focus
+// as HMSKIN_EVENT_PAGE_INPUT - posted too ( WeChat delivers its events
+// asynchronously as well ), never inside the mouse message.
+class HMLIB_API hm_wmp_page : public hm_wndmsgprocessor_i
+{
+public:
+	hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEventListener );
+	virtual ~hm_wmp_page();
+	DECLARE_MSGBIND()
+public:
+	// posts ONE HMWM_PAGE_RENDER to the page window ( further requests
+	// merge into it ); without a window the render runs at once
+	void requestRender();
+	// what the user typed into the focused <input> ( the host brings it in,
+	// hm_page_input_text / hm_page_input_confirm ): shown at once, reported
+	// to the input's bindinput / bindconfirm. false = no input is focused
+	bool inputText( const TCHAR* szValue, bool bConfirm );
+private:
+	void _OnPageRender( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	void _OnLButtonDown( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	void _OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	void _OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	void _OnMouseWheel( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	void _OnPageEvent( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	void _FireTap( hm_css_node* pTarget, const POINT& pt );
+	void _FireSelf( hm_css_node* pNode, const TCHAR* szEvent, const TCHAR* szDetail );
+	bool _Dispatch( hm_css_node* pNode, const TCHAR* szEvent, const TCHAR* szDetail, bool bCapture, bool& bMutFired );
+	void _ScrollTo( hm_css_node* pView, double dblTop );
+	void _SetFocus( hm_css_node* pInput );
+	void _PostEvent( const TCHAR* szType, const TCHAR* szHandler, hm_css_node* pNode, const TCHAR* szDetail );
+	void _PostInput( hm_css_node* pInput, bool bFocus );
+	void _Deliver( void* pEventData );
+	HWND _PageWnd();
+	hm_css_node* _Node( unsigned int uId );
+private:
+#pragma warning(push)
+#pragma warning(disable:4251)
+	std::vector< void* > m_containerPending;   // hm_page_event_data*: posted, not handled yet ( mine until then )
+	std::map< unsigned int, DWORD > m_mapLowerTick;   // scrolltolower: when it last fired on a scroll-view
+	std::map< unsigned int, DWORD > m_mapUpperTick;   // scrolltoupper
+#pragma warning(pop)
+	unsigned int m_uPressed;                 // where the button went down ( its number ): a tap ends on the same element
+	unsigned int m_uFocusedInput;            // the <input> holding the keyboard focus ( its number, 0 = none )
+	hm_uiroot* m_pUIRoot;
+	bool m_bRenderPending;
+};
+
+#endif //__HM_WMP_PAGE_H__

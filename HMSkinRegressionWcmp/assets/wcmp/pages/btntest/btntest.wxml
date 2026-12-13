@@ -1,5 +1,33 @@
-<!--btntest.wxml - <button> through hm_wmp_button: four states, hover-class, disabled-->
+<!--btntest.wxml - <button> through hm_wmp_button: four states, hover-class, disabled; taps as page events-->
 <view class="page">
   <button class="btn" hover-class="btn-hover" bindtap="onTap">OK</button>
-  <button class="btn2" disabled>NO</button>
+  <button class="btn2" disabled bindtap="onNo">NO</button>
+  <text class="cnt">{{clicks}}</text>
+  <view class="outer" bindtap="onOuter" data-id="7">
+    <text class="lbl">outside</text>
+    <view class="inner" catchtap="onInner" data-k="v"><text class="lbl">inside</text></view>
+  </view>
+  <view class="outer2" bindtap="onOuter2">
+    <view class="inner2" catchtap=""><text class="lbl">inside2</text></view>
+  </view>
+  <view class="rowx">
+    <view class="dyn" bindtap="{{off ? '' : 'onCall'}}">call</view>
+    <view class="wrapdis" bind:tap="onNever" capture-bind:tap="onWrapCap" data-id="w">
+      <button class="btn3" disabled bindtap="onNo" capture-bind:tap="onBtn3Cap">NO</button>
+    </view>
+    <text class="txt" bind:tap="onText" data-k="t">tap text</text>
+    <image class="pic" src="/image/pic_red.png" bind:tap="onImage" data-k="i"/>
+  </view>
+  <view class="mut" mut-bind:tap="onMutOuter">
+    <view class="inner3" mut-bind:tap="onMutInner"/>
+  </view>
+  <view class="mut2o" bind:tap="onMut2Outer">
+    <view class="mut2" bind:tap="onMut2Bind" mut-bind:tap="onMut2Mut">mut2</view>
+  </view>
+  <view class="cap" capture-bind:tap="onCapOuter" bind:tap="onBubOuter">
+    <view class="inner4" capture-bind:tap="onCapInner"/>
+  </view>
+  <view class="cap2" capture-catch:tap="onCapCatch" bind:tap="onNever">
+    <view class="inner5" bind:tap="onNever2"/>
+  </view>
 </view>

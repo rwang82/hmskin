@@ -1,0 +1,321 @@
+#include "stdafx.h"
+#include "win\loader\hm_wcmp_runtime.h"
+#include "win\loader\hm_wcmp_ids.h"
+#include "win\loader\hm_wmp_loader_base.h"
+#include "win\loader\hm_wmp_loader_depot.h"
+#include "win\loader\hm_manifest_loader.h"
+#include "win\loader\hm_manifest_wcmp.h"
+#include "win\wmp\hm_wmp_display.h"
+#include "win\wcmp\hm_wcmp_doc.h"
+#include "win\wcmp\hm_css_layout.h"
+#include "win\frame\hm_uiroot.h"
+#include "win\frame\hm_keel_obj.h"
+#include "win\frame\hm_layout_decoders.h"
+#include "win\frame\hm_coordinate_system_hwnd.h"
+#include "win\frame\hm_layout_obj.h"
+#include "win\resource_system\hm_rs_rawres_base.h"
+
+//////////////////////////////////////////////////////////////////////////
+// the page root's decoder = the document
+struct _DecoderFinder {
+	hm_layoutdecoder_css* m_pDecoder;
+};
+
+static void __cdecl _OnKeelObjFindDecoder( hm_keel_obj* pKeelObj, void* pParam ) {
+	hm_layout_obj* pLayout = pKeelObj->getLayoutObj();
+	if ( !pLayout || !pLayout->hasLayoutDecoder() )
+		return;
+	hm_layoutdecoder_css* pDecoder = dynamic_cast< hm_layoutdecoder_css* >( pLayout->getLayoutDecoder() );
+	if ( pDecoder )
+		( ( _DecoderFinder* )pParam )->m_pDecoder = pDecoder;
+}
+
+HMLIB_API hm_layoutdecoder_css* hm_wcmp_page_decoder( hm_uiroot* pUIRoot ) {
+	_DecoderFinder finder;
+	finder.m_pDecoder = NULL;
+	if ( pUIRoot && pUIRoot->m_pKeelObjFactory )
+		pUIRoot->m_pKeelObjFactory->enumObjs( _OnKeelObjFindDecoder, &finder );
+	return finder.m_pDecoder;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// the hit test
+// later siblings lie on top, so they are asked first; a hidden subtree (
+// wx:if not taken, loop templates ) is not there, a <block> only passes
+static hm_css_node* _HitTest( hm_css_node* pNode, const POINT& pt, const RECT* prcClip, hm_css_node** ppUnclipped ) {
+	for ( size_t i = pNode->m_containerChildren.size(); i > 0; --i ) {
+		hm_css_node* pKid = pNode->m_containerChildren[ i - 1 ];
+		if ( pKid->m_bHidden )
+			continue;
+		const RECT* prcKidClip = prcClip;
+		RECT rcView;
+		if ( pKid->m_bScrollY && pKid->m_pUser ) {   // inside a scroll-view only its own box is on screen
+			rcView = ( ( hm_layout_obj* )pKid->m_pUser )->m_rect;
+			if ( prcClip )
+				::IntersectRect( &rcView, prcClip, &rcView );
+			prcKidClip = &rcView;
+		}
+		hm_css_node* pHit = _HitTest( pKid, pt, prcKidClip, ppUnclipped );
+		if ( pHit )
+			return pHit;
+	}
+	if ( pNode->m_bTransparent || !pNode->m_pUser )
+		return NULL;
+	const RECT& rc = ( ( hm_layout_obj* )pNode->m_pUser )->m_rect;
+	if ( !::PtInRect( &rc, pt ) )
+		return NULL;
+	if ( ppUnclipped && !*ppUnclipped )
+		*ppUnclipped = pNode;
+	return ( !prcClip || ::PtInRect( prcClip, pt ) ) ? pNode : NULL;
+}
+
+HMLIB_API hm_css_node* hm_wcmp_hit_test( hm_uiroot* pUIRoot, const POINT& ptClient, hm_css_node** ppUnclipped ) {
+	if ( ppUnclipped )
+		*ppUnclipped = NULL;
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pUIRoot );
+	if ( !pDecoder || !pDecoder->m_pDoc || !pDecoder->m_pDoc->getRoot() )
+		return NULL;
+	return _HitTest( pDecoder->m_pDoc->getRoot(), ptClient, NULL, ppUnclipped );
+}
+
+// the WMP loaders of a page skin. the page controller outlives the section
+// loaders ( they die with the load ), so the depot lives here
+static hm_wmp_loader_depot& _Depot() {
+	static hm_wmp_loader_depot s_depot;
+	return s_depot;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// resources
+static void _CreatePic( hm_wcmp_doc& doc, const hm_wxss_string& strSrc ) {
+	if ( strSrc.empty() )
+		return;
+	hm_wxss_string strPath = doc.resolvePath( strSrc );
+	unsigned int uIdPic = hm_wcmp_pic_id( strPath.c_str() );   // 0 = not on disk ( data bindings, data: urls )
+	if ( uIdPic && !RAWPICFACTORY_INSTANCE->getObj( uIdPic ) )
+		RAWPICFACTORY_INSTANCE->createObj< hm_rs_rawres_pic, const TCHAR* >( uIdPic, strPath.c_str() );
+}
+
+bool HMLIB_API hm_wcmp_sync_pics( hm_wcmp_doc& doc ) {
+	for ( size_t i = 0; i < doc.getNodeCount(); ++i ) {
+		hm_css_node* pNode = doc.getNode( i );
+		if ( pNode->m_bLoopTpl )
+			continue;   // never rendered: only its clones are
+		if ( !pNode->m_style.m_strBackgroundImage.empty() )
+			_CreatePic( doc, pNode->m_style.m_strBackgroundImage );
+		if ( pNode->m_strTag == _T( "image" ) )
+			_CreatePic( doc, pNode->m_strSrc );
+	}
+	return true;
+}
+
+// the font of one look under the face every text of this page resolved to
+static void _CreateFont( const hm_css_style& s, const TCHAR* szFace ) {
+	bool bBold = ( s.m_nFontWeight >= 600 );
+	unsigned int uPx = hm_wcmp_font_px( s.m_dFontSize );
+	unsigned int uIdFont = hm_wcmp_font_id( szFace, uPx, bBold );
+	if ( RAWFONTFACTORY_INSTANCE->getObj( uIdFont ) )
+		return;
+	hm_rs_font_param param;
+	param.m_strFaceName = szFace;
+	param.m_uSize = uPx;
+	param.m_uFlagSizeUnit = FONTUNIT_PIXEL;
+	param.m_uFlagStyle = bBold ? FONTSTYLE_BOLD : FONTSTYLE_REGULAR;
+	RAWFONTFACTORY_INSTANCE->createObj< hm_rs_rawres_font, hm_rs_font_param >( uIdFont, param );
+}
+
+// does the element ever paint text: it was written with text ( then it
+// keeps its font while its data is empty - the surface is refilled in place ),
+// it shows some now, or it is an <input> ( its layer stays for the host's text )
+static bool _HasText( const hm_css_node* pNode ) {
+	return !pNode->m_strTextTpl.empty() || pNode->IsTextLeaf() || pNode->m_strTag == _T( "input" );
+}
+
+// WeChat's placeholder look ( the base library's .input-placeholder )
+static const COLORREF s_clrPlaceholder = HM_WCMP_PLACEHOLDER_CLR;
+
+bool HMLIB_API hm_wcmp_sync_fonts( hm_wcmp_doc& doc ) {
+	for ( size_t i = 0; i < doc.getNodeCount(); ++i ) {
+		hm_css_node* pNode = doc.getNode( i );
+		if ( pNode->m_bLoopTpl )
+			continue;   // never rendered: only its clones are
+		if ( !_HasText( pNode ) )
+			continue;
+		const TCHAR* szFace = hm_css_resolve_font_family( pNode->m_style.m_strFontFamily );
+		_CreateFont( pNode->m_style, szFace );
+		for ( size_t k = 0; k < pNode->m_stateStyles.size(); ++k )
+			_CreateFont( pNode->m_stateStyles[ k ], szFace );
+	}
+	return true;
+}
+
+static void _CreateColor( COLORREF clr ) {
+	unsigned int uIdColor = hm_wcmp_color_id( clr );
+	if ( !RAWCOLORFACTORY_INSTANCE->getObj( uIdColor ) )
+		RAWCOLORFACTORY_INSTANCE->createObj< hm_rs_rawres_color, COLORREF >( uIdColor, clr );
+}
+
+bool HMLIB_API hm_wcmp_sync_colors( hm_wcmp_doc& doc ) {
+	for ( size_t i = 0; i < doc.getNodeCount(); ++i ) {
+		hm_css_node* pNode = doc.getNode( i );
+		if ( pNode->m_bLoopTpl )
+			continue;   // never rendered: only its clones are
+		if ( pNode->m_style.m_bBackground )
+			_CreateColor( pNode->m_style.m_clrBackground );
+		if ( _HasText( pNode ) ) {
+			_CreateColor( pNode->m_style.m_clrText );
+			if ( !pNode->m_strPlaceholder.empty() )
+				_CreateColor( s_clrPlaceholder );   // booked whenever the placeholder may show
+		}
+		for ( size_t k = 0; k < pNode->m_stateStyles.size(); ++k ) {   // a button's pressed / disabled looks
+			if ( pNode->m_stateStyles[ k ].m_bBackground )
+				_CreateColor( pNode->m_stateStyles[ k ].m_clrBackground );
+			_CreateColor( pNode->m_stateStyles[ k ].m_clrText );
+		}
+	}
+	return true;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// the WMPs
+static void _PushShowObj( std::vector< hm_wcmp_showobj >& showobjs, hm_wcmp_showobj::TYPE eType, unsigned int uRawId ) {
+	hm_wcmp_showobj so;
+	so.m_eType = eType;
+	so.m_uRawId = uRawId;
+	showobjs.push_back( so );
+}
+
+static int _PadPx( const hm_css_len& len ) {
+	return ( len.IsPx() && len.m_dValue > 0.0 ) ? (int)( len.m_dValue * hm_layout_scale() + 0.5 ) : 0;
+}
+
+// the layers of one look, in this order: background ( image, color ), an
+// <image> src, the text
+static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_style& s,
+                          std::vector< hm_wcmp_showobj >& showobjs ) {
+	unsigned int uPicBg = 0, uPic = 0;
+	if ( !s.m_strBackgroundImage.empty() )   // "background: url(..)" alone sets no color flag
+		uPicBg = hm_wcmp_pic_id( doc.resolvePath( s.m_strBackgroundImage ).c_str() );   // 0 = not on disk
+	if ( pNode->m_strTag == _T( "image" ) && !pNode->m_strSrc.empty() )
+		uPic = hm_wcmp_pic_id( doc.resolvePath( pNode->m_strSrc ).c_str() );
+	if ( uPicBg )
+		_PushShowObj( showobjs, hm_wcmp_showobj::PIC, uPicBg );
+	if ( s.m_bBackground )
+		_PushShowObj( showobjs, hm_wcmp_showobj::COLOR, hm_wcmp_color_id( s.m_clrBackground ) );
+	if ( uPic )
+		_PushShowObj( showobjs, hm_wcmp_showobj::PIC, uPic );
+	if ( pNode->IsTextLeaf() || pNode->m_strTag == _T( "input" ) ) {   // an input keeps its layer for the host's text
+		hm_wcmp_showobj so;
+		so.m_eType = hm_wcmp_showobj::TEXT;
+		so.m_strText = pNode->m_strText;
+		so.m_uFontId = hm_wcmp_font_id( hm_css_resolve_font_family( s.m_strFontFamily ), hm_wcmp_font_px( s.m_dFontSize ), s.m_nFontWeight >= 600 );
+		so.m_uColorId = hm_wcmp_color_id( pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText );
+		so.m_nAlignment = ( s.m_eTextAlign == HM_CSS_TEXT_ALIGN_CENTER ) ? 1 : ( ( s.m_eTextAlign == HM_CSS_TEXT_ALIGN_RIGHT ) ? 2 : 0 );
+		// the text is laid out in the content box: the padding, as the layout applies it ( px values )
+		so.m_nInsetL = _PadPx( s.m_padding.m_left );
+		so.m_nInsetT = _PadPx( s.m_padding.m_top );
+		so.m_nInsetR = _PadPx( s.m_padding.m_right );
+		so.m_nInsetB = _PadPx( s.m_padding.m_bottom );
+		so.m_bClip = ( s.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN );
+		showobjs.push_back( so );
+	}
+}
+
+// a page element as a WMP: <button> -> hm_wmp_button with its four states;
+// every other element one district ( a bare container's is empty ). the
+// class follows the MARKUP, not the bound text - an element written with
+// text ( or an <input> ) stays a static while its data is empty, so a
+// re-render refills the same WMP
+static void _DescribeWMP( hm_wcmp_doc& doc, hm_css_node* pNode, hm_wcmp_wmp& wmp ) {
+	const hm_css_style& s = pNode->m_style;
+	if ( pNode->m_strTag == _T( "button" ) && pNode->m_stateStyles.size() >= 2 ) {
+		// four states: the look, the pressed look ( hm_wxss_compute_states
+		// resolved hover-class / the default darkening ), the disabled look
+		wmp.m_districts.resize( 4 );
+		for ( int k = 0; k < 4; ++k )
+			wmp.m_districts[ k ].m_nId = k;
+		_PushSurface( doc, pNode, s, wmp.m_districts[ 0 ].m_showobjs );
+		_PushSurface( doc, pNode, pNode->m_stateStyles[ 0 ], wmp.m_districts[ 1 ].m_showobjs );
+		wmp.m_districts[ 2 ].m_showobjs = wmp.m_districts[ 1 ].m_showobjs;
+		_PushSurface( doc, pNode, pNode->m_stateStyles[ 1 ], wmp.m_districts[ 3 ].m_showobjs );
+		wmp.m_bDisabled = pNode->m_bDisabled;
+		wmp.m_szClsName = _T( "hm_wmp_button" );
+		return;
+	}
+	wmp.m_districts.resize( 1 );
+	_PushSurface( doc, pNode, s, wmp.m_districts[ 0 ].m_showobjs );
+	wmp.m_szClsName = _HasText( pNode ) ? _T( "hm_wmp_static" ) : _T( "hm_wmp_bkgnd" );
+}
+
+bool HMLIB_API hm_wcmp_sync_wmps( hm_wcmp_doc& doc, hm_uiroot* pUIRoot ) {
+	if ( !pUIRoot )
+		return false;
+	hm_wmp_loader_depot& depot = _Depot();
+	for ( size_t i = 0; i < doc.getNodeCount(); ++i ) {
+		hm_css_node* pNode = doc.getNode( i );
+		if ( !pNode->m_uId )
+			continue;   // a <block> or a loop template: no box
+		hm_wcmp_wmp wmp;
+		_DescribeWMP( doc, pNode, wmp );
+		wmp.m_uId = hm_wcmp_surface_id( pNode->m_uId );
+		hm_wmp_loader_base* pWMPLoader = depot.getWMPLoader( wmp.m_szClsName );
+		if ( pUIRoot->m_pWMPFactory->getObj( wmp.m_uId ) ) {
+			pWMPLoader->refillWMP( wmp, pUIRoot->m_pWMPFactory->getObj( wmp.m_uId ) );   // in place
+			continue;
+		}
+		if ( !pWMPLoader || !pWMPLoader->createWMP( wmp, pUIRoot ) )
+			HM_LOADER_SKIP();
+	}
+	// the page root: the controller, the layout trigger, the paint trigger ( once )
+	static const TCHAR* s_aryCls[] = { _T( "hm_wmp_page" ), _T( "hm_wmp_layouttrigger" ), _T( "hm_wmp_drawtrigger" ) };
+	static const unsigned int s_aryId[] = { HM_WCMP_WMPID_PAGE, HM_WCMP_WMPID_LAYOUTTRIGGER, HM_WCMP_WMPID_DRAWTRIGGER };
+	for ( int t = 0; t < 3; ++t ) {
+		if ( pUIRoot->m_pWMPFactory->getObj( s_aryId[ t ] ) )
+			continue;
+		hm_wcmp_wmp wmp;
+		wmp.m_uId = s_aryId[ t ];
+		wmp.m_szClsName = s_aryCls[ t ];
+		hm_wmp_loader_base* pWMPLoader = depot.getWMPLoader( wmp.m_szClsName );
+		if ( !pWMPLoader || !pWMPLoader->createWMP( wmp, pUIRoot ) )
+			HM_LOADER_SKIP();
+	}
+	return true;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// an element's surface WMP joins the keelobj that was just built for it
+bool HMLIB_API hm_wcmp_attach_surface( hm_uiroot* pUIRoot, hm_keel_obj* pKeelObj, unsigned int uNodeId ) {
+	hm_wndmsgprocessor_i* pWMP = ( pUIRoot && pKeelObj ) ? pUIRoot->m_pWMPFactory->getObj( hm_wcmp_surface_id( uNodeId ) ) : NULL;
+	if ( !pWMP )
+		return false;
+	pKeelObj->pushbackWMP( pWMP );
+	if ( dynamic_cast< hm_wmp_display* >( pWMP ) )
+		pKeelObj->Register( pWMP, HM_EVENT_DRAWSELF );   // = RegEvts [ 6 ]
+	return true;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// the re-render
+bool HMLIB_API hm_wcmp_render( hm_uiroot* pUIRoot ) {
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pUIRoot );
+	if ( !pDecoder || !pDecoder->m_pDoc || !pUIRoot )
+		return false;
+	pDecoder->m_pDoc->bind();
+	// the same registered chain as while the page loaded, over the document
+	// again ( the manifest borrows it from the decoder ): every loader's
+	// load() brings its own section up to date
+	hm_manifest_wcmp page( pDecoder->m_pDoc );
+	hm_manifest_loader loaders( NULL );
+	if ( !loaders.load( &page, pUIRoot ) )
+		return false;
+	// the root's decoder lays the tree out again and writes every rect ( only
+	// what moved notifies )
+	hm_keel_obj* pRootKeelObj = pUIRoot->m_pKeelObjFactory->getObj( HM_WCMP_KEELOBJID_BASE );
+	if ( pRootKeelObj && pRootKeelObj->getLayoutObj() )
+		pRootKeelObj->getLayoutObj()->calcPosition();
+	// something may have appeared, moved or vanished: the whole page again
+	coordinate_system_hwnd* pCoordSys = pUIRoot->m_pCoordSysFactory ? pUIRoot->m_pCoordSysFactory->getObj( HM_WCMP_CSID ) : NULL;
+	if ( pCoordSys && pCoordSys->getHWnd() )
+		::InvalidateRect( pCoordSys->getHWnd(), NULL, FALSE );
+	return true;
+}

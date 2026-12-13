@@ -1,0 +1,5 @@
+<view class="croot">
+  <view class="t c-t"/>
+  <view class="page-only c-pin"/>
+  <slot></slot>
+</view>

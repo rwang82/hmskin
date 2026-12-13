@@ -2,6 +2,7 @@
 #include "hmskin.h"
 #include "win\frame\hm_layout_decoders.h"
 #include "win\frame\hm_coordinate_system_hwnd.h"
+#include "win\wcmp\hm_wcmp_doc.h"
 
 hm_layoutdecoder_clientarea::hm_layoutdecoder_clientarea( out_obj_ptr_type pOutObj )
 : hm_layoutdecoder_i( pOutObj )
@@ -252,63 +253,107 @@ static int _CssScalePx( double dblLogical ) {
 }
 
 // pNode's border box sits at ( dblOrigin + m_dX/Y ), dblOrigin = the parent's
-// CONTENT box origin in logical px; padding is read as the resolved px value
-static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOriginY, hm_layout_obj* pOutObj ) {
+// CONTENT box origin in logical px; padding is read as the resolved px value.
+// a hidden subtree ( wx:if not taken, hidden ) collapses to an empty rect at
+// the parent's content origin. a <block> has no box: its children were laid
+// out in the grandparent's content box, i.e. at the origin it is given
+static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOriginY, bool bHidden, hm_layout_obj* pOutObj ) {
+	const bool bNone = bHidden || pNode->m_bHidden;
+	if ( pNode->m_bTransparent ) {
+		for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+			_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, bNone, pOutObj );
+		return;
+	}
 	RECT rc;
-	rc.left = _CssScalePx( dblOriginX + pNode->m_dX );
-	rc.top = _CssScalePx( dblOriginY + pNode->m_dY );
-	rc.right = _CssScalePx( dblOriginX + pNode->m_dX + pNode->m_dW );
-	rc.bottom = _CssScalePx( dblOriginY + pNode->m_dY + pNode->m_dH );
+	if ( bNone ) {
+		rc.left = rc.right = _CssScalePx( dblOriginX );
+		rc.top = rc.bottom = _CssScalePx( dblOriginY );
+	} else {
+		rc.left = _CssScalePx( dblOriginX + pNode->m_dX );
+		rc.top = _CssScalePx( dblOriginY + pNode->m_dY );
+		rc.right = _CssScalePx( dblOriginX + pNode->m_dX + pNode->m_dW );
+		rc.bottom = _CssScalePx( dblOriginY + pNode->m_dY + pNode->m_dH );
+	}
 	hm_layout_obj* pLayoutObj = ( hm_layout_obj* )pNode->m_pUser;
 	if ( pLayoutObj && pLayoutObj != pOutObj )
 		pLayoutObj->applyRect( rc );   // the out obj is written by the caller ( one POSCHANGED )
 	// percent padding is resolved inside the layout engine only: it adds
 	// no px offset here ( none of the north-star styles uses it )
-	dblOriginX += pNode->m_dX + ( pNode->m_style.m_padding.m_left.IsPx() ? pNode->m_style.m_padding.m_left.m_dValue : 0.0 );
-	dblOriginY += pNode->m_dY + ( pNode->m_style.m_padding.m_top.IsPx() ? pNode->m_style.m_padding.m_top.m_dValue : 0.0 );
+	if ( !bNone ) {
+		dblOriginX += pNode->m_dX + ( pNode->m_style.m_padding.m_left.IsPx() ? pNode->m_style.m_padding.m_left.m_dValue : 0.0 );
+		dblOriginY += pNode->m_dY + ( pNode->m_style.m_padding.m_top.IsPx() ? pNode->m_style.m_padding.m_top.m_dValue : 0.0 );
+		// a scroll container shows a window of its content: everything in it
+		// sits higher by the scroll position, never beyond what there is to scroll
+		if ( pNode->m_bScrollY ) {
+			const double dblMax = pNode->MaxScrollTop();
+			if ( pNode->m_dScrollTop > dblMax )
+				pNode->m_dScrollTop = dblMax;
+			dblOriginY -= pNode->m_dScrollTop;
+		}
+	}
 	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
-		_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, pOutObj );
+		_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, bNone, pOutObj );
 }
 
 hm_layoutdecoder_css::hm_layoutdecoder_css( out_obj_ptr_type pOutObj )
 : hm_layoutdecoder_i( pOutObj )
-, m_pCssRoot( NULL )
+, m_pDoc( NULL )
 , m_pMetrics( NULL )
 {}
 
 hm_layoutdecoder_css::~hm_layoutdecoder_css()
 {
-	delete m_pCssRoot;
+	delete m_pDoc;
 	delete m_pMetrics;
+}
+
+hm_css_node* hm_layoutdecoder_css::getRoot() const {
+	return m_pDoc ? m_pDoc->getRoot() : NULL;
+}
+
+// the page's viewport in engine px: the reference rect ( e.g. the
+// client-area root ), without a reference the coordinate system's client area
+bool hm_layoutdecoder_css::_Viewport( RECT& rcViewport ) {
+	::SetRect( &rcViewport, 0, 0, 0, 0 );
+	if ( m_pRefObj ) {
+		rcViewport = m_pRefObj->m_rect;
+		return true;
+	}
+	const coordinate_system_hwnd* pCoordSysHwnd = ( const coordinate_system_hwnd* )m_pOutObj->getCoordinateSystem();
+	if ( !pCoordSysHwnd || !pCoordSysHwnd->getHWnd() )
+		return false;
+	return ::GetClientRect( pCoordSysHwnd->getHWnd(), &rcViewport ) != FALSE;
 }
 
 void hm_layoutdecoder_css::decoderLayout()
 {
+	if ( !m_pDoc || !m_pDoc->getRoot() )
+		return;
 	const double dblScale = hm_layout_scale();
-	// viewport = the reference rect ( e.g. the client-area root ), without a
-	// reference the coordinate system's client area
 	RECT rcViewport;
-	::SetRect( &rcViewport, 0, 0, 0, 0 );
-	if ( m_pRefObj ) {
-		rcViewport = m_pRefObj->m_rect;
-	} else {
-		const coordinate_system_hwnd* pCoordSysHwnd = ( const coordinate_system_hwnd* )m_pOutObj->getCoordinateSystem();
-		if ( !pCoordSysHwnd || !pCoordSysHwnd->getHWnd() )
-			return;
-		if ( !::GetClientRect( pCoordSysHwnd->getHWnd(), &rcViewport ) )
-			return;
-	}
+	if ( !_Viewport( rcViewport ) )
+		return;
 	hm_css_layout_ctx ctx;
 	ctx.m_pMetrics = m_pMetrics;
-	if ( !hm_css_layout( m_pCssRoot, ( rcViewport.right - rcViewport.left ) / dblScale,
+	hm_css_node* pRoot = m_pDoc->getRoot();
+	if ( !hm_css_layout( pRoot, ( rcViewport.right - rcViewport.left ) / dblScale,
 	                      ( rcViewport.bottom - rcViewport.top ) / dblScale, ctx ) )
 		return;
 	//
 	RECT rcRoot;
 	rcRoot.left = rcViewport.left;
 	rcRoot.top = rcViewport.top;
-	rcRoot.right = rcViewport.left + _CssScalePx( m_pCssRoot->m_dW );
-	rcRoot.bottom = rcViewport.top + _CssScalePx( m_pCssRoot->m_dH );
+	rcRoot.right = rcViewport.left + _CssScalePx( pRoot->m_dW );
+	rcRoot.bottom = rcViewport.top + _CssScalePx( pRoot->m_dH );
 	setOutObjRect( rcRoot );
-	_CssApplyTree( m_pCssRoot, rcViewport.left, rcViewport.top, m_pOutObj );
+	_CssApplyTree( pRoot, rcViewport.left, rcViewport.top, false, m_pOutObj );
+}
+
+void hm_layoutdecoder_css::applyScroll() {
+	if ( !m_pDoc || !m_pDoc->getRoot() )
+		return;
+	RECT rcViewport;
+	if ( !_Viewport( rcViewport ) )
+		return;
+	_CssApplyTree( m_pDoc->getRoot(), rcViewport.left, rcViewport.top, false, m_pOutObj );
 }

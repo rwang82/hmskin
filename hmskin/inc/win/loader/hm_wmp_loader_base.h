@@ -11,14 +11,18 @@ namespace Json {
 class hm_wndmsgprocessor_i;
 class hm_uiroot;
 //
-// one visual layer of a page-skin WMP ( no position decoder )
+// one visual layer of a page-skin WMP ( no position decoder; a text layer
+// may name an inset: it is laid out in the element's content box )
 struct hm_wcmp_showobj {
 	enum TYPE { COLOR = 0, PIC, TEXT } m_eType;
 	unsigned int m_uRawId;               // COLOR / PIC
 	hm_wxss_string m_strText;            // TEXT
 	unsigned int m_uFontId, m_uColorId;  // TEXT
 	int m_nAlignment;                    // TEXT: 0 left / 1 center / 2 right
-	hm_wcmp_showobj() : m_eType( COLOR ), m_uRawId( 0 ), m_uFontId( 0 ), m_uColorId( 0 ), m_nAlignment( 0 ) {}
+	int m_nInsetL, m_nInsetT, m_nInsetR, m_nInsetB;   // TEXT: device px, all 0 = the district is the text's box
+	bool m_bClip;                                    // TEXT: the element clips its overflow ( css )
+	hm_wcmp_showobj() : m_eType( COLOR ), m_uRawId( 0 ), m_uFontId( 0 ), m_uColorId( 0 ), m_nAlignment( 0 ),
+		m_nInsetL( 0 ), m_nInsetT( 0 ), m_nInsetR( 0 ), m_nInsetB( 0 ), m_bClip( false ) {}
 };
 
 // one district ( a button state ) holding its layers in declaration order
@@ -46,6 +50,9 @@ public:
 	hm_wndmsgprocessor_i* createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot );
 	// the same entry for page skins ( doc/WCMP.md ): typed descriptions
 	hm_wndmsgprocessor_i* createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot );
+	// an EXISTING WMP from a description again ( a page's in-place
+	// re-render ): the same typed fill, a display's districts are replaced
+	bool refillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor_i* pWMP ) { return pWMP && _fillWMP( wmp, pWMP ); }
 protected:
 	virtual bool _fillWMP( const Json::Value& valWMP, hm_wndmsgprocessor_i* pWMPLoading ) { return true; };
 	virtual hm_wndmsgprocessor_i* _createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) { return NULL; };

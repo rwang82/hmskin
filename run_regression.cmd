@@ -79,6 +79,17 @@ type regression_wcmp.tmp
 type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
+rem the isolation page: WeChat\'s styleIsolation through the real loader chain
+rem ( three components, the three isolations; doc/WCMP.md 7.6 )
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\isotest\isotest.wxml > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
 rem the preview host path ( tools\show_wcmp.cmd ) driven headless: the
 rem window opens on the page and closes itself after 2 seconds.
 pushd "%OUTDIR%"

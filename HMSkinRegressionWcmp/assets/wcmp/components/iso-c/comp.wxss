@@ -1,0 +1,5 @@
+.croot { padding: 10rpx; }
+.t { background-color: #0000dc; }
+.c-t { width: 160rpx; height: 60rpx; margin: 10rpx; }
+.shared-only { width: 160rpx; height: 60rpx; margin: 10rpx; background-color: #c800c8; }
+.c-pin { width: 160rpx; height: 60rpx; margin: 10rpx; }

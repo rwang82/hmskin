@@ -2,6 +2,8 @@
 #include "win\loader\hm_loader_keelobj.h"
 #include "win\loader\hm_manifest_wcmp.h"
 #include "win\loader\hm_wcmp_ids.h"
+#include "win\wcmp\hm_wcmp_doc.h"
+#include "win\loader\hm_wcmp_runtime.h"
 #include "win\wmp\hm_wmp_display.h"
 #include <map>
 #include "win\frame\hm_keel_obj.h"
@@ -158,8 +160,6 @@ bool hm_loader_keelobj::load( hm_manifest_json* pManifestData, hm_uiroot* pHMUIR
 	return true;
 }
 
-// a page skin: one keelobj per element in document order ( the manifest
-// lists parents first ), so a node -> keelobj map always finds the parent
 // bRequired: a missing required WMP is a load failure breadcrumb; the
 // surface of a bare container is simply absent
 static void _AttachWMP( hm_uiroot* pHMUIRoot, hm_keel_obj* pKeelObj, unsigned int uWMPId, bool bRequired ) {
@@ -174,43 +174,143 @@ static void _AttachWMP( hm_uiroot* pHMUIRoot, hm_keel_obj* pKeelObj, unsigned in
 		pKeelObj->Register( pWMP, HM_EVENT_DRAWSELF );   // = RegEvts [ 6 ]
 }
 
+// the engine objects of an element that left the tree: the keelobj first,
+// it still refers to its surface
+static void _ReleasePageNode( hm_uiroot* pHMUIRoot, unsigned int uNodeId ) {
+	pHMUIRoot->m_pKeelObjFactory->destroyObj( uNodeId );
+	pHMUIRoot->m_pWMPFactory->destroyObj( hm_wcmp_surface_id( uNodeId ) );
+}
+
+// a keelobj of the page whose element is gone ( nothing hands its number
+// over: a whole subtree replaced behind the document's back )
+struct _OrphanScan {
+	hm_wcmp_doc* m_pDoc;
+	std::vector< unsigned int > m_ids;
+};
+
+static void __cdecl _OnPageKeelObjScan( hm_keel_obj* pKeelObj, void* pParam ) {
+	_OrphanScan* pScan = ( _OrphanScan* )pParam;
+	unsigned int uId = pKeelObj->getId();
+	if ( pScan->m_pDoc->isNodeId( uId ) && !pScan->m_pDoc->findNode( uId ) )
+		pScan->m_ids.push_back( uId );
+}
+
+// one element's layout obj: on the page's coordinate system, no decoder of
+// its own ( the page root's css decoder lays the whole tree out ) - the node
+// keeps the way back to it ( hm_css_node::m_pUser )
+BOOL hm_loader_keelobj::_CreateLayoutObj( hm_uiroot* pHMUIRoot, hm_css_node* pNode, hm_layout_obj** ppLayoutObj ) {
+	if ( !pHMUIRoot || !pNode || !ppLayoutObj )
+		return FALSE;
+	coordinate_system_hwnd* pCoordSys = pHMUIRoot->m_pCoordSysFactory->getObj( HM_WCMP_CSID );
+	if ( !pCoordSys ) {
+		assert( FALSE );
+		return FALSE;
+	}
+	hm_layout_obj* pLayoutObjNew = new hm_layout_obj();
+	pLayoutObjNew->setCoordinateSystem( pCoordSys );
+	pNode->m_pUser = pLayoutObjNew;
+	*ppLayoutObj = pLayoutObjNew;
+	return TRUE;
+}
+
+// the page root's decoder: ONE css decoder lays the whole tree out. it owns
+// the document from here - the manifest dies as soon as the load returned
+BOOL hm_loader_keelobj::_CreateLayoutDecoderCSS( hm_manifest_wcmp* pManifestData, hm_layout_obj* pLayoutOutObj, hm_layoutdecoder_i** ppLayoutDecoder ) {
+	if ( !pManifestData || !pLayoutOutObj || !ppLayoutDecoder )
+		return FALSE;
+	hm_layoutdecoder_css* pLayoutDecoderNew = new hm_layoutdecoder_css( pLayoutOutObj );
+	CFuncPack fpkDelLayoutDecoder( gfnDelAnyObj< hm_layoutdecoder_i >, pLayoutDecoderNew );
+	pLayoutDecoderNew->m_pDoc = pManifestData->detachDocument();
+	pLayoutDecoderNew->m_pMetrics = new hm_css_metrics_dwrite();
+	if ( !pLayoutDecoderNew->m_pDoc ) {
+		assert( FALSE );
+		return FALSE;
+	}
+	//
+	fpkDelLayoutDecoder.Cancel();
+	*ppLayoutDecoder = pLayoutDecoderNew;
+	return TRUE;
+}
+
+// one page element's keelobj: on the page's message sink, parented to the box
+// above. FALSE = the number is taken ( a doubled id would make the factory
+// throw, uncaught ) or the page has no coordinate system yet
+BOOL hm_loader_keelobj::_CreatePageKeelObj( hm_uiroot* pHMUIRoot, hm_css_node* pNode, hm_keel_obj* pParentKeelObj, hm_keel_obj** ppKeelObj ) {
+	if ( !pHMUIRoot || !pNode || !pNode->m_uId || !ppKeelObj )
+		return FALSE;
+	if ( pHMUIRoot->m_pKeelObjFactory->getObj( pNode->m_uId ) ) {
+		assert( FALSE );
+		return FALSE;
+	}
+	hm_keel_obj* pNewKeelObj = pHMUIRoot->m_pKeelObjFactory->createObj< hm_keel_obj >( pNode->m_uId );
+	pNewKeelObj->_setId( pNode->m_uId );
+	pNewKeelObj->switchWndMsgSource( pHMUIRoot->m_pMsgSinkFactory->getObj( HM_WCMP_MSGSINKID ) );
+	if ( pParentKeelObj )
+		pNewKeelObj->setParent( pParentKeelObj );
+	hm_layout_obj* pLayOutObj = NULL;
+	if ( !_CreateLayoutObj( pHMUIRoot, pNode, &pLayOutObj ) ) {
+		assert( FALSE );
+		return FALSE;
+	}
+	pNewKeelObj->setLayoutObj( pLayOutObj );
+	*ppKeelObj = pNewKeelObj;
+	return TRUE;
+}
+
+// a page skin: one keelobj per element, parents first ( the document's
+// pre-order ), so the parent of the next one always exists; a <block> and a
+// loop template carry no number - no box, their children hang on the nearest
+// box above. the same load() runs again after every re-render: the engine
+// objects follow the tree - released for the elements that left it, built
+// for those that joined, shown or hidden as the page is bound now
 bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot ) {
 	if ( !pManifestData || !pHMUIRoot ) return false;
-	std::map< hm_css_node*, hm_keel_obj* > mapKeelObjs;
-	for ( size_t i = 0; i < pManifestData->getNodeCount(); ++i ) {
-		hm_css_node* pNode = pManifestData->getNode( i );
-		bool bRoot = ( i == 0 );
-		unsigned int uId = HM_WCMP_KEELOBJID_BASE + (unsigned int)i;
-		if ( pHMUIRoot->m_pKeelObjFactory->getObj( uId ) )   // a doubled id would make the factory throw ( uncaught )
-			HM_LOADER_FAIL( false );
-		hm_keel_obj* pNewKeelObj = pHMUIRoot->m_pKeelObjFactory->createObj< hm_keel_obj >( uId );
-		pNewKeelObj->_setId( uId );
-		pNewKeelObj->switchWndMsgSource( pHMUIRoot->m_pMsgSinkFactory->getObj( HM_WCMP_MSGSINKID ) );
-		if ( !bRoot && pNode->m_pParent ) {
-			std::map< hm_css_node*, hm_keel_obj* >::iterator itParent = mapKeelObjs.find( pNode->m_pParent );
-			if ( itParent != mapKeelObjs.end() )
-				pNewKeelObj->setParent( itParent->second );
+	hm_wcmp_doc* pDoc = pManifestData->getDocument();
+	if ( !pDoc ) return false;
+	// gone first: elements that left the tree take their engine objects with them
+	std::vector< unsigned int > idsGone;
+	pDoc->takeGoneIds( idsGone );
+	for ( size_t i = 0; i < idsGone.size(); ++i )
+		_ReleasePageNode( pHMUIRoot, idsGone[ i ] );
+	for ( size_t i = 0; i < pDoc->getNodeCount(); ++i ) {
+		hm_css_node* pNode = pDoc->getNode( i );
+		if ( !pNode->m_uId )
+			continue;
+		hm_keel_obj* pNewKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( pNode->m_uId );
+		if ( !pNewKeelObj ) {
+			hm_keel_obj* pParentKeelObj = NULL;
+			for ( hm_css_node* pUp = pNode->m_pParent; pUp && !pParentKeelObj; pUp = pUp->m_pParent ) {
+				if ( pUp->m_uId )
+					pParentKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( pUp->m_uId );
+			}
+			if ( !_CreatePageKeelObj( pHMUIRoot, pNode, pParentKeelObj, &pNewKeelObj ) )
+				HM_LOADER_FAIL( false );
+			// its surface WMP: the wmp loader's, it runs before this one
+			hm_wcmp_attach_surface( pHMUIRoot, pNewKeelObj, pNode->m_uId );
 		}
-		if ( pNode->m_bScrollY )
-			pNewKeelObj->setClipChildren( TRUE );   // scroll-view viewport
-		// ONE css decoder on the page root lays the whole tree out and writes
-		// every child's rect; the children carry no decoder of their own
-		hm_layout_obj* pLayOutObj = new hm_layout_obj();
-		pLayOutObj->setCoordinateSystem( pHMUIRoot->m_pCoordSysFactory->getObj( HM_WCMP_CSID ) );
-		if ( bRoot ) {
-			hm_layoutdecoder_css* pLayoutDecoder = new hm_layoutdecoder_css( pLayOutObj );
-			pLayoutDecoder->m_pCssRoot = pManifestData->detachCssRoot();
-			pLayoutDecoder->m_pMetrics = new hm_css_metrics_gdiplus();
-			pLayOutObj->setLayoutDecoder( pLayoutDecoder );
-			// the page root also re-lays the tree out and paints it
-			_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_LAYOUTTRIGGER, true );
-			_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_DRAWTRIGGER, true );
+		pNewKeelObj->setVisible( hm_wcmp_node_shown( pNode ) ? TRUE : FALSE );
+		pNewKeelObj->setClipChildren( pNode->m_bScrollY ? TRUE : FALSE );   // a scroll-view is a viewport ( scroll-y may be bound )
+		if ( pNode == pDoc->getRoot() ) {
+			// the page root also re-lays the tree out, paints it and owns the
+			// page controller ( the re-render after setData ) - built once
+			hm_layout_obj* pLayOutObj = pNewKeelObj->getLayoutObj();
+			hm_layoutdecoder_i* pLayOutDecoder = NULL;
+			if ( pLayOutObj && !pLayOutObj->hasLayoutDecoder() ) {
+				if ( !_CreateLayoutDecoderCSS( pManifestData, pLayOutObj, &pLayOutDecoder ) )
+					HM_LOADER_FAIL( false );
+				pLayOutObj->setLayoutDecoder( pLayOutDecoder );
+				_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_LAYOUTTRIGGER, true );
+				_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_DRAWTRIGGER, true );
+				_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_PAGE, true );
+			}
 		}
-		pNode->m_pUser = pLayOutObj;
-		pNewKeelObj->setLayoutObj( pLayOutObj );
-		_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_SURFACE_BASE + (unsigned int)i, false );
-		mapKeelObjs[ pNode ] = pNewKeelObj;
 	}
+	// the safety net: a keelobj of the page whose element is gone
+	_OrphanScan scan;
+	scan.m_pDoc = pDoc;
+	pHMUIRoot->m_pKeelObjFactory->enumObjs( _OnPageKeelObjScan, &scan );
+	for ( size_t i = 0; i < scan.m_ids.size(); ++i )
+		_ReleasePageNode( pHMUIRoot, scan.m_ids[ i ] );
 	return true;
 }
 

@@ -18,6 +18,8 @@ typedef std::basic_string< TCHAR > hm_wxss_string;
 // the class the engine adds for a disabled button's look ( its default rule
 // lives with the builtin component styles )
 #define HM_WXSS_BTN_DISABLED_CLS "hm-button-disabled"
+// the base library's .input-placeholder color
+#define HM_WCMP_PLACEHOLDER_CLR RGB( 0x80, 0x80, 0x80 )
 typedef std::map< hm_wxss_string, hm_wxss_string > hm_wxss_var_map;
 
 enum HM_CSS_UNIT { HM_CSS_UNIT_AUTO = 0, HM_CSS_UNIT_PX, HM_CSS_UNIT_PERCENT };
@@ -88,37 +90,85 @@ struct HMLIB_API hm_css_style {
 	void Reset();
 };
 
-// one element of the mini-program tree. the wxml loader ( step 2 ) fills the
-// inputs, hm_wxss_compute fills m_style, hm_css_layout fills the results.
+class hm_js_value;
+
+// an event listener written on an element: bind / catch / mut-bind /
+// capture-bind / capture-catch. one per event and phase, as WeChat keeps them
+// ( hm_wcmp_doc evaluates the name on every bind )
+struct HMLIB_API hm_css_handler {
+	hm_wxss_string m_strEvent;    // tap ...
+	hm_wxss_string m_strHandler;  // the handler's name as bound; empty = nothing to call
+	bool m_bCatch;                // catch: the event goes no further than this element
+	bool m_bMut;                  // mut-bind: one of them fires per event
+	bool m_bCapture;              // the capture phase: outermost first, before the bubbling
+	hm_css_handler() : m_bCatch( false ), m_bMut( false ), m_bCapture( false ) {}
+};
+
+// one element of the mini-program tree. the wxml parser ( step 2 ) builds
+// the structure, hm_wcmp_doc::bind ( step 3 ) evaluates the data bindings
+// into it, hm_wxss_compute fills m_style, hm_css_layout fills the results.
 class HMLIB_API hm_css_node {
 public:
 	typedef std::vector< hm_css_node* > container_type;
 public:
 	hm_css_node();
-	~hm_css_node();                       // owns the children
+	~hm_css_node();                       // owns the children and the scope frames
 	hm_css_node* AddChild();              // creates, owns and returns
+	hm_css_node* Clone() const;           // a wx:for instance: the same markup, unbound
 	bool HasClass( const hm_wxss_string& strCls ) const;
 	bool IsTextLeaf() const { return m_containerChildren.empty() && !m_strText.empty(); }
+	double MaxScrollTop() const { const double d = m_dContentH - m_dViewportH; return d > 0.0 ? d : 0.0; }   // scroll containers
 public:
 	// inputs
 	hm_wxss_string m_strTag;              // view / text / image / input / scroll-view / page ...
-	std::vector< hm_wxss_string > m_containerCls;
-	hm_wxss_string m_strStyle;            // inline style text
-	hm_wxss_string m_strText;             // text content ( text nodes, views with raw text )
-	hm_wxss_string m_strSrc;              // image src
-	std::map< hm_wxss_string, hm_wxss_string > m_mapAttrs;   // every attribute as written ( bindings unresolved ): id / data-* / bind* / hover-class ...
+	std::map< hm_wxss_string, hm_wxss_string > m_mapAttrs;   // every attribute as written ( "{{...}}" kept ): wx:if / data-* / bind* / hover-class ...
+	hm_wxss_string m_strTextTpl;          // text content as written ( "{{...}}" kept )
 	bool m_bScrollY;                      // scroll-view scroll-y
 	bool m_bHost;                         // a custom component's host: the usage tag itself
+	unsigned int m_uScope;                // style scope ( WeChat's styleIsolation ): 0 = the page, n = the component whose markup wrote the node
+	bool m_bAcceptShared;                 // shared class styles ( app.wxss, the page's, shared components' ) reach it
+	unsigned int m_uHostOf;               // a host node: the scope of the component it hosts
+	bool m_bTransparent;                  // a <block>: no box of its own, its children join the parent's flow
+	bool m_bFromSlot;                     // slot content: bound in the PAGE's scope, not the component's
+	bool m_bLoopTpl;                      // wx:for: never rendered itself, one clone per item sits before it
+	bool m_bLoopIns;                      // such a clone's root: bound with the item / index frame
+	std::vector< hm_css_node* > m_containerInstances;   // a template's clones ( the parent's children list owns them )
 	hm_css_node* m_pParent;
 	container_type m_containerChildren;
+	unsigned int m_uId;                   // the element's number in the engine: its keelobj and its surface WMP ( 0 = none )
+	// bound ( one bind pass over the data )
+	hm_wxss_string m_strText;             // text content ( text nodes, views with raw text )
+	std::vector< hm_wxss_string > m_containerCls;
+	hm_wxss_string m_strStyle;            // inline style text
+	hm_wxss_string m_strSrc;              // image src
+	hm_wxss_string m_strPlaceholder;      // input placeholder
+	hm_wxss_string m_strDataset;          // the data-* attributes evaluated, as JSON ( what an event carries )
+	std::vector< hm_css_handler > m_containerHandlers;   // the event listeners, their names bound
+	bool m_bHidden;                       // wx:if not taken / hidden
+	bool m_bDisabled;                     // a control's disabled attribute
+	bool m_bNoTap;                        // a disabled button / checkbox / radio / switch: the tap ends on it
+	double m_dLowerThreshold;             // scroll-view: this close to the bottom "scrolltolower" fires ( WeChat: 50 )
+	double m_dUpperThreshold;             // ... to the top "scrolltoupper"
+	hm_wxss_string m_strTypedValue;       // an <input>: what the user typed - it wins over the bound value until that value changes
+	bool m_bTyped;                        // ... the host brought text ( even empty ): WeChat's input keeps it across re-renders
+	hm_wxss_string m_strBoundValue;       // ... the bound value as it was the pass before
+	bool m_bPlaceholder;                  // ... it shows its placeholder now
+	int m_nMaxLength;                     // ... WeChat: 140 by default, -1 = unlimited
+	hm_wxss_string m_strInputType;        // ... L"text" by default
+	hm_wxss_string m_strConfirmType;      // ... L"done" by default
+	hm_js_value* m_pFrame;                // the frame this node pushes for its SUBTREE: a host's props ( owned )
+	hm_js_value* m_pLoopFrame;            // a loop instance's item / index: what its own attributes see ( owned )
 	// computed
 	hm_css_style m_style;
 	// a control's other looks ( hm_wxss_compute_states ): a button's
-	// [ pressed, disabled ]; empty for everything else
+	// [ pressed, disabled ]; empty for everything else. rebuilt by every
+	// bind pass
 	std::vector< hm_css_style > m_stateStyles;
 	// layout results: logical px, relative to the parent's CONTENT box
 	double m_dX, m_dY, m_dW, m_dH;
 	double m_dContentW, m_dContentH;      // scroll containers: extent of the laid-out content
+	double m_dViewportH;                  // scroll containers: their content box - what is visible of it
+	double m_dScrollTop;                  // scroll containers: the runtime scroll position ( logical px, kept over re-renders )
 	// adapter mapping: the hm_layout_obj* receiving this node's rect
 	// ( hm_layoutdecoder_css ); NULL = no layout object behind the node
 	void* m_pUser;
@@ -131,9 +181,32 @@ struct HMLIB_API hm_wxss_compound {
 	hm_wxss_compound() : m_bHost( false ) {}
 };
 
+// how far a selector reaches ( WeChat's style isolation, measured in its
+// devtools ): tag-name selectors are not subject to it, neither is the
+// engine's builtin sheet; a class selector written under `isolated` reaches
+// its own component's nodes only; one written by the page, app.wxss or a
+// `shared` component reaches every node that accepts shared styles. the
+// specificity is the written one - a scope adds nothing
+enum HM_WXSS_REACH { HM_WXSS_REACH_ALWAYS = 0, HM_WXSS_REACH_SCOPED, HM_WXSS_REACH_SHARED };
+
 struct HMLIB_API hm_wxss_selector {
 	std::vector< hm_wxss_compound > m_containerParts;   // descendant chain, last = the subject
 	int m_nSpecificity;
+	unsigned int m_uScope;               // the stylesheet's scope: 0 = the page, n = a component ( ":host" = that component's host )
+	HM_WXSS_REACH m_eReach;
+	hm_wxss_selector() : m_nSpecificity( 0 ), m_uScope( 0 ), m_eReach( HM_WXSS_REACH_ALWAYS ) {}
+};
+
+// who wrote a stylesheet: its scope ( 0 = the page, n = a component ),
+// whether its class rules are shared, and whether nothing of it is gated (
+// the builtin component styles )
+struct HMLIB_API hm_wxss_origin {
+	unsigned int m_uScope;
+	bool m_bShared;
+	bool m_bAlways;
+	hm_wxss_origin() : m_uScope( 0 ), m_bShared( true ), m_bAlways( false ) {}
+	hm_wxss_origin( unsigned int uScope, bool bShared, bool bAlways = false )
+	: m_uScope( uScope ), m_bShared( bShared ), m_bAlways( bAlways ) {}
 };
 
 struct HMLIB_API hm_wxss_declaration {
@@ -145,6 +218,7 @@ struct HMLIB_API hm_wxss_rule {
 	std::vector< hm_wxss_selector > m_containerSelectors;   // selector list ( ',' )
 	std::vector< hm_wxss_declaration > m_containerDecls;
 	int m_nOrder;
+	hm_wxss_rule() : m_nOrder( 0 ) {}
 };
 
 class HMLIB_API hm_wxss_sheet {
@@ -156,10 +230,12 @@ public:
 	hm_wxss_sheet() : m_nMaxOrder( 0 ) {}
 };
 
-// parse a WXSS document ( several files may be appended into one sheet ).
-// unsupported constructs are skipped and reported, parsing never fails on
-// them; returns false only for an unbalanced block.
-bool HMLIB_API hm_wxss_parse( const TCHAR* szText, hm_wxss_sheet& sheet );
+// parse a WXSS document ( several files may be appended into one sheet;
+// the cascade order is the parse order ). origin says who wrote it, which
+// decides how far its class selectors reach ( HM_WXSS_REACH ). unsupported
+// constructs are skipped and reported, parsing never fails on them; returns
+// false only for an unbalanced block.
+bool HMLIB_API hm_wxss_parse( const TCHAR* szText, hm_wxss_sheet& sheet, const hm_wxss_origin& origin = hm_wxss_origin() );
 
 // cascade + inheritance over the tree. dblDesignWidth maps rpx, dblViewportH
 // maps vh ( both logical px ).

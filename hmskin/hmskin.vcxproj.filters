@@ -333,8 +333,23 @@
     <ClCompile Include="src\win\wcmp\hm_css_layout.cpp">
       <Filter>wcmp\src</Filter>
     </ClCompile>
+    <ClCompile Include="src\win\wcmp\hm_css_metrics_dwrite.cpp">
+      <Filter>wcmp\src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\win\wcmp\hm_wxss_expr.cpp">
+      <Filter>wcmp\src</Filter>
+    </ClCompile>
     <ClCompile Include="src\win\wcmp\hm_wxml.cpp">
       <Filter>wcmp\src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\win\wcmp\hm_wcmp_doc.cpp">
+      <Filter>wcmp\src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\win\loader\hm_wcmp_runtime.cpp">
+      <Filter>loader\src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\win\wmp\hm_wmp_page.cpp">
+      <Filter>wndmsgprocessor\src</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -611,8 +626,20 @@
     <ClInclude Include="inc\win\wcmp\hm_css_layout.h">
       <Filter>wcmp\inc</Filter>
     </ClInclude>
+    <ClInclude Include="inc\win\wcmp\hm_wxss_expr.h">
+      <Filter>wcmp\inc</Filter>
+    </ClInclude>
     <ClInclude Include="inc\win\wcmp\hm_wxml.h">
       <Filter>wcmp\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\wcmp\hm_wcmp_doc.h">
+      <Filter>wcmp\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\loader\hm_wcmp_runtime.h">
+      <Filter>loader\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\wmp\hm_wmp_page.h">
+      <Filter>wndmsgprocessor\inc</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

@@ -14,6 +14,7 @@
 #include "win\wmp\hm_wmp_drawtrigger.h"
 #include "win\wmp\hm_wmp_drawtrigger_nca.h"
 #include "win\wmp\hm_wmp_layouttrigger.h"
+#include "win\wmp\hm_wmp_page.h"
 #include "win\wmp\hm_wmp_popupmenu.h"
 #include "win\wmp\hm_wmp_rootmenu.h"
 #include "win\wmp\hm_wmp_scrollbar.h"
@@ -1263,33 +1264,43 @@ bool hm_wmp_display_loader::_fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor
 	if ( !pWMPDisplay ) {
 		return false;
 	}
-	// every district holds its layers in declaration order ( background first )
+	// every district holds its layers in declaration order ( background first ).
+	// the fill REPLACES the district's content, so it serves the load and the
+	// in-place re-render alike ( hm_wmp_loader_base::refillWMP )
 	for ( size_t d = 0; d < wmp.m_districts.size(); ++d ) {
-	const hm_wcmp_district& district = wmp.m_districts[ d ];
-	for ( size_t i = 0; i < district.m_showobjs.size(); ++i ) {
-		const hm_wcmp_showobj& showobj = district.m_showobjs[ i ];
-		hm_rs_uires_i* pUIRes = NULL;
-		if ( showobj.m_eType == hm_wcmp_showobj::COLOR ) {
-			pUIRes = new hm_rs_uires_color( showobj.m_uRawId );
-		} else if ( showobj.m_eType == hm_wcmp_showobj::PIC ) {
-			pUIRes = new hm_rs_uires_pic( showobj.m_uRawId );
-		} else {
-			hm_uires_text_data textData;
-			textData.m_tstrData = showobj.m_strText;
-			textData.m_idRawResFont = showobj.m_uFontId;
-			textData.m_idRawResColor = showobj.m_uColorId;
-			textData.setAlignment( showobj.m_nAlignment );
-			pUIRes = new hm_rs_uires_text( textData );
+		const hm_wcmp_district& district = wmp.m_districts[ d ];
+		std::vector< hm_showobj* > showobjs;
+		for ( size_t i = 0; i < district.m_showobjs.size(); ++i ) {
+			const hm_wcmp_showobj& showobj = district.m_showobjs[ i ];
+			hm_rs_uires_i* pUIRes = NULL;
+			if ( showobj.m_eType == hm_wcmp_showobj::COLOR ) {
+				pUIRes = new hm_rs_uires_color( showobj.m_uRawId );
+			} else if ( showobj.m_eType == hm_wcmp_showobj::PIC ) {
+				pUIRes = new hm_rs_uires_pic( showobj.m_uRawId );
+			} else {
+				hm_uires_text_data textData;
+				textData.m_tstrData = showobj.m_strText;
+				textData.m_idRawResFont = showobj.m_uFontId;
+				textData.m_idRawResColor = showobj.m_uColorId;
+				textData.setAlignment( showobj.m_nAlignment );
+				textData.m_eTextFlag = showobj.m_bClip ? ( hm_uires_text_data::ENUMTEXTFALG )( hm_uires_text_data::TEXTFLAG_EXACT_ADVANCE | hm_uires_text_data::TEXTFLAG_CLIP_BOX )
+				                                       : hm_uires_text_data::TEXTFLAG_EXACT_ADVANCE;   // the district is the text's measured box
+				pUIRes = new hm_rs_uires_text( textData );
+			}
+			// a padded element's text sits in its content box
+			hm_pos_decoder_i* pPosDecoder = NULL;
+			if ( showobj.m_eType == hm_wcmp_showobj::TEXT
+			     && ( showobj.m_nInsetL || showobj.m_nInsetT || showobj.m_nInsetR || showobj.m_nInsetB ) )
+				pPosDecoder = new hm_posdecoder_offset( showobj.m_nInsetL, showobj.m_nInsetT, showobj.m_nInsetR, showobj.m_nInsetB );
+			showobjs.push_back( new hm_showobj( pUIRes, pPosDecoder ) );
 		}
-		if ( !pWMPDisplay->pushShowObj( district.m_nId, new hm_showobj( pUIRes, NULL ) ) ) {
-			return false;
-		}
+		pWMPDisplay->replaceDistrict( district.m_nId, showobjs );
 	}
-	}
-	pWMPDisplay->setDrawTool( hm_ps_drawtool_gdiplus::getInstance() );
+	if ( !pWMPDisplay->hasDrawTool() )   // the load sets it ( and loads every district ); a refill keeps it
+		pWMPDisplay->setDrawTool( hm_ps_drawtool_gdiplus::getInstance() );
 	return true;
 }
-
+//////////////////////////////////////////////////////////////////////////
 hm_wndmsgprocessor_i* hm_wmp_button_loader::_createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
 	return pHMUIRoot->m_pWMPFactory->createObj< hm_wmp_button, hmskin_event_listener_base* >( wmp.m_uId, pHMUIRoot->m_pEventListener );
 }
@@ -1318,4 +1329,18 @@ hm_wndmsgprocessor_i* hm_wmp_drawtrigger_loader::_createWMP( const hm_wcmp_wmp& 
 
 hm_wndmsgprocessor_i* hm_wmp_layouttrigger_loader::_createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
 	return pHMUIRoot->m_pWMPFactory->createObj< hm_wmp_layouttrigger, hmskin_event_listener_base* >( wmp.m_uId, pHMUIRoot->m_pEventListener );
+}
+//////////////////////////////////////////////////////////////////////////
+hm_wmp_page_loader::hm_wmp_page_loader() {
+}
+
+hm_wmp_page_loader::~hm_wmp_page_loader() {
+}
+
+hm_wndmsgprocessor_i* hm_wmp_page_loader::_createWMP( const Json::Value& valWMP, hm_uiroot* pHMUIRoot ) {
+	return NULL;   // page skins only: no manifest section names this class
+}
+
+hm_wndmsgprocessor_i* hm_wmp_page_loader::_createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
+	return pHMUIRoot->m_pWMPFactory->createObj< hm_wmp_page, hm_uiroot*, hmskin_event_listener_base* >( wmp.m_uId, pHMUIRoot, pHMUIRoot->m_pEventListener );
 }

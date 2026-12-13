@@ -28,6 +28,17 @@ hm_keel_obj::hm_keel_obj()
 //
 hm_keel_obj::~hm_keel_obj()
 {
+	// my children must not reach back for me afterwards: shutdown destroys
+	// parents first ( ascending ids ), a node released at runtime is gone
+	// before its subtree is
+	for ( keelobj_container_type::iterator itKeelObj = m_containerKeelObjs.begin(); itKeelObj != m_containerKeelObjs.end(); ++itKeelObj )
+		( *itKeelObj )->m_pParentObj = NULL;
+	m_containerKeelObjs.clear();
+	if ( m_pParentObj ) {
+		m_pParentObj->UnRegister( this, HM_EVENT_DRAWSUBOBJS );
+		m_pParentObj->_eraseSubObj( this );
+	}
+	m_pParentObj = NULL;
 	//delete all layout obj
 	_delAllLayoutObj();
 	//
@@ -458,12 +469,14 @@ void hm_keel_obj::setParent( hm_keel_obj* pParentObj ) {
 	//
 	if ( m_pParentObj ) {
 		m_pParentObj->UnRegister( this, HM_EVENT_DRAWSUBOBJS );
+		m_pParentObj->_eraseSubObj( this );
 	}
 	//
 	m_pParentObj = pParentObj;
 	//
 	if ( m_pParentObj ) {
 		m_pParentObj->Register( this, HM_EVENT_DRAWSUBOBJS );
+		m_pParentObj->_pushbackSubObj( this );
 	}
 }
 //

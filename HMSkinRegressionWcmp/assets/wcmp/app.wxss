@@ -14,3 +14,4 @@
 picker-view-column {
   font-size: 36rpx;
 }
+.app-only { width: 160rpx; height: 60rpx; margin: 10rpx; background-color: #282828; }

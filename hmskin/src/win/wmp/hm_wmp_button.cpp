@@ -182,8 +182,11 @@ void hm_wmp_button::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 	}
 	::ReleaseDC( pWP->hwnd, hDC );
 
-	// send BN_CLICKED message to parent ( never out of a disabled button )
-	if ( bLBtnDownOld && ::PtInRect( &rcKeelObj, ptClient ) && !( m_uBtnStateFlags & BTN_FLAG_DISABLE ) ) {
+	// a skinned window's control reports the click ( the legacy event and
+	// BN_CLICKED to the parent ); a page's button stays silent - the page
+	// controller reports the tap ( bindtap ). never out of a disabled button
+	if ( m_eManifest == HM_WMP_MANIFEST_JSON && bLBtnDownOld && ::PtInRect( &rcKeelObj, ptClient )
+	     && !( m_uBtnStateFlags & BTN_FLAG_DISABLE ) ) {
 		//
 		if ( m_pEventListener ) {
 			m_pEventListener->onHKSkinEvent( HMSKIN_EVENT_BTN_CLICK, (void*)pKeelObj, ( void* )0 );

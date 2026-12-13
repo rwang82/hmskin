@@ -59,7 +59,8 @@ bool hm_wmp_loader_base::_getWMPId( const Json::Value& valWMP, unsigned int& uWM
 
 
 //////////////////////////////////////////////////////////////////////////
-// page skin entry: id from the description, then the typed fill
+// page skin entry: id from the description, then the typed fill. every WMP
+// coming from here belongs to a manifest_wcmp page
 hm_wndmsgprocessor_i* hm_wmp_loader_base::createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
 	if ( !pHMUIRoot )
 		return NULL;
@@ -67,6 +68,7 @@ hm_wndmsgprocessor_i* hm_wmp_loader_base::createWMP( const hm_wcmp_wmp& wmp, hm_
 	if ( !pWMPNew )
 		return NULL;
 	pWMPNew->_setId( wmp.m_uId );
+	pWMPNew->_setManifest( HM_WMP_MANIFEST_WCMP );
 	if ( !_fillWMP( wmp, pWMPNew ) )
 		return NULL;
 	return pWMPNew;

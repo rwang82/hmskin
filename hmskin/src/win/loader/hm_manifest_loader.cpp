@@ -25,14 +25,18 @@ bool hm_manifest_loader::load( hm_uiroot* pHMUIRoot ) {
 	if ( m_pManifestData || !pHMUIRoot ) return false;
 	m_pManifestData = CreateManifestData( m_strManifestFilePath.c_str() );
 	if ( !m_pManifestData ) return false;
+	return load( m_pManifestData, pHMUIRoot );
+}
 
+bool hm_manifest_loader::load( hm_manifest_base* pManifestData, hm_uiroot* pHMUIRoot ) {
+	if ( !pManifestData || !pHMUIRoot ) return false;
 	loader_container_type::iterator itLoader, iendLoader;
 	hm_loader_base* pLoader = NULL;
 	
 	iendLoader = m_containerLoader.end();
 	for ( itLoader = m_containerLoader.begin(); itLoader!=iendLoader; ++itLoader ) {
 		pLoader = *itLoader;
-		if ( !m_pManifestData->visit( pLoader, pHMUIRoot ) )
+		if ( !pManifestData->visit( pLoader, pHMUIRoot ) )
 			return false;
 	}
 	return true;

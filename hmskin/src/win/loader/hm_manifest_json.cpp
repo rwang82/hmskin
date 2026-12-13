@@ -24,8 +24,7 @@ hm_manifest_json::hm_manifest_json( const TCHAR* szManifestFilePath )
 		return;
 	pBufManifestData[ dwRead ] = '\0';
 	if ( !m_jsReader.parse( pBufManifestData, m_rootVal ) ) {
-		assert( FALSE );
-		return;
+		return;   // not JSON: CreateManifestData probes this class first, a page file lands here
 	}
 	
 	m_bAvailable = true;

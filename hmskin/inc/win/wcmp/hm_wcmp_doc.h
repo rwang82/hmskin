@@ -1,0 +1,87 @@
+#ifndef __HM_WCMP_DOC_H__
+#define __HM_WCMP_DOC_H__
+#include <windows.h>
+#include <string>
+#include <vector>
+#include <map>
+#include "win\hm_export_defs.h"
+#include "win\wcmp\hm_wxss.h"
+#include "win\wcmp\hm_wxss_expr.h"
+
+// a mini-program PAGE as a living document ( step 3 of the wcmp skin source ):
+// the element tree, the stylesheet it was computed with and the page data.
+// bind() is one render pass: every binding of the tree is evaluated against
+// the data ( text / class / style / src / hidden / disabled / a component's
+// props ), then the cascade and the control states run again - a class or an
+// inline style may itself be bound. the page root's layout decoder owns the
+// document, so it dies first at shutdown.
+
+#pragma warning(push)
+#pragma warning(disable:4251)
+class HMLIB_API hm_wcmp_doc {
+public:
+	hm_wcmp_doc();
+	~hm_wcmp_doc();
+
+	// reads the page ( wxml + wxss -> the tree, bound without data ). false =
+	// the page's own wxml cannot be read
+	bool load( const TCHAR* szPagePath );
+
+	// one render pass over the whole tree ( see the class comment )
+	void bind();
+	// a setData payload: a JSON object whose keys may be data paths
+	// ( "parkingList[0].price" ). only the data changes - the caller decides
+	// when bind() runs
+	bool setData( const TCHAR* szJson, hm_wxss_string* pstrError );
+	// the page data
+	hm_js_value& getData() { return m_data; }
+
+	hm_css_node* getRoot() const { return m_pRoot; }
+	const hm_wxss_sheet& getSheet() const { return m_sheet; }
+	double getDesignWidth() const { return m_dDesignWidth; }
+	double getDesignHeight() const { return m_dDesignHeight; }
+	// "/x/y.png" is relative to the project root, else to the page directory
+	hm_wxss_string resolvePath( const hm_wxss_string& strSrc ) const;
+
+	// the elements in pre-order, the page root first, loop instances where
+	// they sit. reindex once the tree changed ( bind() does )
+	void reindex();
+	size_t getNodeCount() const { return m_nodes.size(); }
+	hm_css_node* getNode( size_t nIndex ) const { return ( nIndex < m_nodes.size() ) ? m_nodes[ nIndex ] : NULL; }
+	// every element the engine keeps objects for carries a number ( static
+	// ones: their document order at the load, loop instances: handed out as
+	// they are cloned ) - this is how the engine objects follow the tree
+	hm_css_node* findNode( unsigned int uId ) const;
+	bool isNodeId( unsigned int uId ) const;
+	// the numbers of the elements that left the tree since the last take (
+	// a loop that got shorter ): the owner releases their engine objects
+	void takeGoneIds( std::vector< unsigned int >& ids );
+
+private:
+	hm_css_node* m_pRoot;
+	hm_wxss_sheet m_sheet;
+	hm_js_value m_data;
+	std::vector< hm_css_node* > m_nodes;
+	std::map< unsigned int, hm_css_node* > m_mapIds;
+	std::vector< unsigned int > m_idsGone;
+	size_t m_nStaticIds;
+	hm_wxss_string m_strPageDir;           // trailing separator
+	hm_wxss_string m_strRoot;              // the directory holding app.json
+	double m_dDesignWidth;
+	double m_dDesignHeight;
+};
+#pragma warning(pop)
+
+// the render pass of any tree: wx:if chains, hidden, text, class, style, src,
+// placeholder, disabled and a component's props ( a host's attributes are
+// evaluated in the enclosing scope and become the frame of its subtree; slot
+// content stays in the page's scope ). pSheet given: the cascade and the
+// control states run afterwards. pData NULL = no data.
+bool HMLIB_API hm_wcmp_bind_tree( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,
+                                  double dblDesignWidth, double dblViewportH );
+
+// the node renders: its own wx:if was taken, it is not hidden, and neither
+// is any ancestor
+bool HMLIB_API hm_wcmp_node_shown( const hm_css_node* pNode );
+
+#endif //__HM_WCMP_DOC_H__

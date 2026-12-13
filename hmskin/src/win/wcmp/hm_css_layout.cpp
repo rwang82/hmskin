@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "win\wcmp\hm_css_layout.h"
+#include "hmskin.h"   // hm_layout_scale: texts are measured with the font the engine draws with
 #include "win\resource_system\hm_rs_rawres_base.h"
 #include <gdiplus.h>
 #include <math.h>
@@ -38,9 +39,28 @@ static bool _IsScrollContainer( const hm_css_node* pNode ) {
 	return pNode->m_bScrollY;
 }
 
+// out of the tree entirely: display none, or hidden by the data ( wx:if not
+// taken, hidden )
+static bool _IsNone( const hm_css_node* pNode ) {
+	return pNode->m_bHidden || pNode->m_style.m_eDisplay == HM_CSS_DISPLAY_NONE;
+}
+
 static bool _InFlow( const hm_css_node* pNode ) {
-	return pNode->m_style.m_eDisplay != HM_CSS_DISPLAY_NONE
-		&& pNode->m_style.m_ePosition != HM_CSS_POSITION_ABSOLUTE;
+	return !_IsNone( pNode ) && pNode->m_style.m_ePosition != HM_CSS_POSITION_ABSOLUTE;
+}
+
+// the boxes of one element's flex line: a <block> has no box, its children
+// stand in for it ( recursively )
+static void _FlowKids( const hm_css_node* pNode, std::vector< hm_css_node* >& kids ) {
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+		hm_css_node* pKid = pNode->m_containerChildren[ i ];
+		if ( _IsNone( pKid ) )
+			continue;
+		if ( pKid->m_bTransparent )
+			_FlowKids( pKid, kids );
+		else
+			kids.push_back( pKid );
+	}
 }
 
 static bool _ClipsMain( const hm_css_style& s, bool bRow ) {
@@ -140,7 +160,7 @@ static double _ChildCrossHyp( const hm_css_node* pChild, const hm_css_layout_ctx
 // outer space on each axis ( -1 = indefinite ). definite style sizes win.
 static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx, double dblAvailW, double dblAvailH ) {
 	const hm_css_style& s = pNode->m_style;
-	if ( s.m_eDisplay == HM_CSS_DISPLAY_NONE )
+	if ( _IsNone( pNode ) )
 		return _Size( 0.0, 0.0 );
 	double PL, PT, PR, PB;
 	_Padding( s, dblAvailW, PL, PT, PR, PB );
@@ -168,8 +188,10 @@ static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx,
 	double mainAvail = bRow ? innerW : ( bScroll ? -1.0 : innerH );
 	double mainSum = 0.0;
 	double crossMax = 0.0;
-	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
-		const hm_css_node* pChild = pNode->m_containerChildren[ i ];
+	std::vector< hm_css_node* > kids;
+	_FlowKids( pNode, kids );
+	for ( size_t i = 0; i < kids.size(); ++i ) {
+		const hm_css_node* pChild = kids[ i ];
 		if ( !_InFlow( pChild ) )
 			continue;
 		double base = _ChildBase( pChild, ctx, bRow, mainAvail, innerW, innerH );
@@ -188,9 +210,9 @@ static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx,
 	return _Size( cw + PL + PR, ch + PT + PB );
 }
 
-// flex base size ( border box, main axis ) of a child
-static double _ChildBase( const hm_css_node* pChild, const hm_css_layout_ctx& ctx, bool bRow,
-                          double dblMainAvail, double dblInnerW, double dblInnerH ) {
+// a child's specified main size ( border box ): its flex-basis, else its
+// size property. -1 = neither is definite
+static double _ChildSpecified( const hm_css_node* pChild, bool bRow, double dblMainAvail, double dblInnerW, double dblInnerH ) {
 	const hm_css_style& s = pChild->m_style;
 	double v = -1.0;
 	if ( s.m_flexBasis.IsDefinite() ) {
@@ -215,8 +237,14 @@ static double _ChildBase( const hm_css_node* pChild, const hm_css_layout_ctx& ct
 			}
 		}
 	}
+	return v;
+}
+
+// flex base size ( border box, main axis ) of a child: the specified size, else its content
+static double _ChildBase( const hm_css_node* pChild, const hm_css_layout_ctx& ctx, bool bRow,
+                          double dblMainAvail, double dblInnerW, double dblInnerH ) {
+	double v = _ChildSpecified( pChild, bRow, dblMainAvail, dblInnerW, dblInnerH );
 	if ( v < 0.0 ) {
-		// content
 		_Size sz = _Intrinsic( pChild, ctx, dblInnerW, bRow ? dblInnerH : -1.0 );
 		v = bRow ? sz.m_dW : sz.m_dH;
 	}
@@ -255,8 +283,10 @@ static double _Baseline( const hm_css_node* pNode, const hm_css_layout_ctx& ctx 
 	_Padding( s, -1.0, PL, PT, PR, PB );
 	if ( pNode->IsTextLeaf() )
 		return PT + ( _LineHeight( s, ctx ) - s.m_dFontSize ) * 0.5 + s.m_dFontSize * 0.8;
-	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
-		const hm_css_node* pChild = pNode->m_containerChildren[ i ];
+	std::vector< hm_css_node* > kids;
+	_FlowKids( pNode, kids );
+	for ( size_t i = 0; i < kids.size(); ++i ) {
+		const hm_css_node* pChild = kids[ i ];
 		if ( !_InFlow( pChild ) )
 			continue;
 		double mS, mE, cS, cE;
@@ -294,23 +324,34 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 	double ch = _Max( 0.0, dblH - PT - PB );
 	pNode->m_dContentW = cw;
 	pNode->m_dContentH = ch;
+	if ( _IsScrollContainer( pNode ) )
+		pNode->m_dViewportH = ch;   // what is visible of a scroll container ( m_dContentH becomes the extent below )
 	if ( _IsLeaf( pNode ) )
 		return;
 
 	bool bRow = _IsRow( s );
 	bool bScroll = _IsScrollContainer( pNode );
 	double mainSize = bRow ? cw : ( bScroll ? -1.0 : ch );
+	std::vector< hm_css_node* > kids;
+	_FlowKids( pNode, kids );
 	std::vector< _Item > items;
-	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
-		hm_css_node* pChild = pNode->m_containerChildren[ i ];
+	for ( size_t i = 0; i < kids.size(); ++i ) {
+		hm_css_node* pChild = kids[ i ];
 		if ( !_InFlow( pChild ) )
 			continue;
 		_Item it;
 		it.m_pNode = pChild;
 		it.m_dBase = _ChildBase( pChild, ctx, bRow, mainSize, cw, ch );
-		// automatic minimum: a clipping item may shrink to 0, otherwise its content size
-		double dMin = _ClipsMain( pChild->m_style, bRow ) ? 0.0
-			: ( bRow ? _Intrinsic( pChild, ctx, cw, -1.0 ).m_dW : _Intrinsic( pChild, ctx, cw, -1.0 ).m_dH );
+		// automatic minimum: a clipping item may shrink to 0; one with a
+		// definite size is not pushed past it by its content ( the content
+		// size, at most that size ); otherwise its content size
+		double dMin = 0.0;
+		if ( !_ClipsMain( pChild->m_style, bRow ) ) {
+			dMin = bRow ? _Intrinsic( pChild, ctx, cw, -1.0 ).m_dW : _Intrinsic( pChild, ctx, cw, -1.0 ).m_dH;
+			const double dblSpecified = _ChildSpecified( pChild, bRow, mainSize, cw, ch );
+			if ( dblSpecified >= 0.0 && dblSpecified < dMin )
+				dMin = dblSpecified;
+		}
 		hm_css_len minLen = bRow ? pChild->m_style.m_minWidth : pChild->m_style.m_minHeight;
 		if ( minLen.IsDefinite() ) {
 			double v = _Resolve( minLen, bRow ? cw : ch );
@@ -478,9 +519,9 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 		_Layout( pChild, bRow ? it.m_dMain : it.m_dCross, bRow ? it.m_dCross : it.m_dMain, ctx );
 	}
 	// absolute children: sized by their own rules, anchored to the content box
-	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
-		hm_css_node* pChild = pNode->m_containerChildren[ i ];
-		if ( pChild->m_style.m_eDisplay == HM_CSS_DISPLAY_NONE || pChild->m_style.m_ePosition != HM_CSS_POSITION_ABSOLUTE )
+	for ( size_t i = 0; i < kids.size(); ++i ) {
+		hm_css_node* pChild = kids[ i ];
+		if ( pChild->m_style.m_ePosition != HM_CSS_POSITION_ABSOLUTE )
 			continue;
 		_Size sz = _Intrinsic( pChild, ctx, cw, ch );
 		double w = sz.m_dW, h = sz.m_dH;
@@ -552,8 +593,12 @@ hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double db
 	if ( !szText || !m_pImpl )
 		return r;
 	_GdiMetrics* pImpl = ( _GdiMetrics* )m_pImpl;
+	// measured with the very font the engine draws with ( the device px one ),
+	// so what fits here fits on the screen; the result is logical px again
+	const double dblScale = hm_layout_scale();
+	const double dMaxDev = ( dblMaxW >= 0.0 ) ? dblMaxW * dblScale : -1.0;
 	_GdiFontKey key;
-	key.m_nPx = (int)_Max( 1.0, dblFontPx + 0.5 );
+	key.m_nPx = (int)_Max( 1.0, dblFontPx * dblScale + 0.5 );
 	key.m_nBold = nWeight >= 600 ? 1 : 0;
 	key.m_strFace = szFace ? szFace : hm_css_default_font_family();
 	hm_rs_rawres_font* pFont = NULL;
@@ -580,8 +625,8 @@ hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double db
 	Gdiplus::Status st = Gdiplus::GenericError;
 	{
 		Gdiplus::Graphics graphics( hDC );
-		// character ranges give the exact advance width; MeasureString pads
-		// every string by ~1/6 em per side ( a 2-char CJK label at 14px
+		// character ranges give the advance width ( MeasureString pads
+		// every string by ~1/6 em per side: a 2-char CJK label at 14px
 		// measured 34 instead of 28 )
 		const int nLen = (int)_tcslen( szText );
 		if ( nLen > 0 ) {
@@ -591,23 +636,40 @@ hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double db
 			sf.SetLineAlignment( Gdiplus::StringAlignmentNear );
 			Gdiplus::CharacterRange range( 0, nLen );
 			sf.SetMeasurableCharacterRanges( 1, &range );
-			Gdiplus::RectF rcLayout( 0.0f, 0.0f, (Gdiplus::REAL)( dblMaxW >= 0.0 ? dblMaxW : 1.0e6f ), 1.0e6f );
+			Gdiplus::RectF rcLayout( 0.0f, 0.0f, (Gdiplus::REAL)( dMaxDev >= 0.0 ? dMaxDev : 1.0e6f ), 1.0e6f );
 			Gdiplus::Region region;
 			st = graphics.MeasureCharacterRanges( szText, nLen, pGPFont, rcLayout, &sf, 1, &region );
 			if ( st == Gdiplus::Ok ) {
 				Gdiplus::RectF rcBounds;
 				st = region.GetBounds( &rcBounds, &graphics );
 				if ( st == Gdiplus::Ok ) {
-					r.m_dW = ceil( rcBounds.GetRight() );
-					if ( dblMaxW >= 0.0 && r.m_dW > dblMaxW )
-						r.m_dW = dblMaxW;   // the available width caps the text ( like the fake )
+					double dW = ceil( rcBounds.GetRight() );
+					// the box must also let DrawString ( NoWrap, the engine's single-line
+					// draw ) fit EVERY glyph on the line: GDI+ keeps a little room around a
+					// line, so a box of the bare advance silently drops the last glyph.
+					// widened until all the codepoints fit ( the drawtool's calcRect asks so )
+					if ( dMaxDev < 0.0 || dW < dMaxDev ) {
+						Gdiplus::StringFormat sfFit( Gdiplus::StringFormatFlagsNoWrap, LANG_NEUTRAL );
+						Gdiplus::RectF rcFit( 0.0f, 0.0f, (Gdiplus::REAL)dW, 1.0e6f ), rcBox;
+						INT nFitted = 0, nLines = 0;
+						for ( ;; ) {
+							graphics.MeasureString( szText, nLen, pGPFont, rcFit, &sfFit, &rcBox, &nFitted, &nLines );
+							if ( nFitted >= nLen || rcFit.Width >= 1.0e5f || ( dMaxDev >= 0.0 && rcFit.Width >= dMaxDev ) )
+								break;
+							rcFit.Width += 1.0f;
+						}
+						dW = (double)rcFit.Width + 1.0;   // one device px of slack: the box is scaled per edge
+					}
+					if ( dMaxDev >= 0.0 && dW > dMaxDev )
+						dW = dMaxDev;   // the available width caps the text ( like the fake )
+					r.m_dW = dW / dblScale;
 				}
 			}
 		} else {
 			r.m_dW = 0.0;
 			st = Gdiplus::Ok;
 		}
-		r.m_dH = pGPFont->GetHeight( &graphics );
+		r.m_dH = pGPFont->GetHeight( &graphics ) / dblScale;
 	}
 	pFont->freeGPFont();
 	if ( st != Gdiplus::Ok ) {
@@ -630,7 +692,7 @@ bool HMLIB_API hm_css_layout( hm_css_node* pRoot, double dblViewportW, double db
 		return false;
 	pRoot->m_dX = 0.0;
 	pRoot->m_dY = 0.0;
-	if ( pRoot->m_style.m_eDisplay == HM_CSS_DISPLAY_NONE ) {
+	if ( _IsNone( pRoot ) ) {
 		pRoot->m_dW = pRoot->m_dH = 0.0;
 		return true;
 	}

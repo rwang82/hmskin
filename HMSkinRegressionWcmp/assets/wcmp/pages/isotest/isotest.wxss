@@ -1,0 +1,4 @@
+.page { display: flex; flex-direction: column; align-items: flex-start; padding: 20rpx; height: 100vh; background-color: #ffffff; }
+.probe { width: 160rpx; height: 60rpx; margin: 10rpx; }
+.t { background-color: #c80000; }
+.page-only { background-color: #960000; }

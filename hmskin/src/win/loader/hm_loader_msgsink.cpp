@@ -89,6 +89,8 @@ bool hm_loader_msgsink::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 	hm_rs_wndmark wndMark;
 	wndMark.m_eflag = hm_rs_wndmark::WNDMARK_WNDPROPID;
 	wndMark.m_uWndPropID = pHMUIRoot->m_cfg.m_uPageWndPropId;   // the host's window ( hm_startup_param )
+	if ( pHMUIRoot->m_pMsgSinkFactory->getObj( HM_WCMP_MSGSINKID ) )
+		return true;   // a re-render visits this load() again: built while the page loaded
 	if ( !pHMUIRoot->m_pMsgSinkFactory->createObj< hm_msg_sink >( HM_WCMP_MSGSINKID ) )
 		return false;
 	if ( !pHMUIRoot->m_pWndMark2MSIdTable->bindObjId2WndMark( HM_WCMP_MSGSINKID, wndMark ) )

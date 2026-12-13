@@ -10,13 +10,21 @@
 
 #define HM_WCMP_CSID ( 1u )                 // the page's client-area coordinate system
 #define HM_WCMP_MSGSINKID ( 1u )              // the page's message sink
-#define HM_WCMP_KEELOBJID_BASE ( 1000u )    // + the element's document index
+#define HM_WCMP_KEELOBJID_BASE ( 1000u )    // + the static element's number at the load
 #define HM_WCMP_WMPID_LAYOUTTRIGGER ( 2000u )
 #define HM_WCMP_WMPID_DRAWTRIGGER ( 2001u )
+#define HM_WCMP_WMPID_PAGE ( 2002u )          // the page controller ( the re-render )
 #define HM_WCMP_WMPID_SURFACE_BASE ( 2010u )     // + the element's document index
+// a wx:for instance's elements are numbered as they are cloned, never reused
+#define HM_WCMP_ID_LOOP_BASE ( 0x40000000u )
 #define HM_WCMP_RAWID_FONT_BASE ( 0x03000000u ) // | 24-bit hash of face|px|bold
 #define HM_WCMP_RAWID_COLOR_BASE ( 0x01000000u ) // | COLORREF
 #define HM_WCMP_RAWID_PIC_BASE ( 0x02000000u )   // | 24-bit hash of the path
+
+// an element's keelobj and its surface WMP share the number ( hm_css_node::m_uId )
+inline unsigned int hm_wcmp_surface_id( unsigned int uNodeId ) {
+	return uNodeId + ( HM_WCMP_WMPID_SURFACE_BASE - HM_WCMP_KEELOBJID_BASE );
+}
 
 // a css size is logical: the raw font carries device px
 inline unsigned int hm_wcmp_font_px( double dblFontSize ) {

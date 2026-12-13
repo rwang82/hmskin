@@ -9,9 +9,9 @@
 |---|---|---|
 | ① | **WXSS 解析 + CSS 布局引擎**（纯计算，无头数值回归） | **完成**（`wcmp/hm_wxss.*`、`wcmp/hm_css_layout.*`，`csslayoutcase` 32 条，门禁 108/0） |
 | ①' | **适配层 spike**：`hm_layoutdecoder_css` 把 flex 结果写进 keelobj 的 layout obj，证明能接进现有绘制链 | **完成**（`hm_layout_obj::applyRect`、`hm_css_node::m_pUser`、`hm_layoutdecoder_css`；spike 回归 `cssspikecase` 在 ② 改走 loader 链后已删除，见 §3） |
-| ② | `hm_manifest_wcmp`：WXML 解析 → css 树 → keelobj/WMP 构建（取代 `hm_manifest_xml` 空壳） | **代码完成、门禁绿、未提交**（等用户 code review，见 §4） |
-| ③ | 模板与列表：wx:for / wx:if + 数据上下文（setData），事件（处理函数名 + dataset，微信模型；查询 API 的命名随事件模型一起定，B12），列表控件（msgout 泛化），scroll-view 运行时；**其后：组件样式隔离（styleIsolation，B8/B9）**；`<button>` 的四态外观已提前完成（2026-12-08），剩下 `loading` / `open-type` / hover 时间参数随数据绑定一起 | 未开始 |
-| ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；**视觉打磨：文字宽度上 DirectWrite（B6）**；预览宿主届时从回归 exe 拆成独立工程（B13） | 未开始 |
+| ② | `hm_manifest_wcmp`：WXML 解析 → css 树 → keelobj/WMP 构建（取代 `hm_manifest_xml` 空壳） | **完成，已提交 8b4bdf3**（见 §4；数据绑定部分自 ③ 起由 §7 取代） |
+| ③ | 模板与列表：wx:for / wx:if + 数据上下文（setData），事件（处理函数名 + dataset，微信模型；查询 API 的命名随事件模型一起定，B12），列表控件（msgout 泛化），scroll-view 运行时；**其后：组件样式隔离（styleIsolation，B8/B9）**；`<button>` 的四态外观已提前完成（2026-12-08），剩下 `loading` / `open-type` / hover 时间参数随数据绑定一起 | **进行中**：③-1 静态绑定完成（求值器 / `hm_wcmp_doc` / 解析器只管结构 / 同步函数 + 页面控制器 / `hm_page_set_data`，门禁 108/0 + 46/0 + 40/0，未提交，见 §7）→ **③-2 `wx:for` 完成**（模板 / 克隆模型、元素编号、运行期建 / 释放 keelobj 与 WMP，门禁 108/0 + 58/0 + 46/0，未提交）→ **③-3 事件完成**（tap 按微信两段式分发、处理函数名可绑定、空名 = 不注册、禁用的按钮吞掉 tap；语义以**开发者工具实测**为准，见 §7.3；门禁 108/0 + 63/0 + 63/0，未提交）→ **③-4 滚动 + 输入完成**（滚轮 + scrolltolower / scrolltoupper / scroll；`<input>` 焦点通知 + 宿主喂文字；顺带修了 flex 自动最小尺寸；门禁 108/0 + 80/0 + 65/0，未提交，见 §7.5）→ **③-5 样式隔离 + 文字按步进完成**（完整的 `styleIsolation`；量宽换 DirectWrite、绘制仍是 GDI+、笔位落在盒子左边；门禁 108/0 + 97/0 + 78/0 + 65/0，未提交，见 §7.6） |
+| ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；预览宿主届时从回归 exe 拆成独立工程（B13） | 未开始 |
 
 执行约定（用户要求）：**先证实接口能按现有框架落地，再铺功能细节**——所以 ①' spike 优先于扩展布局功能。spike 已证实：flex 结果可以原样走现有 keelobj / layout obj / DRAWSELF 链，框架只加了 3 个小接口（下节）。
 
@@ -37,11 +37,11 @@
 - `hm_css_layout(root, viewportW, viewportH, ctx)`；算法：
   1. 内在尺寸：文字 → 测量；定宽高 → 直接；容器 → Σ 子项（主轴）/ max（侧轴）；**自动尺寸 = 内容尺寸**，可用空间只用于限制文字
   2. flex 基准：basis → width/height → 内容；`flex:1` = grow 1 basis 0%，`none` = 0 0 auto
-  3. 剩余空间：grow 按比例；不足按 `shrink × 基准` 加权收缩，下限 = 自动最小尺寸（裁剪的元素可缩到 0，否则取内容尺寸）/ min-width(height)；**碰到下限/上限的项被冻结在钳位值，剩余赤字在未冻结的项上重分配（循环到不再有违例）**——2026-12-07 宿主节点进来后暴露：单遍算法会让容器溢出被钳项「给不出」的量
+  3. 剩余空间：grow 按比例；不足按 `shrink × 基准` 加权收缩，下限 = 自动最小尺寸（裁剪的元素可缩到 0；有确定尺寸的取 min( 尺寸, 内容 )——2026-12-12 按规范修正，并在开发者工具里拿真实 parking 页量过：列表变长时 `page-container`（`height:100%`）保持 760 不被内容顶开；其余取内容尺寸）/ min-width(height)；**碰到下限/上限的项被冻结在钳位值，剩余赤字在未冻结的项上重分配（循环到不再有违例）**——2026-12-07 宿主节点进来后暴露：单遍算法会让容器溢出被钳项「给不出」的量
   4. `justify-content` start/end/center/space-between/space-around；row-reverse / column-reverse 镜像
   5. 单行侧轴：行高 = max(容器确定侧轴, 子项外侧尺寸)；`align-items` stretch / start / center / end / baseline（按文字基线近似）
   6. margin / padding / box-sizing（默认 content-box）；`position: relative` 的 left/top 后处理；absolute 子元素按锚点独立摆放
-  - `display:block` 容器 = 纵向堆叠 + stretch；scroll-view（`m_bScrollY`）主轴不限高，返回内容 extent
+  - `display:block` 容器 = 纵向堆叠 + stretch；scroll-view（`m_bScrollY`）主轴不限高，返回内容 extent（`m_dContentH`）并记下内容盒高（`m_dViewportH`，可视高度）；子树整体按 `m_dScrollTop` 上移（§7.5）
 - 已验证的 CSS 事实：父级有 padding 时末子元素的 margin 计入自动高度
 
 ### 回归 `csslayoutcase`
@@ -107,9 +107,9 @@
 **`hm_wxml_parse`（wcmp/hm_wxml.*，WXML 子集 → css 节点）**
 - **不用 XML 库（用户决定 2026-12-06）**：lllclient 的 28 个 wxml 里 27 个不是合法 XML（expat 实测）——页面是无单一根的片段、`scroll-y` / `wx:else` 无值属性、`{{a && b < 3}}` 里的裸 `&` `<`；`wx:` 前缀还会让 MSXML / XmlLite 报未声明前缀。任何 XML 库都得先配一个懂 WXML 属性语法的预词法器，不如手写。冒烟：回归把 28 个真实文件全部过一遍 `hm_wxml_parse`
 - 支持：注释、`<tag a="b" c='d' e=f g>`、自闭合、文本（折叠空白，纯空白的文本丢弃）、`<block>` / `<page-meta>`（透明，子元素挂到父级）
-- 属性 → 节点：`class` → `m_containerCls`，`style` → `m_strStyle`（剥掉绑定后无值的声明丢弃），`src` → `m_strSrc`，`scroll-y` → `m_bScrollY`，`placeholder` → input 的占位文字
+- 属性 → 节点：属性原文全部留在 `m_mapAttrs`；`class` / `style` / `src` / `placeholder` / `disabled` / `hidden` 的**求值结果**由 ③ 的 `hm_wcmp_doc::bind()` 写回节点（§7）——解析器只管结构
 - 自定义组件（用户定 2026-12-07，按微信默认行为）：**使用处的标签本身是一个节点——组件的宿主节点**（`hm_css_node::m_bHost`，tag = 组件名），使用处的 class / style / hidden / slot 等属性都在它身上；组件 wxml 的根节点挂在它下面；`<slot>` → 使用处的子元素（按 `slot` 属性匹配，缺省 = 无 slot 属性的子元素）。wxss 支持 `:host` 选择器（命中宿主节点）。相当于微信不开 `virtualHost` 的行为；`virtualHost` 写在组件 JS 里，引擎暂不读（lllclient 没用到）
-- `{{...}}`：属性值与文本里的绑定一律剥掉（③ 再求值）；`wx:if` 可判定三种情况——字面量 `true` / `false`、组件使用处的字面量 props（`back="{{false}}"`）、**裸数据字段**（`{{loading}}` 未 setData = false，与真机一致）；其余表达式按 true。**`wx:elif` / `wx:else` 按兄弟链处理**（前面的分支已取则跳过；无数据的表达式视为已取），`hidden`（裸属性或字面量 true）隐藏、数据绑定未定则显示；`wx:for` 渲染一次（③）
+- `{{...}}`、`wx:if/elif/else`、`hidden`：**② 时在解析里按「无数据」近似处理，③ 起解析器不再决定**——每个元素都进树，`bind()` 按数据和兄弟链求值（§7）；`<block>` / `<page-meta>` 是透明节点 `m_bTransparent`（自己不占盒子，布局把子元素并进父级的流）
 - **返回 false = 标记不配平**（闭合标签不匹配 / 文件在元素内结束），已解析的节点仍在 pRoot 下
 
 **标签 → WMP 映射（资源按计算样式合成）**
@@ -120,7 +120,7 @@
 | `image` | `hm_wmp_bkgnd` | pic showobj（`src` 是绑定则跳过）；`mode` 暂不支持 |
 | `button` | **`hm_wmp_button`**（2026-12-08 完成） | 四个状态区：正常 = 计算样式；**按下 / 悬停 = `hover-class` 的样式**（默认 `button-hover`；作者没给它写规则 → 微信基础库的默认加深：背景压 10% 黑、文字再压 60% 黑；`hover-class="none"` = 无按下效果）；**禁用 = 引擎的内置类 `.hm-button-disabled`**（默认灰，按微信 `button[disabled]` 的记忆写、待实证）；`disabled` 属性（裸属性或 `{{true}}`）→ 初始即禁用且不发点击 |
 | `input` | 暂不做（用户定 2026-12-08：没有对应的 WMP） | 之前只画 placeholder；真输入需要宿主提供键盘——留到以后和宿主能力一起做 |
-| `scroll-view` | keelobj `setClipChildren(TRUE)` | 运行时滚动 ③ |
+| `scroll-view` | keelobj `setClipChildren(TRUE)`（每次对账按 `scroll-y` 设）| 滚轮滚动 + 事件 ✅ ③-4（§7.5）；下拉刷新 / 滚动条 / scroll-top 延后 |
 
 **查询 API**：`hm_wcmp_query_rect(root, szClass, nIndex, RECT*)` —— 前序第 nIndex 个带该 class 的节点的 keelobj 矩形（回归与宿主定位节点用）
 
@@ -134,20 +134,208 @@
 
 **② 调试中确认的事实（文字度量，`hm_css_metrics_gdiplus::Measure`）**
 - **NULL-DC（屏幕）Graphics 在无桌面的会话里量不了字**：ssh 会话跑门禁，探针实测 `Graphics((HDC)NULL).MeasureString` 返回 status=2（InvalidParameter）宽度 0，内存 DC 上 status=0 → 改为在 `CreateCompatibleDC(NULL)` 上测量；GDI+ 再失败时退假度量的估算公式（GDI `GetTextExtentPoint32` 实测量窄、会截掉末字，已不用）。之前没暴露：主回归的 GDI+ sanity 只断言 `> 0`（padding 就能满足），其余用假度量；wcmp 门禁加了「引擎文字度量返回宽度 > 10」和探针
-- **待办（B6，用户定 2026-12-07：选 DirectWrite 取精确步进，排在 ③ 数据绑定等更要紧的事之后做；做之前先在回归探针里加 GenericTypographic 的量宽数据作对照）：GDI+ 度量残差**——2 字中文标签 @14px 量出 34 逻辑 px（实际 28，+20%），排版标志（NoFitBlackBox/NoClip/NoWrap）压不下来；换成 GDI `GetTextExtentPoint32` 又量窄（盒子装不下，DrawString 截掉末字，PNG 实测）→ **暂保留 GDI+ 度量，真实字体下文字盒子偏宽**；精确步进的取法（MeasureCharacterRanges / DirectWrite）待定，回归里文字相关的盒子给 12px 容差。**已改用 `MeasureCharacterRanges`**（探针实测，14px：「全部」MeasureString 33.5 → CharacterRanges 31.0，应 28；6 字 91.2 → 87.0，应 84）——比原来少 2.5~4px，仍恒定多约 3px
+- **待办（B6，用户定 2026-12-07：选 DirectWrite 取精确步进，排在 ③ 数据绑定等更要紧的事之后做；做之前先在回归探针里加 GenericTypographic 的量宽数据作对照）：GDI+ 度量残差**——2 字中文标签 @14px 量出 34 逻辑 px（实际 28，+20%），排版标志（NoFitBlackBox/NoClip/NoWrap）压不下来；换成 GDI `GetTextExtentPoint32` 又量窄（盒子装不下，DrawString 截掉末字，PNG 实测）→ **暂保留 GDI+ 度量，真实字体下文字盒子偏宽**；精确步进的取法（MeasureCharacterRanges / DirectWrite）待定，回归里文字相关的盒子给 12px 容差。**已改用 `MeasureCharacterRanges`**（探针实测，14px：「全部」MeasureString 33.5 → CharacterRanges 31.0，应 28；6 字 91.2 → 87.0，应 84）——比原来少 2.5~4px，仍恒定多约 3px。**2026-12-11 修正（③-2 的 PNG 暴露）**：CharacterRanges 的步进宽度当盒子**会把最后一个字整字吃掉**（「全部」只剩「全」、「300」只剩「30」：DrawString 单行布局在盒子放不下全部码位时直接丢掉末字）——现在盒子 = 从步进宽度起加宽、直到 `MeasureString` 报「全部码位单行放下」的最小宽度（+1 设备 px 余量），并且**用引擎真正绘制的那个设备像素字体来量**（结果再换算回逻辑 px）。代价：盒子重新带上 GDI+ 的排版余量（中文约 +20%，即回到「偏宽」），换 DirectWrite 时一并解决；回归的探针会打印每个文字盒子的 len / 字号 / 盒子尺寸。**2026-12-13 解决（③-5，见 §7.6）**：量宽换 DirectWrite（盒子 = 步进宽），绘制把 GDI+ 的内边距挪出布局矩形——不再加宽，也不丢末字
 - **Unicode 工程里 `main( int, TCHAR** )` 收到的是窄字符串**——MSVC 只认名字叫 `wmain` 的宽入口；命令行参数要宽字符必须写 `wmain`（`--show` 一度因此不生效）
 - 工厂 `createObj<T>( 1 )` 传 int 字面量会推导成 `init_param_type` 重载（`new T(1)`）→ id 必须是 unsigned 变量
 - 回归工程用 GDI+ 存 PNG 要显式链 `gdiplus.lib`；`_T()` 不能嵌套拼接（每段各自 `_T("...")` 相邻即可）
 
-**怎么在桌面上看页面（2026-12-07）**：一个进程只能有一次皮肤会话，所以页面有自己的宿主——`HMSkinRegressionWcmp.exe --show [秒]`（真实窗口 562×1000 px = 375×667 @1.5x，消息循环，秒数 > 0 自动关闭）；双击 **`tools\show_wcmp.cmd`** 即可（在 VM 桌面上双击，远程会话没有 window station）。门禁里用 `--show 2` 无头跑一遍这条路径（失败退出码 +100；退出码 2 = 窗口不可见——第一版宿主忘了 `ShowWindow`，无头检查只验证到「能建、能关」，所以现在显式问 `IsWindowVisible`）。demo.exe 里「点按钮打开 parking 页」只能做成拉起这个宿主进程（要改 demo 清单 + demo.cpp），待定。`--show [秒] [页面]`：参数是数字 = 自动关闭的秒数，否则是页面（路径，或 `wcmp\pages` 下的页面名）；双击 **`tools\show_wcmp_button.cmd`** = 按钮测试页（按住蓝按钮变深、灰按钮禁用且点击无效，事件回显在控制台）。**2026-12-07 用户在 VM 桌面上亲眼确认页面已显示**（评价：「细节很多不太好，但总算出来了」）——② 的功能目标达成，进入 code review；视觉细节待用户列清单后逐项修。目前看到的是无数据态：卡片无文字/图片、不能滚动、点击无响应（③）；文字盒子偏宽（见下）。
+**怎么在桌面上看页面（2026-12-07）**：一个进程只能有一次皮肤会话，所以页面有自己的宿主——`HMSkinRegressionWcmp.exe --show [秒]`（真实窗口 562×1000 px = 375×667 @1.5x，消息循环，秒数 > 0 自动关闭）；双击 **`tools\show_wcmp.cmd`** 即可（在 VM 桌面上双击，远程会话没有 window station）。门禁里用 `--show 2` 无头跑一遍这条路径（失败退出码 +100；退出码 2 = 窗口不可见——第一版宿主忘了 `ShowWindow`，无头检查只验证到「能建、能关」，所以现在显式问 `IsWindowVisible`）。demo.exe 里「点按钮打开 parking 页」只能做成拉起这个宿主进程（要改 demo 清单 + demo.cpp），待定。`--show [秒] [页面]`：参数是数字 = 自动关闭的秒数，否则是页面（路径，或 `wcmp\pages` 下的页面名）；双击 **`tools\show_wcmp_button.cmd`** = 按钮测试页（按住蓝按钮变深、灰按钮禁用且点击无效，事件回显在控制台）。**2026-12-07 用户在 VM 桌面上亲眼确认页面已显示**（评价：「细节很多不太好，但总算出来了」）——② 的功能目标达成，进入 code review；视觉细节待用户列清单后逐项修。目前看到的是无数据态：卡片无文字/图片、不能滚动、点击无响应（③）；文字盒子偏宽（见下）。**2026-12-11 起宿主会读页面旁边的 `<页面>.sample.json`**（`wcmp\pages\parking\parking.sample.json`：标题 + 4 张卡）喂给 `hm_page_set_data`——所以双击 `show_wcmp.cmd` 看到的是有内容的列表；没有这个文件的页面只喂一个标题。
 
 **未定项**：designWidth 常量 375；button/input 降级为 static。
 
 ## 5. 待用户确认
 
-- 数据接口（③）：参考小程序 `setData` / 数据绑定的形态
+- ~~数据接口（③）~~ 已定（2026-12-10）：`hm_page_set_data( root, JSON 文本 )`，键可为数据路径；事件走现有监听 + `hm_page_event`（§7）
 - 窗口与 rpx 的关系：固定逻辑尺寸拉伸 vs 随窗口重排（①' 之后决定）
 - `hm_layoutdecoder_css` 现放在 `hm_layout_decoders.*`（frame 头引用了 wcmp 类型）；若在意分层可移到 `wcmp/`
 
 ## 6. 不在本阶段
 数据绑定求值 / 列表 / 事件（③）；编辑框 WMP、button 的 hover/按下态；`image` 的 `mode`；圆角与阴影渲染（样式值已保留）；多行文字换行与省略渲染；wrap 多行 flex；grid / table；动画、过渡
+
+## 7. 第三步 ③：数据与事件（进行中，设计已获用户批准 2026-12-10）
+
+**宿主接口（用户定）**
+```c
+HMLIB_API bool hm_page_set_data( hm_uiroot* pRoot, const TCHAR* szJson );   // setData 语义：JSON 对象，键可为数据路径 "a.b[0].c"
+#define HMSKIN_EVENT_PAGE_EVENT ( 0x000B )      // lParam1 = hm_page_event*（仅调用期间有效），lParam2 = NULL
+#define HMSKIN_EVENT_PAGE_INPUT ( 0x000C )      // lParam1 = hm_page_input*（仅调用期间有效）：<input> 得到 / 失去键盘焦点（§7.5）
+HMLIB_API bool hm_page_input_text( hm_uiroot* pRoot, const TCHAR* szValue );     // 显示宿主收到的文字 + 触发 bindinput
+HMLIB_API bool hm_page_input_confirm( hm_uiroot* pRoot, const TCHAR* szValue );  // 触发 bindconfirm
+struct hm_page_event { const TCHAR* m_szType /*tap/input/confirm/scrolltolower*/; const TCHAR* m_szHandler /*bindtap 的名字*/;
+                       const TCHAR* m_szDataset /* JSON：求值后的 data-* */; const TCHAR* m_szDetail /* JSON；tap {x,y}、input/blur {value,cursor}、confirm {value}、focus {value,height}、scroll {…}、scrolltolower {direction} */; };
+```
+事件走引擎唯一的监听 `onHKSkinEvent`，按「处理函数名 + dataset」分发（微信模型，不用 id）。
+
+**求值范围（lllclient 28 个 wxml / 702 处绑定实测）**：路径、`[下标]`、`.length`、`=== == !== < > <= >=`、`! && ||`、三元（≤4 层）、单引号字符串 / 数字、`+`（拼接与数值）、`-`、括号、`[x]`、`arr.indexOf(x)`；JS 真值；缺路径渲染为空串。文字 68% 单绑定、32% 混字面量。wxs 工具函数（5 处）暂不支持。
+
+**架构**
+1. `wcmp/hm_wxss_expr.*`（新，纯计算）：`hm_js_value`（undefined/null/bool/number/string/array/object）、`hm_wxss_scope`（作用域栈：页面数据 → 组件 props → 循环 item/index）、`hm_wxss_expr_eval`（递归下降，不建 AST）、`hm_wxss_interp`、`hm_js_parse_json`、`hm_js_path_set`。jsoncpp 只在 .cpp 里（把 setData 的 JSON 转成 TCHAR 树）
+2. `wcmp/hm_wcmp_doc.*`（新）：css 树 + 样式表 + 页面数据 + `bind()`；**由 `hm_layoutdecoder_css` 持有**（随根 keelobj 最先销毁；清单对象照旧加载后即删）
+3. 解析器只管结构：每个元素都进树，`wx:if/elif/else/hidden` 由 `bind()` 按兄弟链求值；文字留模板 `m_strTextTpl`；带运行期属性的 `<block>` 是透明节点 `m_bTransparent`（布局把子元素并进父级流）
+4. `loader/hm_wcmp_runtime.*`（新）：各 loader 的 wcmp 分支抽成同步函数，加载与重渲染共用。重渲染 = bind → 层叠 + 状态外观 → 隐藏（display none、向下传播、`setVisible(FALSE)`）→ 资源 → 释放消失的实例 → WMP **原地替换**（`hm_wmp_display::replaceDistrict`）→ 新节点建 keelobj → 根 `calcPosition()` → 整窗失效
+5. `wmp/hm_wmp_page.*`（新，根上，id 2002）：`hm_page_set_data` 只合并数据置脏；重渲染只从投递的 `HMWM_PAGE_RENDER` 跑（处理函数里同步 setData 安全）；鼠标按下 / 抬起集中命中测试（根最先收到、不截断）→ 投递事件
+6. 先修：`~hm_keel_obj` 不从父节点 DRAWSUBOBJS 注销（原有 bug，运行期销毁一来就会炸）。**落地方式（2026-12-10）**：不用「析构里发通知」（观察者只订阅了 DRAWSUBOBJS，别的事件收不到）——改用一直存在却没人维护的子节点表 `m_containerKeelObjs`：`setParent` 同步登记 / 注销，析构时先把子节点的 `m_pParentObj` 置空（关机时工厂按 id 升序先销毁父节点）再从父节点注销
+7. 编号：静态 = `BASE + 解析时冻结的文档序号`；循环实例 = `0x40000000 | 模板序号<<16 | 循环下标`
+
+**步骤**：③-1 静态绑定（求值器 → 文档/bind → 解析器 → 解码器持有 → 同步 + 页面控制器 → API + 门禁）→ ③-2 `wx:for` + 路径键 → ③-3 事件 → ③-4 input/confirm + scroll-view 滚动 → ③-5 样式隔离 + DirectWrite。每步门禁全绿 + 桌面预览；不自动提交。
+
+**进度（2026-12-10）**：**③-1 静态绑定完成**——S1 求值器 → S2 `hm_wcmp_doc` + `bind()` → S3 解析器只管结构 → S4 解码器持有文档 → S5 同步函数 + `replaceDistrict` + keelobj 析构修复 + `hm_wmp_page` → S6 `hm_page_set_data` + 查询 API + 门禁。门禁全绿：主回归 108/0，parking 46/0，按钮页 40/0，预览宿主路径 ok；Debug 构建（断言开）三条路径也都干净退出。未提交，等 code review。
+
+**进度（2026-12-11）**：**③-2 `wx:for` 完成**（见 §7.2）。门禁全绿：主回归 108/0，parking 58/0，按钮页 46/0，预览宿主 ok；Debug 构建（断言开）三条路径干净退出（运行期销毁路径：50 次列表增减）。未提交，等 code review。下一步 ③-3 事件。
+
+**进度（2026-12-12）**：**③-3 事件完成**（见 §7.3）。先按官方文档 + glass-easel 源码实现，再用**开发者工具实测**（3.1.5 与 3.16.1）纠正了三处与文档不一致的语义（同元素同事件只有一个监听器、禁用控件吞 tap 但捕获照常、处理函数名不修剪），顺带补齐 `wx:for` 展开数值 / 对象。门禁全绿：主回归 108/0，parking 63/0，按钮页 63/0，预览宿主 ok；Debug 构建（断言开）三条路径干净退出。未提交，等 code review。
+
+**进度（2026-12-12，③-4）**：**滚动与输入完成**（见 §7.5）。先在开发者工具里实测（S0），再做；实测还顺带校正了一条布局规则。门禁全绿：主回归 108/0，parking 80/0，按钮页 65/0，Debug 三条路径干净。未提交，等 code review。下一步 ③-5。
+
+### 7.1 ③-1 落地的样子
+
+**文件**
+- `wcmp/hm_wxss_expr.*`（新，纯计算）：`hm_js_value` / `hm_wxss_scope` / `hm_wxss_expr_eval` / `hm_wxss_interp` / `hm_js_parse_json` / `hm_js_path_set` / `hm_js_to_json`
+- `wcmp/hm_wcmp_doc.*`（新）：`hm_wcmp_doc`（`load` / `setData` / `bind` / `reindex` / `getNode(i)` / `resolvePath`）+ 任意树的 `hm_wcmp_bind_tree()` + `hm_wcmp_node_shown()`
+- `loader/hm_manifest_wcmp.*`：只剩文档——`getDocument()` / `detachDocument()`（约 50 行）
+- `loader/hm_wcmp_runtime.*`（新）：`hm_wcmp_sync_pics / fonts / colors / wmps`、`hm_wcmp_attach_surface`、`hm_wcmp_page_decoder`、`hm_wcmp_render`。各 loader 的 wcmp 分支只是一句调用；重渲染 = `hm_manifest_loader::load( manifest, uiroot )` 用同一张登记表把文档再访问一遍（keelobj 的建 / 释放在 `hm_loader_keelobj::load( hm_manifest_wcmp* )` 里，见 §7.2）
+- `wmp/hm_wmp_page.*`（新，页面根上，id 2002）+ `hm_wmp_display::replaceDistrict()` + `hm_wmp_loader_base::refillWMP()`
+- `hm_layoutdecoder_css::m_pDoc`（取代 `m_pCssRoot`，解码器拥有文档）；`hm_wndmsg_defs.h` 的 `HMWM_PAGE_RENDER`
+- 公开 API：`hm_page_set_data`、`hm_wcmp_query_node`（矩形 / disabled / 绑定后的文字）、`hm_wcmp_query_rect` 的 class 参数可写多个（`"filter-item active"`）且隐藏节点算「不存在」
+
+**bind() 写回节点的东西**：`class`（模板插值后按空白拆分）、`style`（求值后无值的声明丢弃）、`src`、`placeholder`、文字（`m_strText`，两端修剪；`<input>` 显示 value 否则 placeholder）、`m_bHidden`（兄弟链 wx:if/elif/else + hidden）、`m_bDisabled`、`m_bScrollY`、组件宿主的 props（使用处属性在页面作用域求值成类型化的帧 `m_pFrame`，组件子树压栈；slot 内容留在页面作用域 `m_bFromSlot`）；然后层叠 + 控件状态外观重算（`m_stateStyles` 每次清空重建）。
+
+**重渲染**（只从投递的 `HMWM_PAGE_RENDER` 跑；`hm_page_set_data` 只合并数据 + 投递一次）：`bind()` → 资源（按约定 id，已有跳过）→ keelobj 可见性（隐藏 = 整棵子树零矩形 + `setVisible(FALSE)`）→ 表面 WMP 原地替换 → 根 `calcPosition()` → 整窗 `InvalidateRect`。每个非透明节点加载时就有一个表面 WMP（可为空 district），之后不再增删：类由**标记**决定——写了文字的元素永远是 `hm_wmp_static`（数据为空时只画背景），其余 `hm_wmp_bkgnd`。
+
+**这次实证到的事实**
+- navigation-bar 的 `ios` / `safeAreaTop` / `innerPaddingRight` / `leftWidth` 是组件在 `attached()` 里 `setData` 的（设备信息），不是带默认值的 property——我们不跑脚本，所以它们是 undefined：`{{ios ? 'ios' : 'android'}}` 走 android 分支，导航栏 48px（iOS 分支 44px）。微信 Windows 端 `ios` 为 true。**列入 ④ 设备度量**：宿主提供设备信息（或引擎默认 platform），门禁的导航栏高度届时回到 44。不凭空给默认值（文档没给、宿主没给的东西不写死）。
+- jsoncpp 的对象成员按名字排序交出（`std::map`）：`hm_js_parse_json` 之后的顺序不是文档顺序；对数据查找和 dataset JSON 无影响。
+- Debug 构建暴露的两个问题（已修）：① `hm_manifest_json` 构造里对「不是 JSON」`assert(FALSE)`——`CreateManifestData` 是先问 json 再问 wcmp 的探测流程，页面皮肤在 Debug 下从来没跑起来过；② 第一版析构修复（在 `~hm_keel_obj` 里 Notify 一个新事件）发给的是没订阅该事件的观察者 = 无效，Release 下靠已释放内存「碰巧没炸」，Debug 下关机 AV——见上文第 6 条的正确做法。
+
+**门禁（`HMSkinRegressionWcmp`）**：`exprcase` / `interpcase` / `pathcase` / `jsoncase` / `bindcase`（纯计算）；页面：`activeType` 未设三项全白 → `{"activeType":1}` 第 2 项变绿（像素）且能按 `"filter-item active"` 寻址；`navTitle` 出现（标题区出现深色像素）；`parkingList` 非空 → 列表出现、空状态消失（卡片只有一张，③-2 才展开）→ 清空后空状态回来；同一状态连续 20 次重渲染像素校验和不变；`setData` 后、消息泵之前像素不变（证明渲染确实延迟到投递消息）；按钮页：点击处理函数里同步 `hm_page_set_data` 不出事、随后文字更新。预览宿主 `--show` 现在会喂一个 `navTitle`。
+
+### 7.2 ③-2 落地的样子：wx:for
+
+**模型（按微信）**：带 `wx:for` 的元素是**模板**（`m_bLoopTpl`）——永远留在树里、永不渲染、没有引擎对象；每一条数据是模板子树的一个**克隆**（`hm_css_node::Clone()`），插在模板前面（`m_containerInstances` 记住它们）。`wx:for-item` / `wx:for-index` 改循环变量名（默认 `item` / `index`）；克隆的根（`m_bLoopIns`）带一个循环帧 `m_pLoopFrame`，它**自己的属性**就看到 item / index（`class="{{item.id}}"`、`wx:if="{{item.show}}"`——wx:for 与 wx:if 同在一个元素上时由数据决定，微信规则）；嵌套循环各带各的帧（内层最后压栈，先查到）；`wx:for` 的值是字符串时按字符循环（微信文档），其它非数组 → 0 条；`wx:key` 暂不做 diff。
+
+**不做 diff，但也不折腾**：条数不变时克隆**原地保留**、只是重新绑定（引擎对象不增不减）；条数变多在尾部加克隆，变少尾部的克隆删掉——第 i 条数据永远是第 i 个实例。所以连续重渲染不会抖动对象，50 次增减后 keelobj / WMP 数量回到基线。
+
+**元素编号（取代「文档下标」）**：每个有盒子的元素带 `hm_css_node::m_uId`——静态元素在加载时按文档序编一次（`BASE + 序号`，之后不再变），循环实例的元素在克隆时从一个计数器领号（`HM_WCMP_ID_LOOP_BASE` 起，不复用）。keelobj 用这个号，表面 WMP 用 `hm_wcmp_surface_id( 号 )`（= 号 + 1010，同一个数在两个工厂里）。模板和 `<block>` 没有号。
+
+**引擎对象跟着树走**（`hm_loader_keelobj::load( hm_manifest_wcmp* )` / `hm_wcmp_sync_wmps`）：绑定后文档交出「离开树的元素号」（`takeGoneIds`）→ 先销毁它们的 keelobj、再销毁表面 WMP；树里缺 keelobj 的元素补建；全部按绑定结果设可见性；表面 WMP 缺的建、有的原地替换，keelobj 建好时挂上它的表面。外加一道保险：扫描 keelobj 工厂，页面的号却在树里找不到的 → 释放。销毁只发生在投递消息的重渲染里（`hm_cmn_subject::Notify` 遍历观察者时不能有人注销——这是框架既有的约束）。
+
+**重渲染走的是同一条 loader 链**（2026-12-12 用户 review 后改）：`hm_manifest_wcmp` 向页面根的解码器**借用**文档，`hm_manifest_loader::load( manifest, uiroot )` 用 `init()` 那张登记表再访问一遍——每个 `load( hm_manifest_wcmp* )` 都写成「对账」（已有的跳过、缺的补建、离开的释放），顺序只存在一处。keelobj 的建法是 `hm_loader_keelobj` 的私有 `_CreatePageKeelObj` / `_CreateLayoutObj`（wcmp 重载）/ `_CreateLayoutDecoderCSS`，与 JSON 分支的 `_CreateXxx` 家族同形；`_setId` 仍是私有的。此前它是 loader 类上的一个公开静态 `createPageKeelObj`，运行期代码绕过 `load()` 直接调，和以前的写法不一致。
+
+**门禁（`loopcase` + 页面 `pagedata`）**：纯计算——3 条 → 模板前 3 个克隆、文字 / class 来自数据、嵌套循环、`wx:for-item`、每条的 wx:if；条数变少尾部删除、其余是**同一个节点**重新绑定；空数组只剩模板；字符串按字符循环。页面——3 条数据 → 3 张卡（矩形按公式：第 i 张 y = dAreaY + 20r + i × 222r，高 202r）、标题 / 价格 / 类型 class / 新车位高亮 class 来自数据、三张图各自的颜色像素；`parkingList[1].parking_no` 路径键 setData 改到第 2 张卡；缩到 1 条；50 次 3↔0 增减：keelobj 49 → 49、WMP 52 → 52，空状态回来；之后列表照常。测试图在 `assets/wcmp/image/`（200×150 纯色 + 深色下三分之一，16×16 的小图被放大 9 倍时边缘会有一圈插值羽化，不能拿来断言像素）。
+
+### 7.3 ③-3 落地的样子：事件
+
+**依据（三层，由弱到强）**
+1. **官方文档**（用户 2026-12-11 指路 https://developers.weixin.qq.com/miniprogram/dev/framework/ ，页面地址加 `.md` 即该页的 markdown）：事件、事件绑定、事件对象、触摸与点击事件、数据绑定 / 条件 / 列表渲染、表达式、WXSS、view / text / button / input / scroll-view。
+2. **基础库源码**（本机开发者工具自带的 `WeappVendor\<版本>.wxvpkg`，wxapkg 格式，可解包）：`WAWebview.js` = 视图层（tap 手势识别、内置组件实现、v2 WeUI 样式），`WAServiceMainContext.js` = 组件属性表等。
+3. **开发者工具实测**（2026-12-12）：模拟器，**WebView 渲染 + exparser 框架**（lllclient 两套开关都没开，跑的就是这一套）；基础库 3.1.5（lllclient 的调试版本）与 3.16.1 各跑一遍，**逐条相同**。做法：`/tmp` 下一次性工程 + 自动化接口（`cli auto --auto-port` + `miniprogram-automator`；`element.tap()` 与 `touchstart / touchend` 两种手势互相对照），每条处理函数把调用顺序记进日志再读回。
+
+**和官方文档 / glass-easel 不一致、以实测为准的三条**
+- **一个元素上，同一事件在同一阶段只有一个监听器。** 多个绑定按**属性名的字母序**依次生效：后者覆盖处理函数名，**种类（catch / mut-bind）取最先生效的那个**。所以 `bind:tap="a" mut-bind:tap="b"` 只调 `b`，并且按 bind 继续冒泡（`bindtap` 与 `bind:tap` 并存时 `bindtap` 胜出——`bind:tap` 的属性名排在前面）。捕获阶段另算：`capture-bind` 与 `capture-catch` 并存 → 调 `capture-catch` 的名字，但不拦截。
+- **禁用的控件。** `<button disabled>` 把 tap 吞掉：自己的 `bind:tap`、祖先的 `bind:tap` 都不触发；但**捕获阶段照常**（祖先的、以及按钮自己写的 `capture-bind:tap` 都先触发）。按钮里面由页面写的子元素（`<button disabled><view bind:tap="…">`）自己的处理函数照常触发，到按钮这里才断。而且不是所有带 `disabled` 的组件都一样：**吞掉的是 button / checkbox / radio / switch；input / textarea / picker / slider / movable-view 禁用后 tap 照常。**
+- **处理函数名不修剪。** `bind:tap="  x  "` 找不到方法，什么都不触发；纯空白的名字同样不触发处理函数，但 catch 的拦截仍然生效。
+
+**其它实测确认的**（与实现一致）
+- `catchtap=""`、`catch:tap="{{ '' }}"` 不拦截，冒泡照常；`bindtap="{{名字}}"` 空串不触发，`setData` 给出名字后触发。
+- 一次事件只触发一个 mut-bind（内层触发后外层的跳过）。
+- 捕获阶段先于冒泡（外 → 内）；`capture-catch` 之后什么都不触发，连本元素的 `bind` 也不。
+- dataset：`data-a-b="123"` → `aB: "123"`（静态 = 字符串）；`data-c="{{123}}"` → 数字；`data-e-type` → `eType`，`data-eType` → `etype`；`{{ none }}`（undefined）→ **dataset 里没有这个键**。（官方「事件对象」页的例子写 `=== 1`，与实测不符。）
+- tap 的 `detail` = `{"x":…,"y":…}`，数字，相对视口。（3.1.5 里按钮内部元素的 x / y 相对按钮，3.16.1 是相对视口。）
+- `<text>`、`<image>`、`<view>` 都能挂 `bind:tap` 并向上冒泡（target 是最深的元素，currentTarget 是各自）。
+- 处理函数里 `setData`：`this.data` 立刻更新，同一次点击里后面的处理函数马上读得到。
+- `<view disabled bind:tap>` 照常触发（`disabled` 不是 view 的属性）。
+- `wx:for`：字符串按字符；**数值 = 循环次数，item 就是下标**；**对象按 key-value，index 是 key、item 是 value**；`wx:for` 与 `wx:if` 同在一个元素上时，被隐藏的项不占位、下标保持原值。
+- 文字里的空白：`{{ 'a' }}  {{ 'b' }}` → `a b`；前后的换行缩进被去掉，中间的单个空格保留——与我们两端修剪一致。
+
+**落地**
+- `hm_css_handler` + `hm_css_node::m_containerHandlers`（`hm_wxss.h`）：每个（事件，阶段）一条——名字取最后生效的绑定，种类取最先的；名字按绑定结果原样保存。`hm_wcmp_doc` 的 `_BindHandlers()` 每次 bind 按**属性名序**处理（`std::map` 的顺序正是字母序），`_ParseEventAttr` 解析前缀（`bind` / `catch` / `mut-bind` / `capture-bind` / `capture-catch`，`:` 可省略）。
+- `hm_css_node::m_bNoTap` = `_DisabledKind( tag ) == 2 && disabled`；`m_bDisabled` 只在带这个属性的组件上成立（`_DisabledKind != 0`：button / checkbox / input / movable-view / picker / radio / slider / switch / textarea）。
+- `hm_wmp_page::_Dispatch`：冒泡阶段遇到 `m_bNoTap` 直接终止，捕获阶段照常；名字含空白 = 没有方法可调，但 catch / mut 照算。`_FireTap` 走两段式路径，`_PostTap` 投递一条 `hm_page_event_data`（`HMWM_PAGE_EVENT` → `HMSKIN_EVENT_PAGE_EVENT`：处理函数名 + 所在元素的 dataset + `{"x","y"}`）。③-4 的 input / confirm / scrolltolower 复用同一个 `_Dispatch`。
+- 页面皮肤的 WMP **不单独通知宿主**：`hm_wndmsgprocessor_i::getManifest()`（`HM_WMP_MANIFEST_JSON` / `HM_WMP_MANIFEST_WCMP`，由 wcmp 的 WMP loader 入口统一设置，一处）。按钮在「上报点击」处判断——JSON 才发 `HMSKIN_EVENT_BTN_CLICK` 和 `WM_COMMAND / BN_CLICKED`，页面皮肤只走页面事件。以后别的控件接进页面皮肤，在各自的通知点做同样的判断（checkbox 是同样两步，scrollbar / tab / 菜单只报监听事件）。（2026-12-12 用户 review：此前是按钮上的一个 `setReportClick` 开关——「这不是 button 特有的东西，它区分的是两种 manifest 的事件通知处理」。）
+
+**门禁**：`bindcase`（纯计算）——同事件同阶段只有一个监听器（名字取后者、种类取前者）、名字来自数据、空名不注册、二次 bind 名字跟着数据变、`disabled` 按组件、dataset 里没有 undefined 的键。`loopcase`——数值 / 对象的展开。按钮页——逐条对应上面的实测：`catchtap=""` 不拦截、数据选的名字、mut-bind 互斥、同元素 bind + mut-bind（调 mut 的名字、按 bind 冒泡）、捕获先于冒泡、`capture-catch` 终结、禁用按钮（捕获的照常，然后什么都不冒泡）、`<text>` / `<image>` 自己的 tap。Release 108/0 + 63/0 + 63/0；Debug（断言开）三条路径干净。
+
+**没做 / 没测**
+- `longpress`（基础库源码：按住 350ms 触发 longtap 与 longpress，之后不再触发 tap；移动超过 10px 取消）、`touchstart / move / end / cancel`、PC 的 pointer 事件、`mark:`、glass-easel 的 `data:` 写法、WXS 响应事件、`hover-start-time` / `hover-stay-time`。
+- Skyline 渲染 / glass-easel 框架下的行为没测。
+- 一个没模拟的实现细节：`catch:tap=""` 与 `bind:tap="x"` 写在同元素上时，微信里那个监听器的种类仍是 catch（先注册的决定），我们的模型里空名不注册、所以它是 bind。
+
+### 7.4 后面步骤要用的事实（文档 + 基础库源码 + 实测，未实现）
+
+- **渲染引擎有两套**（WebView / Skyline），行为有差异。lllclient 实测跑的是 **WebView + exparser**，默认对齐这一套。
+- `input`：`bind:input`（键盘输入或内容改变时触发，`event.detail = { value, cursor?, keyCode? }`；2.1.0 起处理函数可以直接 return 一个字符串替换输入框内容）、`bind:confirm`（点键盘的完成，`{ value }`）、`bind:focus` / `bind:blur`（`{ value, height }`，height = 键盘高度）；`maxlength` 默认 140（-1 不限）；`placeholder-class` 默认 `input-placeholder`；`confirm-type` 默认 `done`。原生组件，字体是系统字体。**禁用后 tap 照常**（实测）。
+- `scroll-view`：`scroll-x` / `scroll-y` 默认 false；`lower-threshold` / `upper-threshold` 默认 50；`bindscrolltolower` / `bindscrolltoupper` / `bindscroll`；`scroll-top` / `scroll-left` / `scroll-into-view`（后者优先于 `scroll-top`）；WebView 下默认不是 flex 容器，要 `enable-flex`。
+- `view`：`hover-class` 默认 `none`、`hover-start-time` 50、`hover-stay-time` 400、`hover-stop-propagation`。**`button` 的点击态参数是 20 / 70**（基础库源码；组件文档页没列），默认类 `button-hover`。
+- **内置组件的默认样式**在基础库 `WAWebview.js` 里（`"style": "v2"` 的那份 WeUI：`wx-button{border-radius:4px;font-size:17px;font-weight:700;line-height:1.41176471;padding:8px 24px}`、`wx-button:not([size=mini]){margin-left:auto;margin-right:auto;width:184px}` 等）——视觉对齐时的权威来源。
+- tap 手势（基础库源码）：移动超过 10px 取消；按住 350ms 触发 longtap / longpress。
+- `text`：内联文字只能用 `text`；`selectable` 已废弃，用 `user-select`（默认 false）。
+- `wx:key` 只在列表头 / 中间增删时才有意义——与 ③-2「不做 diff」一致。条件渲染「创建 / 销毁节点比 `display` 切换慢，高频切换建议用 WXSS `display`」。
+- 表达式（`reference/wxml/expression`）：官方运算符表 = 成员访问 / 下标 / 调用、一元 `! ~ + -`、`* / %`、`+ -`、移位、大小比较、`== != === !==`、按位、`&& ||`、三元；字面量 = 字符串 / 数值 / 数组 / 对象（可展开）；`.` 自动视为 `?.`；`??` / `typeof` / `instanceof` 仅 glass-easel。**求值器现状**（按 lllclient 实际用法）：路径 / 下标 / `.length` / `=== == !== < > <= >=` / `! && ||` / 三元 / 字符串与数字字面量 / `+ -` / 括号 / 数组字面量 / `indexOf`——缺 `!=`、`* / %`、`~`、一元 `+`、移位、按位、对象字面量与展开，用到时再补。
+
+### 7.5 ③-4 落地的样子：滚动与输入
+
+**用户定的（2026-12-12）**：输入的文字由宿主提供（引擎管焦点和事件，键盘是宿主的能力）；滚轮一格 100 逻辑 px；下拉刷新 refresher、滚动条、`scroll-top` / `scroll-into-view`、页面自身滚动**先不做**，记在延后清单里，用到时提示。
+
+**依据（开发者工具实测，基础库 3.1.5 与 3.16.1）**
+- `scroll` 的 detail = `{scrollLeft, scrollTop, scrollHeight, scrollWidth, deltaX, deltaY}`（delta = 上次的 − 这次的，向下滚为负）。`scrolltolower` = `{"direction":"bottom"}`：只在**向下滚**且距底 ≤ `lower-threshold`（默认 50）时触发；位置没变不触发；列表变长后再滚到底会再触发。基础库源码：同一容器 200ms 内不重复。`scrolltoupper` 对称（`{"direction":"top"}`）。
+- 点 `<input>`：`focus` 的 detail = `{value, height: 0}`（桌面没有键盘，高度为 0）；tap 与 focus 在同一毫秒内，先后顺序不稳定（3.1.5 tap 先，3.16.1 focus 先），不依赖它。`input` 的 detail 带 `cursor`（光标位置）。自动化的 `input()` 会绕过 `maxlength`，所以截断规则没法那样实测（原生的 `<input maxlength>` 会截）。
+- **parking 页的真实盒子**（把真实页面的 wxml / wxss / navigation-bar 拷进测试工程量的）：窗口 390×844、安全区顶 47 → 导航栏 91。3 张卡：`page-container` 高 669（= 窗口 − 导航栏 − 底部 padding 84），滚动区 624。8 张卡：`page-container` 高 **760**（= 它的 `height:100%`，不再收缩），滚动区 715，整体溢出到页面底部 padding 区 91px。
+
+**滚动**
+- 状态在节点上：`hm_css_node::m_dScrollTop`（逻辑 px，运行期状态，重渲染保留）、`m_dViewportH`（内容盒高）、`lower-threshold` / `upper-threshold` 的绑定值；`MaxScrollTop()`。
+- 位移在 `_CssApplyTree`：进入滚动容器的子树时先把滚动量钳到 `[0, 最大滚动量]`，再把子元素的原点 y 减去它——绘制、命中、查询读到的矩形天然一致。
+- 滚轮：`hm_wmp_page` 绑 `WM_MOUSEWHEEL`；lParam 是屏幕坐标 → `ScreenToClient`；位移 = `delta / WHEEL_DELTA × 100`（高分辨率滚轮按比例，正 = 向上）；取指针下最近的、在这个方向上还能滚的 `scroll-y` 祖先（内层到底了交给外层，和浏览器一致）。
+- **一格不重排**：`hm_layoutdecoder_css::applyScroll()` 只按已有的布局结果重写矩形（`applyRect` 只通知变化了的）。第一版每格都 `calcPosition()` 重跑布局，无头环境里一格要 **563ms**（GDI+ 量文字慢，每个文字还不止量一次），改后 0ms。
+- 事件按基础库的规则；都是组件事件——只发给该元素自己的冒泡阶段监听器（`_FireSelf`），不走捕获、不冒泡。节流时间戳在页面控制器里（按节点号，重渲染时清掉离开树的）。
+- 命中：`hm_wcmp_hit_test( root, pt, ppUnclipped )` 按滚动视口裁剪；目标被滚动容器遮住时页面控制器置 `EATMSGFLAG_DISABLE_OTHER_MSGOBSRV`，后面的控件收不到这条消息（否则 `hm_wmp_button` 会把按下态直接画到筛选栏上）。keelobj loader 每次对账都按 `m_bScrollY` 设 `setClipChildren`（以前只在建对象时设一次，绑定出来的 `scroll-y` 不生效）。
+
+**输入（宿主提供文字）**
+- 焦点在页面控制器里（按节点号，不存指针）。tap 分发之后：目标是 `<input>`（或它的子孙）且未禁用 → 聚焦，否则失焦。重渲染之后焦点节点没了 / 隐藏 / 禁用 → 失焦。
+- 宿主事件 `HMSKIN_EVENT_PAGE_INPUT`（**投递**，和页面事件同一套载体 `hm_page_event_data`）：`hm_page_input { m_szType（"focus" / "blur"）, m_rc（输入框矩形，页面窗口客户区 px）, m_szValue, m_szPlaceholder, m_szDataset, m_nMaxLength（默认 140，-1 不限）, m_szInputType（默认 text）, m_szConfirmType（默认 done）}`。
+- 宿主 API：`hm_page_input_text( root, 文本 )` 显示并触发 `bindinput`（detail `{"value":…,"cursor":…}`）；`hm_page_input_confirm( root, 文本 )` 触发 `bindconfirm`（`{"value":…}`）。都按 `maxlength` 截断；页面事件 `focus` / `blur` 照微信发给输入框自己的监听器。没有输入框聚焦时返回 false。
+- 文字的归属（微信语义）：节点记「用户输入的文字」（`m_strTypedValue`、`m_bTyped`）和「上一次绑定的 value」。`bind()` 时绑定的 value 变了 → 丢掉用户输入；没变 → 用户输入优先；有效值为空 → 显示 placeholder。所以宿主不回写数据，打过的字也在。
+- 输入框永远有文字层（类 `hm_wmp_static`；以前没有 value 和 placeholder 时它是 `hm_wmp_bkgnd`，`hm_wmp_set_text` 找不到文字）。显示 placeholder 时文字是灰色 `#808080`（基础库 `.input-placeholder{color:gray}`）。打字时原地改文字层（`setText` + `setColorId`），不重渲染、不重排（盒子尺寸由样式定）。
+- 预览宿主 `--show` 里放了一个宿主示范（`preview_listener`）：聚焦时把一个无边框 EDIT 挪到输入框矩形上，字符变化 → `hm_page_input_text`，回车 → `hm_page_input_confirm`，失焦隐藏。引擎不画光标 / 选区 / 输入法。
+
+**顺带修的布局 bug（规范 + 微信实测）**：flex 项的自动最小尺寸原来一律取内容尺寸，于是 `page-container`（`height:100%`）被长列表顶开、滚动区跟着长到内容那么高，根本不需要滚。规范是 `min( 指定尺寸, 内容尺寸 )`；微信里量出来也是这样（8 张卡时容器 760 而不是被顶开）。`cssmincase` 钉住。
+
+**门禁**：`cssmincase`（纯计算）。parking 页——滚轮一格 = 100 逻辑 px、向上一格回到顶、滚轮在筛选栏上不动、滚到底触发一次 `scrolltolower`（`onLoadMore`、`{"direction":"bottom"}`）、到底后继续滚不触发、列表变长后再到底触发一次且 200ms 内的第二下不触发、滚到筛选栏底下的卡片点不到（不是 `goToDetail`）、不再溢出时滚动量回到 0；搜索框——点它宿主收到 `focus`（矩形 / placeholder / maxlength / type / confirm-type），输入框没有 tap 处理函数所以没有页面事件；`hm_page_input_text` 不等重渲染就显示，并报 `input`（`{"value":"abc","cursor":3}`）；无关的重渲染之后文字还在；maxlength 7 把 10 个字符截成 7 个；新的绑定值替换输入；清空后 placeholder 回来；confirm（`onSearch`）；点别处 blur（tap 照常是 `goToDetail`）；没有焦点时返回 false。截图 `wcmp_parking.png` 与 `wcmp_parking_scrolled.png`（第 2 张卡被滚动区上沿裁掉，筛选栏上什么都没画）。Release 108/0 + 80/0 + 65/0；Debug（断言开）三条路径干净。
+
+**没做 / 没测**：下拉刷新、滚动条、`scroll-top` / `scroll-into-view` / 横向滚动、页面自身滚动（延后清单）；`<textarea>`（多行文字）；`placeholder-style` / `placeholder-class`；引擎画光标 / 选区 / 输入法（宿主的事）；`confirm` 之后焦点是否保留（自动化没有原生回车，测不了——现在保留）；点别处是否 blur 在微信里只用合成事件看过（3.1.5 不触发、3.16.1 触发，待真机）；滚轮步长没法在开发者工具里自动化实测（桌面预览按手感再调）。
+
+### 7.6 ③-5 落地的样子：组件样式隔离 + 文字按步进
+
+**用户定的（2026-12-12）**：绘制这头页面皮肤固定 GDI+（B7）不变，文字改成「按步进定位」的 GDI+ 画法（用 `DrawDriverString` 还是去掉内边距的 `DrawString`，由探针定）；隔离做完整的 `styleIsolation`；`externalClasses` / `virtualHost` / `~class` / `^class` 记延后清单，用到时提示。
+
+**A. 样式隔离**
+
+依据（开发者工具实测，基础库 3.1.5 与 3.16.1 逐条相同；文档 `framework/component-framework/style`）：
+- 组件默认 `isolated`，页面默认 `shared`；`apply-shared` = 页面样式进组件、组件的不出去；`shared` = 双向。
+- 层叠顺序 **app.wxss < 页面 < 各组件**（组件之间按 tag 字母序）：同特异性时组件自己的规则赢页面的，`shared` 组件的规则在页面节点上赢页面自己的。
+- **带作用域的规则不多算特异性**（页面的 `.wrap .t2` 0,2,0 盖不过组件自己的 `.t2` 0,1,0）——「自己的规则赢」全靠顺序。
+- 标签名选择器不受隔离限制（双向都生效）；继承属性（color / font-size / 自定义属性）沿树穿过边界。
+- `:host` 只染自己的宿主；页面 wxss 里的 `:host` = 页面根。slot 内容按使用者的样式（isolated 组件的类进不去）。
+- `page-isolated` / `page-apply-shared` / `page-shared` 都禁用 app.wxss；`page-isolated` 下页面自己的类规则对页面节点和 slot 内容都不生效，但仍进 apply-shared / shared 组件；`page-apply-shared` 除禁 app.wxss 外与默认相同。
+
+落地：
+- 节点三个输入字段：`m_uScope`（样式归属；组件的作用域号按路径去重，0 = 页面）、`m_bAcceptShared`、`m_uHostOf`（宿主节点承载的组件作用域）。作用域顺着 `_ParseChildren` 传、节点创建时就带上——嵌套组件是在外层组件的解析**过程中**生成的，事后遍历会把内层覆盖掉。`Clone()` 复制这三个字段。
+- 每个**选择器**（不是每条规则——`.a, view { }` 是一条规则两个选择器）带（作用域，适用方式）：`ALWAYS`（只含标签名 / `:host` 的选择器，以及内置样式表的全部规则——否则 isolated 组件里的禁用按钮会丢外观）/ `SCOPED`（isolated 作用域里带 class 的规则：只命中本作用域的节点）/ `SHARED`（页面与 shared 组件发出：只命中接受 shared 的节点）。**不能**简化成「本作用域 或 接受 shared」——页面的节点都接受 shared，那样 isolated 组件的样式会漏到页面上。
+- `:host` 命中「宿主节点且 `m_uHostOf == 选择器作用域」；作用域 0 的 `:host` 命中没有父节点的根（不给页面根置 `m_bHost`：那会让 bind 给整页多压一个空 props 帧）。
+- 来源在加载时定：`_LoadComponents` 先读组件 json 的 `styleIsolation` 再看 `usingComponents`；`hm_wxml_page::m_styles` 的每份样式带（作用域，是否发出 shared），解析顺序 app.wxss → 页面 → 各组件；`page-*` 时 app.wxss 根本不解析。`hm_wxss_parse` 加带默认值的来源参数，旧调用 = 作用域 0、shared，行为不变。
+
+**B. 文字按步进**
+
+- **量**：`hm_css_metrics_dwrite`（DirectWrite；按（字体名、设备 px、粗细）缓存 `IDWriteTextFormat`，量的就是引擎要画的那个字体；盒子取 `width`——不含行尾空白，与 CSS `white-space: normal` 一致）。页面根的解码器用它；没有 DirectWrite 时退 GDI+ 度量，再退假度量。
+- **画**（探针定的）：**去掉内边距的 `DrawString`**，`hm_ps_drawtool_gdiplus::draw` 见到 `TEXTFLAG_EXACT_ADVANCE` 走这条路。探针结论（`Microsoft YaHei UI` 8~72px，另对照 YaHei / SimSun / Segoe UI / Arial）：
+  - `DrawString` 的笔位在布局矩形左边 **( px + 2 ) / 6**（整除）处——逐像素对照得到：把 `DrawDriverString` 平移这么多，两者像素逐一相同；并且**布局盒放不下的末字会被整字丢掉**（盒子刚好等于步进宽时「全部」只剩「全」）。`MeasureString` 的宽度里带着这份内边距和末字超出步进的部分——以前盒子偏宽 10~20% 就是它。
+  - `DrawDriverString`（cmap + realized advance）笔位正好在原点、步进相同、垂直位置也相同，但**没有字体回退**（`⚠ ✔ ❌` 这类字体里没有的字画成豆腐块），拉丁字的基线还低半个像素——弃用。
+  - 所以布局矩形 = district 把内边距挪到近侧、远侧留足余量（每字 2 em，否则又丢末字），`NoWrap | NoClip`：左对齐的笔位落在 district 左边，右对齐 / 居中相对同一个盒子。右对齐的矩形右缘外加 1/4 px：GDI+ 把笔位截断到整像素，浮点差一丝就会整段偏左一像素（扫过 176 个矩形宽度实证）。
+  - 只按 CSS 裁剪：元素 `overflow: hidden`（`<input>` 的内置样式）才设裁剪区 = district，左右各留 1px（抗锯齿边缘可能超出步进）。其余元素的文字溢出盒子照画（CSS 的默认行为）。
+- 文字层带 `hm_posdecoder_offset`，内缩元素的内边距（px 值）：**文字排在内容盒里**（以前带 padding 的元素文字压在左内边距上；`.parking-type` 的「出租」现在从内容边起笔）。
+- JSON 皮肤的文字不带这个标志，走原路，外观不变（主回归 108 条钉着）。
+
+**已知差（延后清单）**：GDI+ 按整像素步进画，数字 / 拉丁串每字比量出的（分数步进）宽约 0.2~0.3 设备 px——纯中文逐字相同，短串 ≤ 1px，11 位数字的电话号宽 3px（浏览器是分数步进，要完全一致得改用 DirectWrite 画）。字体回退仍由 GDI+ 做：缺字形时选的回退字体可能与微信不同，彩色 emoji 不支持。
+
+**门禁**：`stylecase`（纯计算：三种隔离、嵌套组件、slot 内容、`:host`、标签选择器、内置样式不被门控、循环克隆、`page-isolated`）；`isotest` 页（三个组件经 loader 链真实加载，逐块颜色断言）；`textcase`（引擎自己的绘制工具画进 DIB：量出的宽度就是画出来的宽度——笔位在盒子左边、右对齐 / 居中相对同一个盒子、刚好等宽的盒子不丢字且同行、`overflow: hidden` 的元素在边上裁、不带标志的 JSON 文字仍带 GDI+ 内边距；量：中文一字一 em、行尾空格不加宽）；parking 页收紧——`filter-item` 容差 16 → 1（两个中文字 + 内边距 = 104rpx，搜索框紧随其后）、类型标签的两字落在内边距之间、`price-unit` 一字 = 字体的设备 px。Release 108/0 + 97/0 + 78/0 + 65/0；Debug（断言开）三条路径 + 预览宿主干净。
+
+**没做 / 没测**：`externalClasses`、`virtualHost`、`~class` / `^class`、ID 选择器、`>` 子元素选择器；行高 `normal` 与微信对齐（模拟器 PingFang 1.4em，YaHei UI 1.27em）；`hover-class` 写在 isolated 组件内部的 `<view>` 上（我们本就只处理 `<button>` 的状态）；emoji / 缺字形的回退与微信逐个对照。

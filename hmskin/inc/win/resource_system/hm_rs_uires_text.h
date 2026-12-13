@@ -12,7 +12,14 @@ public:
 	typedef enum _ENUMTEXTFALG {
 		TEXTFLAG_SINGLELINE = 0x00,
 		TEXTFLAG_MULTILINE = 0x01,
-		TEXTFLAG_ELLIPSIS = 0x02
+		TEXTFLAG_ELLIPSIS = 0x02,
+		// the district is the text's own box, exactly as wide as the text was
+		// measured ( a page skin ): the pen starts on the district's left
+		// edge and the layout rect does not clip ( page skins book fonts in px )
+		TEXTFLAG_EXACT_ADVANCE = 0x04,
+		// with EXACT_ADVANCE: the element clips its overflow ( css ), the
+		// district is the clip box
+		TEXTFLAG_CLIP_BOX = 0x08
 	} ENUMTEXTFALG;
 	typedef enum _ENUMALGINMENT {
 		EALGINMENT_LEFT = 0,

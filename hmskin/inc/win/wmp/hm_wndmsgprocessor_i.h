@@ -13,13 +13,23 @@
 typedef unsigned int hm_wmp_id_type;
 #define HMWMP_ID_INVALID (0xFFFFFFFF)
 //
+// which kind of manifest created a WMP ( the loader that created it says so ).
+// a WMP decides for itself what that means wherever it would notify the
+// host: under a page skin no WMP reports on its own - neither to the host's
+// listener nor as a native control of the window - the page controller
+// reports ( the handler's name + dataset, HMSKIN_EVENT_PAGE_EVENT )
+enum HM_WMP_MANIFEST {
+	HM_WMP_MANIFEST_JSON = 0,
+	HM_WMP_MANIFEST_WCMP
+};
+//
 class HMLIB_API hm_wndmsgprocessor_i : public cmn::hm_cmn_subject, public cmn::hm_cmn_observer_i
 {
 	friend class hm_wmp_loader_base;
 public:
 	typedef std::deque< unsigned int > msg_container_type;
 public:
-	hm_wndmsgprocessor_i( hmskin_event_listener_base* pEventListener = NULL ) : m_pEventListener( pEventListener ), m_uId( HMWMP_ID_INVALID ) {};
+	hm_wndmsgprocessor_i( hmskin_event_listener_base* pEventListener = NULL ) : m_pEventListener( pEventListener ), m_uId( HMWMP_ID_INVALID ), m_eManifest( HM_WMP_MANIFEST_JSON ) {};
 	virtual ~hm_wndmsgprocessor_i(){};
 
 	// interface
@@ -33,13 +43,16 @@ public:
 
 public:
 	unsigned int getId() const { return m_uId; }
+	HM_WMP_MANIFEST getManifest() const { return m_eManifest; }
 
 protected:
 	void _setId( unsigned int uWMPId ) { m_uId = uWMPId; }
+	void _setManifest( HM_WMP_MANIFEST eManifest ) { m_eManifest = eManifest; }
 
 protected:
 	hmskin_event_listener_base* m_pEventListener;
 	unsigned int m_uId;
+	HM_WMP_MANIFEST m_eManifest;
 };
 //
 #pragma warning(push)

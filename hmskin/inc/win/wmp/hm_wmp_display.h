@@ -6,6 +6,7 @@
 #include "win\frame\hm_pos_decoders.h"
 #include "win\hm_export_defs.h"
 #include <map>
+#include <vector>
 #include <stdexcept>
 
 ///////////////////////////////////////////////////////////////
@@ -163,6 +164,11 @@ public:
 	// framework push: store into the district AND join the uires-event
 	// subscriptions - pushing the district directly skips the second half.
 	bool pushShowObj( district_id_type idDistrict, hm_showobj* pShowObj );
+	// a district's layers all over again ( a page skin's in-place re-render ):
+	// the old district is unloaded and deleted, the showobjs handed over join
+	// with their uires subscriptions and are loaded with the current tool.
+	// the vector is empty afterwards; then the owner is told to repaint
+	bool replaceDistrict( district_id_type idDistrict, std::vector< hm_showobj* >& showobjs );
 	bool hasDrawTool() const { return m_pDrawTool!=NULL; }
 	bool getDistrictObj( district_id_type idDistrict, hm_districtobj** ppDistrictObj );
 

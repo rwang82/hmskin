@@ -1,0 +1,17 @@
+{
+  "navTitle": "车位列表",
+  "activeType": 0,
+  "newSpotId": "3",
+  "isLoading": false,
+  "hasMore": true,
+  "parkingList": [
+    { "id": "1", "block": "A", "parking_no": 88, "type": 1, "price": 300, "community_name": "滨江花园", "images": ["/image/pic_red.png"] },
+    { "id": "2", "block": "B", "parking_no": 12, "type": 2, "price": 18.5, "community_name": "万科城", "images": ["/image/pic_blue.png"] },
+    { "id": "3", "block": "C", "parking_no": 305, "type": 1, "price": 450, "community_name": "保利中心", "images": ["/image/pic_green.png"] },
+    { "id": "4", "block": "D", "parking_no": 7, "type": 2, "price": 22, "community_name": "碧桂园", "images": ["/image/pic_red.png"] },
+    { "id": "5", "block": "A", "parking_no": 102, "type": 1, "price": 320, "community_name": "滨江花园", "images": ["/image/pic_blue.png"] },
+    { "id": "6", "block": "E", "parking_no": 66, "type": 2, "price": 26, "community_name": "中海国际", "images": ["/image/pic_green.png"] },
+    { "id": "7", "block": "B", "parking_no": 240, "type": 1, "price": 280, "community_name": "万科城", "images": ["/image/pic_red.png"] },
+    { "id": "8", "block": "F", "parking_no": 15, "type": 2, "price": 19.8, "community_name": "龙湖天街", "images": ["/image/pic_blue.png"] }
+  ]
+}

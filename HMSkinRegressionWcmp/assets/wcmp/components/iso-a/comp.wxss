@@ -1,0 +1,6 @@
+.croot { padding: 10rpx; }
+.t { background-color: #0000c8; }
+.c-t { width: 160rpx; height: 60rpx; margin: 10rpx; }
+.iso-a-only { background-color: #000032; }
+:host { background-color: #00c800; }
+.c-pin { width: 160rpx; height: 60rpx; margin: 10rpx; }

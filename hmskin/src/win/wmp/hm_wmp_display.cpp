@@ -31,6 +31,26 @@ bool hm_wmp_display::pushShowObj( district_id_type idDistrict, hm_showobj* pShow
 	registerShowObjEvents( pShowObj );
 	return true;
 }
+bool hm_wmp_display::replaceDistrict( district_id_type idDistrict, std::vector< hm_showobj* >& showobjs ) {
+	hm_districtobj* pDistrictObj = new hm_districtobj();
+	if ( !_setDistrictObj( idDistrict, pDistrictObj ) ) {   // never: a null district
+		for ( size_t i = 0; i < showobjs.size(); ++i )
+			delete showobjs[ i ];
+		showobjs.clear();
+		delete pDistrictObj;
+		return false;
+	}
+	for ( size_t i = 0; i < showobjs.size(); ++i ) {
+		if ( !pushShowObj( idDistrict, showobjs[ i ] ) )
+			delete showobjs[ i ];
+	}
+	showobjs.clear();   // taken
+	if ( m_pDrawTool )
+		pDistrictObj->loadRes( m_pDrawTool );
+	invalidateBuffer();
+	Notify( HM_EVENT_WMP_STATECHANGED );   // the owner invalidates its rect
+	return true;
+}
 //
 hm_wmp_display::~hm_wmp_display() {
 	_clearAllDistrictObjs();
