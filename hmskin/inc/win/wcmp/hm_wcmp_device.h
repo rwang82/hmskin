@@ -28,7 +28,12 @@ struct HMLIB_API hm_wcmp_device {
 	double m_dMenuGap;
 	double m_dWindowW;              // the page's window while it has none ( the first frame ): windowWidth /
 	double m_dWindowH;              // windowHeight, a phone's screen, else HM_WCMP_WINDOW_W x _H
+	double m_dPixelRatio;           // pixelRatio ( 1 on the desktop; a phone that does not say: 2 )
 	hm_wcmp_device();               // the desktop default
+	// what an rpx length below 1px becomes: 0.5 on an iPhone ( the base library
+	// asks platform === "ios" - the devtools, whose platform is "devtools", rounds
+	// up to 1 like every other device ), 1 everywhere else
+	double RpxMin() const { return ( m_strPlatform == _T( "ios" ) && m_dPixelRatio != 1.0 ) ? 0.5 : 1.0; }
 };
 
 // the window of a page that has neither a window size nor a phone device ( logical px )
@@ -36,7 +41,7 @@ struct HMLIB_API hm_wcmp_device {
 #define HM_WCMP_WINDOW_H ( 667.0 )
 
 // a JSON object with WeChat's field names ( all optional ): platform,
-// screenWidth / screenHeight, windowWidth / windowHeight, statusBarHeight,
+// screenWidth / screenHeight, windowWidth / windowHeight, pixelRatio, statusBarHeight,
 // safeArea { left, top, right, bottom }, menuButton { width, right, ... } and
 // safeAreaInsets { top, right, bottom, left } - what env() answers, which a
 // device may report differently from safeArea ( the devtools: top 0 ); derived

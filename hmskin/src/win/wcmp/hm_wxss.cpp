@@ -492,7 +492,7 @@ bool HMLIB_API hm_wxss_parse_len( const hm_wxss_string& strValue, const hm_wxss_
 	if ( unit == _T("rpx") ) {
 		if ( ctx.m_dDesignWidth <= 0.0 )
 			return false;
-		len = hm_css_len::Px( dNum * ctx.m_dDesignWidth / 750.0 );
+		len = hm_css_len::Px( ctx.Rpx( dNum ) );
 		return true;
 	}
 	if ( unit == _T("px") ) {

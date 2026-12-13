@@ -20,7 +20,8 @@ hm_wcmp_device::hm_wcmp_device()
 , m_dMenuW( s_dMenuW )
 , m_dMenuGap( s_dMenuGap )
 , m_dWindowW( HM_WCMP_WINDOW_W )
-, m_dWindowH( HM_WCMP_WINDOW_H ) {
+, m_dWindowH( HM_WCMP_WINDOW_H )
+, m_dPixelRatio( 1.0 ) {
 }
 
 static double _Max0( double d ) {
@@ -56,6 +57,10 @@ bool HMLIB_API hm_wcmp_device_parse( hm_wcmp_device& dev, const TCHAR* szJson, h
 	                     || d.m_strPlatform == _T( "ohos" ) || d.m_strPlatform == _T( "ohos_pc" ) );
 	d.m_bMenu = bPhone;
 	double dScrW = -1.0, dScrH = -1.0, dNum = 0.0;
+	if ( _Num( &v, _T( "pixelRatio" ), dNum ) && dNum > 0.0 )
+		d.m_dPixelRatio = dNum;
+	else if ( bPhone )
+		d.m_dPixelRatio = 2.0;
 	_Num( &v, _T( "screenWidth" ), dScrW );
 	_Num( &v, _T( "screenHeight" ), dScrH );
 	// the page's window while it has none: a phone's window is its screen, a

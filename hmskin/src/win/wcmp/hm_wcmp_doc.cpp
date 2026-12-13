@@ -545,6 +545,7 @@ static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_
 		styleCtx.m_dDesignWidth = dblDesignWidth;
 		styleCtx.m_dViewportH = dblViewportH;
 		if ( pDevice ) {
+			styleCtx.m_dRpxMin = pDevice->RpxMin();
 			styleCtx.m_dInsetTop = pDevice->m_dInsetTop;
 			styleCtx.m_dInsetRight = pDevice->m_dInsetRight;
 			styleCtx.m_dInsetBottom = pDevice->m_dInsetBottom;

@@ -190,6 +190,11 @@ static bool _near( double a, double b ) {
 	return fabs( a - b ) < 0.02;
 }
 
+// WeChat's rpx at a viewport width ( step 4-2c ): whole px, rounded down
+static double _rpx( double n, double dblW ) {
+	return floor( n * dblW / 750.0 + 1e-4 );
+}
+
 static bool _check_rect( const char* szWhat, hm_css_node* pNode, double x, double y, double w, double h ) {
 	double ax, ay;
 	_abs_pos( pNode, ax, ay );
@@ -634,7 +639,6 @@ int main() {
 		static const double s_aryView[ 4 ][ 2 ] = { { 375, 667 }, { 390, 844 }, { 360, 780 }, { 412, 915 } };
 		for ( int v = 0; v < 4; ++v ) {
 			const double W = s_aryView[ v ][ 0 ], H = s_aryView[ v ][ 1 ];
-			const double r = W / 750.0;   // 1rpx in logical px
 			char szName[ 160 ];
 			hm_css_node* page = _build_parking_page();
 			hm_wxss_compute( sheet, page, W, H );
@@ -666,25 +670,44 @@ int main() {
 			hm_css_node* box = _at( bar, 3 );
 			hm_css_node* input = _at( box, 0 );
 			hm_css_node* btn = _at( bar, 4 );
-			const double dBarH = 88 * r, dItemY = 44 + 12 * r + 2.4 * r;   // items sit inside the bar padding
+			// rpx rounds down value by value ( step 4-2c ): every box below is the sum
+			// of its rounded parts, composed the way the stylesheet composes it
+			const double dChipW = 2 * _rpx( 24, W ) + 2 * _rpx( 28, W );     // the padding + two 28rpx glyphs
+			const double dChipH = 2 * _rpx( 10, W ) + 1.4 * _rpx( 28, W );   // the padding + the 28rpx line
+			const double dBoxH = _rpx( 64, W ), dBarH = 2 * _rpx( 12, W ) + dBoxH;   // the search box is the bar's tallest child
+			const double dItemY = 44 + _rpx( 12, W ) + ( dBoxH - dChipH ) / 2;      // the items sit centered in the bar
+			const double dSearchX = _rpx( 24, W ) + 3 * ( dChipW + _rpx( 16, W ) ) + _rpx( 8, W );
+			const double dBtnX = W - _rpx( 24, W ) - dChipW, dBoxW = dBtnX - _rpx( 12, W ) - dSearchX;
 			sprintf_s( szName, "csslayoutcase %dx%d filter bar ( flex row, grow, center )", (int)W, (int)H );
 			CHECK( _check_rect( "container", container, 0, 44, W, H - 94 )
 			       && _check_rect( "bar", bar, 0, 44, W, dBarH )
-			       && _check_rect( "item0", item0, 24 * r, dItemY, 104 * r, 59.2 * r )
-			       && _check_rect( "item1", item1, 144 * r, dItemY, 104 * r, 59.2 * r )
-			       && _check_rect( "item2", item2, 264 * r, dItemY, 104 * r, 59.2 * r )
-			       && _check_rect( "search-box", box, 392 * r, 44 + 12 * r, W - 532 * r, 64 * r )
-			       && _check_rect( "search-input", input, 408 * r, 44 + 12 * r, W - 564 * r, 64 * r )
-			       && _check_rect( "search-btn", btn, W - 128 * r, dItemY, 104 * r, 59.2 * r ), szName );
+			       && _check_rect( "item0", item0, _rpx( 24, W ), dItemY, dChipW, dChipH )
+			       && _check_rect( "item1", item1, _rpx( 24, W ) + dChipW + _rpx( 16, W ), dItemY, dChipW, dChipH )
+			       && _check_rect( "item2", item2, _rpx( 24, W ) + 2 * ( dChipW + _rpx( 16, W ) ), dItemY, dChipW, dChipH )
+			       && _check_rect( "search-box", box, dSearchX, 44 + _rpx( 12, W ), dBoxW, dBoxH )
+			       && _check_rect( "search-input", input, dSearchX + _rpx( 16, W ), 44 + _rpx( 12, W ), dBoxW - 2 * _rpx( 16, W ), dBoxH )
+			       && _check_rect( "search-btn", btn, dBtnX, dItemY, dChipW, dChipH ), szName );
 
 			// scroll area: flex: 1 under the bar, content taller than the box is reported as the extent
 			hm_css_node* area = _at( container, 1 );
 			hm_css_node* list = _at( area, 0 );
 			const double dAreaY = 44 + dBarH;
+			// one card: 24rpx padding around an info column of title + location + meta
+			const double dTitleH = 1.4 * _rpx( 30, W ), dLocH = 1.4 * _rpx( 24, W );
+			const double dTypeH = 2 * _rpx( 6, W ) + 1.4 * _rpx( 22, W ), dValueH = 1.4 * _rpx( 36, W ), dUnitH = 1.4 * _rpx( 22, W );
+			const double dMetaH = ( dTypeH > dValueH ) ? dTypeH : dValueH;
+			const double dInfoH = dTitleH + _rpx( 12, W ) + dLocH + _rpx( 16, W ) + dMetaH;
+			const double dImgH = _rpx( 150, W );
+			// the image may be the taller one ( the rounding decides ): the info column is
+			// stretched to it and space-between spreads what is left over the two gaps
+			const double dInfoBoxH = ( dInfoH > dImgH ) ? dInfoH : dImgH, dGap = ( dInfoBoxH - dInfoH ) / 2;
+			const double dCardH = dInfoBoxH + 2 * _rpx( 24, W );
+			const double dListH = 4 * _rpx( 20, W ) + 2 * dCardH;   // the padding, two cards, their bottom margins
+			const double dMoreH = 2 * _rpx( 32, W ) + 1.4 * _rpx( 26, W );
 			sprintf_s( szName, "csslayoutcase %dx%d scroll area ( flex: 1 + content extent )", (int)W, (int)H );
 			CHECK( _check_rect( "scrollarea", area, 0, dAreaY, W, H - 94 - dBarH )
-			       && _near( area->m_dContentH, 604.4 * r )
-			       && _near( list->m_dH, 484 * r ), szName );   // the last card margin counts ( list has padding )
+			       && _near( area->m_dContentH, dListH + dMoreH + _rpx( 20, W ) )
+			       && _near( list->m_dH, dListH ), szName );   // the last card margin counts ( list has padding )
 
 			// card: image fixed, info flex: 1, space-between column, baseline-aligned price
 			hm_css_node* card0 = _at( list, 0 );
@@ -697,33 +720,42 @@ int main() {
 			hm_css_node* price = _at( meta, 1 );
 			hm_css_node* value = _at( price, 0 );
 			hm_css_node* unit = _at( price, 1 );
-			const double dCardY = dAreaY + 20 * r, dInfoY = dCardY + 24 * r, dInfoW = W - 320 * r;
-			const double dMetaY = dInfoY + 103.6 * r;
+			const double dCardY = dAreaY + _rpx( 20, W ), dInfoY = dCardY + _rpx( 24, W );
+			const double dInfoX = 2 * _rpx( 24, W ) + _rpx( 200, W ) + _rpx( 24, W ), dInfoW = W - dInfoX - 2 * _rpx( 24, W );
+			const double dLocY = dInfoY + dTitleH + dGap + _rpx( 12, W ), dMetaY = dLocY + dLocH + dGap + _rpx( 16, W );
+			// "3000" is four ASCII glyphs of 36rpx, "yuan / month" two CJK ones and one ASCII of 22rpx
+			const double dValueW = 2 * _rpx( 36, W ), dUnitW = 2.5 * _rpx( 22, W );
+			const double dPriceW = dValueW + _rpx( 4, W ) + dUnitW, dPriceX = W - 2 * _rpx( 24, W ) - dPriceW;
+			// the unit sits on the value's baseline ( align-items: baseline )
+			const double dUnitY = dMetaY + ( dValueH - _rpx( 36, W ) ) / 2 + 0.8 * _rpx( 36, W )
+			                     - ( ( dUnitH - _rpx( 22, W ) ) / 2 + 0.8 * _rpx( 22, W ) );
 			sprintf_s( szName, "csslayoutcase %dx%d card ( shrink:0 image, flex:1 info, space-between )", (int)W, (int)H );
-			CHECK( _check_rect( "card0", card0, 24 * r, dCardY, W - 48 * r, 202 * r )
-			       && _check_rect( "image", image, 48 * r, dInfoY, 200 * r, 150 * r )
-			       && _check_rect( "info", info, 272 * r, dInfoY, dInfoW, 154 * r )
-			       && _check_rect( "title", ttl, 272 * r, dInfoY, dInfoW, 42 * r )
-			       && _check_rect( "location", loc, 272 * r, dInfoY + 54 * r, dInfoW, 33.6 * r )
-			       && _check_rect( "location-icon", _at( loc, 0 ), 272 * r, dInfoY + 54 * r, 48 * r, 33.6 * r )
-			       && _check_rect( "location-text", _at( loc, 1 ), 328 * r, dInfoY + 54 * r, 96 * r, 33.6 * r )
-			       && _check_rect( "meta", meta, 272 * r, dMetaY, dInfoW, 50.4 * r )
-			       && _check_rect( "type", type, 272 * r, dMetaY + 3.8 * r, 76 * r, 42.8 * r )
-			       && _check_rect( "price", price, W - 179 * r, dMetaY, 131 * r, 50.4 * r )
-			       && _check_rect( "price-value", value, W - 179 * r, dMetaY, 72 * r, 50.4 * r )
-			       && _check_rect( "price-unit", unit, W - 103 * r, dMetaY + 14 * r, 55 * r, 30.8 * r ), szName );
+			CHECK( _check_rect( "card0", card0, _rpx( 24, W ), dCardY, W - 2 * _rpx( 24, W ), dCardH )
+			       && _check_rect( "image", image, 2 * _rpx( 24, W ), dInfoY, _rpx( 200, W ), _rpx( 150, W ) )
+			       && _check_rect( "info", info, dInfoX, dInfoY, dInfoW, dInfoBoxH )
+			       && _check_rect( "title", ttl, dInfoX, dInfoY, dInfoW, dTitleH )
+			       && _check_rect( "location", loc, dInfoX, dLocY, dInfoW, dLocH )
+			       && _check_rect( "location-icon", _at( loc, 0 ), dInfoX, dLocY, 2 * _rpx( 24, W ), dLocH )
+			       && _check_rect( "location-text", _at( loc, 1 ), dInfoX + 2 * _rpx( 24, W ) + _rpx( 8, W ), dLocY, 4 * _rpx( 24, W ), dLocH )
+			       && _check_rect( "meta", meta, dInfoX, dMetaY, dInfoW, dMetaH )
+			       && _check_rect( "type", type, dInfoX, dMetaY + ( dMetaH - dTypeH ) / 2, 2 * _rpx( 16, W ) + 2 * _rpx( 22, W ), dTypeH )
+			       && _check_rect( "price", price, dPriceX, dMetaY, dPriceW, dValueH )
+			       && _check_rect( "price-value", value, dPriceX, dMetaY, dValueW, dValueH )
+			       && _check_rect( "price-unit", unit, dPriceX + dValueW + _rpx( 4, W ), dUnitY, dUnitW, dUnitH ), szName );
 
 			// second card + footer inside the scroll content
 			hm_css_node* card1 = _at( list, 1 );
 			hm_css_node* price1 = _at( _at( _at( card1, 1 ), 2 ), 1 );
 			hm_css_node* more = _at( area, 1 );
 			hm_css_node* safe = _at( area, 2 );
+			const double dCard1Y = dCardY + dCardH + _rpx( 20, W );
+			const double dValueW1 = 1.5 * _rpx( 36, W ), dPriceW1 = dValueW1 + _rpx( 4, W ) + _rpx( 22, W );   // "120" + one CJK glyph
 			sprintf_s( szName, "csslayoutcase %dx%d second card + footer", (int)W, (int)H );
-			CHECK( _check_rect( "card1", card1, 24 * r, dCardY + 222 * r, W - 48 * r, 202 * r )
-			       && _check_rect( "card1 price ( 120 wan )", price1, W - 128 * r, dCardY + 222 * r + 24 * r + 103.6 * r, 80 * r, 50.4 * r )
-			       && _check_rect( "load-more", more, 0, dAreaY + 484 * r, W, 100.4 * r )
-			       && _check_rect( "safe-bottom", safe, 0, dAreaY + 584.4 * r, W, 20 * r ), szName );
-
+			CHECK( _check_rect( "card1", card1, _rpx( 24, W ), dCard1Y, W - 2 * _rpx( 24, W ), dCardH )
+			       && _check_rect( "card1 price ( 120 wan )", price1, W - 2 * _rpx( 24, W ) - dPriceW1,
+			                         dCard1Y + _rpx( 24, W ) + dTitleH + dGap + _rpx( 12, W ) + dLocH + dGap + _rpx( 16, W ), dPriceW1, dValueH )
+			       && _check_rect( "load-more", more, 0, dAreaY + dListH, W, dMoreH )
+			       && _check_rect( "safe-bottom", safe, 0, dAreaY + dListH + dMoreH, W, _rpx( 20, W ) ), szName );
 			if ( v == 0 ) {
 				// cascade: compound selector, inherited text, custom property, rpx
 				CHECK( page->m_style.m_eDisplay == HM_CSS_DISPLAY_FLEX

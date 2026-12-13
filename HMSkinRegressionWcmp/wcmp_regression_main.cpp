@@ -153,6 +153,13 @@ static bool _box_is( const hm_css_node* pNode, double x, double y, double w, dou
 	       && fabs( pNode->m_dW - w ) < 1e-6 && fabs( pNode->m_dH - h ) < 1e-6;
 }
 
+// a computed length of the first node carrying a class ( logical px; a value
+// no style can have = the node was not found )
+static double _len_of( hm_css_node* pRoot, const wchar_t* szCls, hm_css_len hm_css_style::* pLen ) {
+	hm_css_node* p = _find_cls( pRoot, szCls );
+	return p ? ( p->m_style.*pLen ).m_dValue : -99999.0;
+}
+
 static bool _has_class( hm_css_node* pNode, const TCHAR* szCls ) {
 	if ( pNode->HasClass( hm_wxss_string( szCls ) ) )
 		return true;
@@ -175,6 +182,11 @@ static bool _listener_is( const hm_css_node* pNode, size_t i, const wchar_t* szE
 
 static LONG _px( double dLogical ) {
 	return (LONG)( dLogical * hm_layout_scale() + 0.5 );
+}
+
+// WeChat's rpx at a viewport width ( step 4-2c ): whole px, rounded down
+static double _rpx( double n, double dblW ) {
+	return floor( n * dblW / 750.0 + 1e-4 );
 }
 
 // the element's rect == ( x, y, w, h ) in logical px, per-edge scaled
@@ -1173,10 +1185,10 @@ int wmain( int argc, wchar_t** argv ) {
 		hm_css_node root;
 		hm_wxml_parse( szTree, &root, hm_wxml_ctx() );
 		hm_wxss_compute( sheet, &root, 390.0, 844.0 );
-		CHECK( fabs( _at( &root, 0 )->m_style.m_width.m_dValue - 28.0 * 390.0 / 750.0 ) < 1e-9
+		CHECK( fabs( _at( &root, 0 )->m_style.m_width.m_dValue - 14.0 ) < 1e-9   // 28rpx of 390: 14.56, rounded down
 		       && fabs( _at( &root, 1 )->m_style.m_width.m_dValue - 195.0 ) < 1e-9
 		       && fabs( _at( &root, 2 )->m_style.m_height.m_dValue - 844.0 ) < 1e-9
-		       && fabs( _at( &root, 3 )->m_style.m_margin.m_left.m_dValue - 7.0 * 390.0 / 750.0 ) < 1e-9,
+		       && fabs( _at( &root, 3 )->m_style.m_margin.m_left.m_dValue - 3.0 ) < 1e-9,   // 7rpx: 3.64
 		       "unitcase rpx, vw and vh are of the viewport they are computed with ( 390 x 844 )" );
 	}
 
@@ -1188,6 +1200,7 @@ int wmain( int argc, wchar_t** argv ) {
 		hm_wcmp_doc doc;
 		bool bLoaded = doc.load( _T( "wcmp\\pages\\parking\\parking.wxml" ) );
 		bool bIos = doc.setDevice( _device_profile( L"ios" ), NULL );
+		const double dIosMin = doc.getDevice().RpxMin();
 		doc.bind();
 		hm_css_node* pLogo = NULL;
 		for ( size_t i = 0; i < doc.getNodeCount() && !pLogo; ++i ) {
@@ -1195,7 +1208,7 @@ int wmain( int argc, wchar_t** argv ) {
 				pLogo = doc.getNode( i );
 		}
 		CHECK( bLoaded && bIos && doc.getViewportWidth() == 390.0 && doc.getViewportHeight() == 844.0
-		       && pLogo && fabs( pLogo->m_style.m_width.m_dValue - 83.2 ) < 1e-9   // 160rpx of 390
+		       && pLogo && fabs( pLogo->m_style.m_width.m_dValue - 83.0 ) < 1e-9   // 160rpx of 390 = 83.2, rounded down
 		       && fabs( doc.getRoot()->m_style.m_height.m_dValue - 844.0 ) < 1e-9,  // 100vh
 		       "docviewport a phone profile set while the page has no window is the first frame's viewport ( 390 x 844 )" );
 		bool bWindow = doc.setViewport( 376.0, 668.0, true );
@@ -1205,6 +1218,23 @@ int wmain( int argc, wchar_t** argv ) {
 		CHECK( bWindow && !bAgain && bAndroid && !bBad
 		       && doc.getViewportWidth() == 376.0 && doc.getViewportHeight() == 668.0,
 		       "docviewport a window that has told its size keeps the say: the same size again, a device, a bad size change nothing" );
+		// what an rpx length below 1px becomes: half a pixel on an iPhone ( the
+		// platform ios and a pixel ratio ), a whole one on the devtools, android
+		// and the desktop ( measured: the simulator rounds 1rpx up to 1px )
+		hm_wxss_string strErr;
+		doc.setDevice( _device_profile( L"devtools" ), &strErr );
+		const double dDevtools = doc.getDevice().RpxMin();
+		doc.setDevice( _device_profile( L"android" ), &strErr );
+		const double dAndroid = doc.getDevice().RpxMin();
+		doc.setDevice( L"{ \"platform\": \"ios\" }", &strErr );
+		const double dIosNoRatio = doc.getDevice().RpxMin();
+		doc.setDevice( NULL, &strErr );
+		const double dDesktop = doc.getDevice().RpxMin();
+		CHECK( dIosMin == 0.5 && dDevtools == 1.0 && dAndroid == 1.0 && dIosNoRatio == 0.5 && dDesktop == 1.0,
+		       "docviewport an rpx length below 1px is half a pixel on an iPhone only; the devtools, android and the desktop round it up to a whole pixel" );
+		// back to the profile the checks below were written for
+		doc.setDevice( _device_profile( L"ios" ), &strErr );
+		doc.bind();
 	}
 	// ---- what a host answers to a filter tap: the sample's list of that type
 	// ( 0 = all ). the preview host plays it with the same builder ----
@@ -1252,6 +1282,49 @@ int wmain( int argc, wchar_t** argv ) {
 		       && nGot[ 0 ] == nWant[ 0 ] + nWant[ 1 ] + nWant[ 2 ]
 		       && nGot[ 1 ] == nWant[ 1 ] && nGot[ 2 ] == nWant[ 2 ],
 		       "filtercase a filter's answer is the list of its type from what the host has ( 0 = all ), activeType along" );
+	}
+	// ---- rpx the way WeChat converts it ( step 4-2c, measured in its devtools ):
+	// whole px rounded down, term by term; a non-zero length below 1px becomes the
+	// context's minimum ( 1, 0.5 on an iPhone ), 0rpx stays 0; vw / vh / % are not
+	// rounded ----
+	{
+		printf( "rpxcase: begin\n" );
+		const wchar_t* szCss = L".a { height: 33rpx; } .b { height: 7rpx; } .c { height: 1rpx; } .d { height: 750rpx; }"
+			L" .e { height: 0rpx; } .f { margin-top: -33rpx; height: 10px; } .g { height: calc( 7rpx + 7rpx ); }"
+			L" .h { height: calc( 0rpx + 16rpx ); } .i { width: 50vw; height: 100vh; } .j { width: 50%; height: 10px; }"
+			L" .k { height: 2rpx; } .l { height: 3rpx; }";
+		const wchar_t* szTree = L"<view class=\"a\"/><view class=\"b\"/><view class=\"c\"/><view class=\"d\"/><view class=\"e\"/><view class=\"f\"/>"
+			L"<view class=\"g\"/><view class=\"h\"/><view class=\"i\"/><view class=\"j\"/><view class=\"k\"/><view class=\"l\"/>";
+		hm_wxss_sheet sheet;
+		hm_css_node root;
+		hm_wxss_parse( szCss, sheet );
+		hm_wxml_parse( szTree, &root, hm_wxml_ctx() );
+		hm_wxss_ctx ctx;
+		ctx.m_dDesignWidth = 375.0;
+		ctx.m_dViewportH = 667.0;
+		bool bComputed = hm_wxss_compute( sheet, &root, ctx );
+		hm_css_len hm_css_style::* pH = &hm_css_style::m_height;
+		hm_css_len hm_css_style::* pW = &hm_css_style::m_width;
+		hm_css_node* pF = _find_cls( &root, L"f" ), *pJ = _find_cls( &root, L"j" );
+		const double dA = _len_of( &root, L"a", pH ), dB = _len_of( &root, L"b", pH ), dC = _len_of( &root, L"c", pH ),
+		            dD = _len_of( &root, L"d", pH ), dE = _len_of( &root, L"e", pH ),
+		            dF = pF ? pF->m_style.m_margin.m_top.m_dValue : -99999.0,
+		            dG = _len_of( &root, L"g", pH ), dH = _len_of( &root, L"h", pH ), dI = _len_of( &root, L"i", pW ),
+		            dK = _len_of( &root, L"k", pH ), dL = _len_of( &root, L"l", pH );
+		CHECK( bComputed && dA == 16.0 && dB == 3.0 && dC == 1.0 && dD == 375.0 && dE == 0.0 && dF == -16.0
+		       && dG == 6.0 && dH == 8.0 && dI == 187.5 && pJ && pJ->m_style.m_width.IsPercent()
+		       && pJ->m_style.m_width.m_dValue == 50.0 && dK == 1.0 && dL == 1.0,
+		       "rpxcase at 375 wide: whole px rounded down ( 33rpx = 16, 7rpx = 3, 2rpx and 3rpx = 1 ), 750rpx = the width, 0rpx = 0, the sign kept, calc() term by term ( 7rpx + 7rpx = 6 ); vw / vh / % are not rounded" );
+		ctx.m_dDesignWidth = 390.0;   // the devtools' iPhone 12 / 13
+		ctx.m_dViewportH = 844.0;
+		hm_wxss_compute( sheet, &root, ctx );
+		const bool b390 = _len_of( &root, L"a", pH ) == 17.0 && _len_of( &root, L"b", pH ) == 3.0
+		                  && _len_of( &root, L"c", pH ) == 1.0 && _len_of( &root, L"l", pH ) == 1.0 && _len_of( &root, L"d", pH ) == 390.0;
+		ctx.m_dRpxMin = 0.5;   // an iPhone
+		hm_wxss_compute( sheet, &root, ctx );
+		const bool bIphone = _len_of( &root, L"c", pH ) == 0.5 && _len_of( &root, L"e", pH ) == 0.0 && _len_of( &root, L"b", pH ) == 3.0;
+		CHECK( b390, "rpxcase at 390 wide: the numbers measured in the devtools ( 33rpx = 17, 7rpx = 3, 1rpx = 1 there, 3rpx = 1 )" );
+		CHECK( bIphone, "rpxcase on an iPhone a length below 1px is half a pixel ( 1rpx = 0.5 ), 0rpx is still 0" );
 	}
 	// ---- position: fixed ( step 4-2b ): the viewport is its containing block,
 	// it is laid out in viewport coordinates, and it is neither in the flow nor
@@ -2140,12 +2213,16 @@ int wmain( int argc, wchar_t** argv ) {
 	printf( "pageviewport: the posted re-render for a 500 x 800 page took %.1f ms\n",
 	       ( liEnd.QuadPart - liBegin.QuadPart ) * 1000.0 / (double)liFreq.QuadPart );
 	{
-		const double W2 = rcClient.right / hm_layout_scale(), r2 = W2 / 750.0;
+		// rpx is rounded down value by value ( step 4-2c ): a box is the sum of its rounded parts
+		const double W2 = rcClient.right / hm_layout_scale();
+		const double dPad24 = _rpx( 24.0, W2 ), dPad12 = _rpx( 12.0, W2 ), dFont = _rpx( 28.0, W2 );
+		const double dChipW = 2 * dPad24 + 2 * dFont, dChipH = 2 * _rpx( 10.0, W2 ) + 1.4 * dFont;
+		const double dBarH2 = 2 * dPad12 + _rpx( 64.0, W2 );   // the search box is the bar's tallest child
 		RECT rcSearch;
-		CHECK( _qr( pRoot, _T( "filter-bar" ), 0, 0, dBarY, W2, 88 * r2 )
-		       && _qr( pRoot, _T( "filter-item" ), 0, 24 * r2, dBarY + 12 * r2 + 2.4 * r2, 104 * r2, 59.2 * r2 )
+		CHECK( _qr( pRoot, _T( "filter-bar" ), 0, 0, dBarY, W2, dBarH2 )
+		       && _qr( pRoot, _T( "filter-item" ), 0, dPad24, dBarY + dPad12 + ( dBarH2 - 2 * dPad12 - dChipH ) / 2, dChipW, dChipH )
 		       && hm_wcmp_query_rect( pRoot, _T( "search-box" ), 0, &rcSearch )
-		       && abs( (int)( rcSearch.left - _px( 392 * r2 ) ) ) <= 1,
+		       && abs( (int)( rcSearch.left - _px( dPad24 + 3 * ( dChipW + _rpx( 16.0, W2 ) ) + _rpx( 8.0, W2 ) ) ) ) <= 1,
 		       "pageviewport rpx follows the window: the filter bar, its items and the search box are of the new width" );
 		CHECK( _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, W2, dNavH )
 		       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 0, dSide, dNavPadTop, W2 - 2 * dSide, dNavH - dNavPadTop, 1 ),

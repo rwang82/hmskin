@@ -11,7 +11,7 @@
 | ①' | **适配层 spike**：`hm_layoutdecoder_css` 把 flex 结果写进 keelobj 的 layout obj，证明能接进现有绘制链 | **完成**（`hm_layout_obj::applyRect`、`hm_css_node::m_pUser`、`hm_layoutdecoder_css`；spike 回归 `cssspikecase` 在 ② 改走 loader 链后已删除，见 §3） |
 | ② | `hm_manifest_wcmp`：WXML 解析 → css 树 → keelobj/WMP 构建（取代 `hm_manifest_xml` 空壳） | **完成，已提交 8b4bdf3**（见 §4；数据绑定部分自 ③ 起由 §7 取代） |
 | ③ | 模板与列表：wx:for / wx:if + 数据上下文（setData），事件（处理函数名 + dataset，微信模型；查询 API 的命名随事件模型一起定，B12），列表控件（msgout 泛化），scroll-view 运行时；**其后：组件样式隔离（styleIsolation，B8/B9）**；`<button>` 的四态外观已提前完成（2026-12-08），剩下 `loading` / `open-type` / hover 时间参数随数据绑定一起 | **完成，已提交 9bab6f4**：③-1 静态绑定 → ③-2 `wx:for` → ③-3 事件 → ③-4 滚动 + 输入 → ③-5 样式隔离 + 文字按步进（各步的依据、落地与门禁见 §7.1 ~ §7.6；事件 / 隔离 / 文字的语义以**开发者工具实测**为准）；列表控件（msgout 泛化）、`loading` / `open-type` / hover 时间参数仍未做 |
-| ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；预览宿主届时从回归 exe 拆成独立工程（B13） | **进行中**：④-1 设备档案 + 导航栏走对分支 + `env()` 完成（2026-12-13；胶囊**不画**，只留它的位置；语义照**开发者工具实测**；门禁 108 + 106 + 82 + 68 + 101 + 101，见 §8.1）→ **圆角 `border-radius`**（插在中间的一步：④-1 验收时用户提出；完成 2026-12-13，语义照**开发者工具实测**；门禁 108 + 107 + 83 + 69 + 73 + 102 + 102，见 §8.2）→ **④-2a 视口单位 + 拉伸重渲染**（完成 2026-12-13；`position: fixed` 按用户决定拆到下一步；门禁 108 + 117 + 87 + 73 + 77 + 112 + 112，见 §8.3）→ **④-2b `position: fixed`**（完成 2026-12-13；依据是**开发者工具实测**；门禁 108 + 118 + 88 + 74 + 78 + 73 + 113 + 113，见 §8.4）→ ④-2c rpx 取整 → ④-3 custom-tab-bar |
+| ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；预览宿主届时从回归 exe 拆成独立工程（B13） | **进行中**：④-1 设备档案 + 导航栏走对分支 + `env()` 完成（2026-12-13；胶囊**不画**，只留它的位置；语义照**开发者工具实测**；门禁 108 + 106 + 82 + 68 + 101 + 101，见 §8.1）→ **圆角 `border-radius`**（插在中间的一步：④-1 验收时用户提出；完成 2026-12-13，语义照**开发者工具实测**；门禁 108 + 107 + 83 + 69 + 73 + 102 + 102，见 §8.2）→ **④-2a 视口单位 + 拉伸重渲染**（完成 2026-12-13；`position: fixed` 按用户决定拆到下一步；门禁 108 + 117 + 87 + 73 + 77 + 112 + 112，见 §8.3）→ **④-2b `position: fixed`**（完成 2026-12-13；依据是**开发者工具实测**；门禁 108 + 118 + 88 + 74 + 78 + 73 + 113 + 113，见 §8.4）→ **④-2c rpx 取整**（完成 2026-12-13；依据是**开发者工具实测**；门禁 108 + 122 + 92 + 78 + 82 + 77 + 117 + 117，见 §8.5）→ ④-3 custom-tab-bar |
 
 执行约定（用户要求）：**先证实接口能按现有框架落地，再铺功能细节**——所以 ①' spike 优先于扩展布局功能。spike 已证实：flex 结果可以原样走现有 keelobj / layout obj / DRAWSELF 链，框架只加了 3 个小接口（下节）。
 
@@ -29,7 +29,7 @@
 - `hm_wxss_parse(text, hm_wxss_sheet&)`：规则列表；选择器 `tag` / `.class` / `.a.b` / `.a .b`；注释、`@keyframes`（收集，布局忽略）、`--custom` 属性、`var()`、`calc()`、`env()`（桌面 = 0）、`!important`（忽略，按顺序覆盖）；不支持的特性 → `m_containerDiagnostics` 记录并跳过，不失败
 - `hm_wxss_compute(sheet, root, designWidth, viewportH)`：特异性 tag 1 / class 10，同特异性后写覆盖，内联 style 最高；继承 font-size / weight / color / line-height / text-align；自定义属性沿树继承；组件默认值（image 320×240）
 - `hm_css_style`：display / flex-direction / justify / align / position / box-sizing / overflow / white-space / text-align；长度 `hm_css_len{value, unit: px|%|auto}`；margin / padding 四边；flex grow/shrink/basis；字体、行高、颜色、圆角、opacity、box-shadow（字符串）；背景 url
-- 单位：**一律逻辑 px**——`rpx = value × designWidth / 750`，px 原值，`%` 相对父级，`vh` 相对视口高；引擎缩放 `hm_layout_scale()` 只在边界施加（适配层写矩形时乘）
+- 单位：**一律逻辑 px**——`rpx = value × designWidth / 750`（④-2c 起向下取整，见 §8.5），px 原值，`%` 相对父级，`vh` 相对视口高；引擎缩放 `hm_layout_scale()` 只在边界施加（适配层写矩形时乘）
 
 ### hm_css_layout（flex 单行子集）
 - `hm_css_node`：tag / classes / inline style / text / src / m_bScrollY / children；计算样式；结果矩形 `m_dX/Y/W/H`（相对父级**内容盒**，逻辑 px）与 `m_dContentW/H`（滚动容器 = 已排内容高度）
@@ -352,7 +352,7 @@ struct hm_page_event { const TCHAR* m_szType /*tap/input/confirm/scrolltolower*/
 - `wx.getMenuButtonBoundingClientRect()`：`{width 87, height 32, left 296, top 51, right 383, bottom 83}` → 胶囊上沿 = 状态栏 + **4**，到窗口右缘 7。
 - lllclient 里**设备信息的唯一布局消费者**是 `components/navigation-bar`（WeUI）：它的 `attached()` `setData` 四个值——`ios = platform !== 'android'`、`innerPaddingRight` / `leftWidth` = `windowWidth − rect.left`（胶囊右贴边时恒等于 7 + 87 = 94，是设备常量）、`safeAreaTop`（devtools / android 时 `height: calc(var(--height) + safeArea.top px); padding-top: safeArea.top px`，否则空）。栏高纯 CSS：ios 44px / android 48px，再加 `env(safe-area-inset-top)`。实测计算值：inner 390×91、左槽 94×44、中槽 202×44。
 - `env()`：**top = 0**（模拟器里没有！导航栏的 47 全靠内联的 `safeAreaTop`）、bottom 34、左右 0；`calc(16rpx + env(bottom))` = 42px。
-- rpx（窗口宽 390）：1→1、7→3、16→8、28→14、33→17、100→52、750→390——**向下取整、最小 1px**（④-2c 用）。`100vh` = 窗口高；`position: fixed; bottom: 0` 贴窗口底。
+- rpx（窗口宽 390）：1→1、7→3、16→8、28→14、33→17、100→52、750→390——**向下取整、最小 1px**（④-2c 已落地；有两处是实测改掉的，见 §8.5）。`100vh` = 窗口高；`position: fixed; bottom: 0` 贴窗口底。
 - **胶囊外观**量过（截图逐像素：87×32、圆角 16、分隔线、三个点、圆环；白图标 / 黑图标两种样式的底色与描边）——第一版照这个画过，用户定不画之后引擎里已经没有这段；数字留在记忆 `reference_wechat_docs.md` 备查。
 - `navigationStyle: default` 下胶囊照样在（系统导航栏右侧，另有首页按钮）——所以不按 navigationStyle 门控。
 
@@ -435,3 +435,24 @@ struct hm_page_event { const TCHAR* m_szType /*tap/input/confirm/scrolltolower*/
 **和浏览器差着的两处（记延后）**：更晚声明的 `absolute` 兄弟在浏览器里会盖住 fixed，这里 fixed 恒在上（`z-index` 延后）；从 fixed 改回 static 的节点会落在它文档父节点的末尾。
 
 **没做 / 没测**：`z-index`；`transform`——lllclient 的居中弹窗靠 `translate(-50%, -50%)`，现在 `left: 50%` 的弹窗左上角钉在屏幕中心，是下一个最明显的缺口；偏移全 auto 时的「静态位置」（现在 = 视口左上）；`position: sticky`；滚轮落在 scroll-view 里的 fixed 栏上时该滚谁（现在照旧滚那个 scroll-view，浏览器按包含块来，没测）；`hm_keelobj_dump_tree` 里 fixed 节点的 `parentId` 是页面根（画树的形状，不是文档树的）。
+
+
+### 8.5 ④-2c 落地的样子：rpx 取整（2026-12-13，设计获用户批准）
+
+**起因**：rpx 换算一直是 `数值 × 视口宽 / 750` 不取整，微信是整像素向下取整。差别只在 `1rpx` 细线上看得见（lllclient 17 处）：以前是 0.5 逻辑 px，画成 0.75 个设备像素、发虚。
+
+**依据（基础库源码 + 开发者工具实测：模拟器 iPhone 12/13、基础库 3.1.5，脚本 `/tmp/wxauto/s0rpx.js`）**
+- 规则：`t = floor( 数值 × 窗口宽 / 750 + 1e-4 )`；负数先取绝对值、再还原符号。
+- **逐项取整**：`calc(7rpx + 7rpx)` = 6px（3 + 3），不是 7；`calc(0rpx + 16rpx)` = 8px。
+- **`0rpx` 就是 0**（`height`、`padding`、`border-width` 都量过）。从源码读出来像「默认也当 1px，开了 `fixZeroRpx` 才是 0」——实测不是，以实测为准。
+- **不足 1px 的非零值**：模拟器里 `1rpx` = **1px**（`2rpx`、`3rpx` 也是 1px）。基础库源码里 0.5px 那一支只认 `platform === "ios"`，而开发者工具里 platform 是 `devtools` → 真机 iPhone 上是 0.5px（**只有源码依据，没在真机上量**），其余都是 1px。
+- 其余和 floor 对得上：7rpx→3、28→14、33→17、100→52、750→390；`margin-top: -2rpx` = −1px。
+
+**落地**
+- `hm_wxss_ctx::Rpx( v )`：`floor( |v| × 视口宽 / 750 + 1e-4 )`；算出来是 0 而 v 不是 0 → `m_dRpxMin`；符号还原。`hm_wxss_parse_len` 的 rpx 分支调它；`calc()` 本来就逐项解析，自然逐项取整。`vw` / `vh` / `%` / `env()` 不取整（微信不取）。
+- `hm_wcmp_device::m_dPixelRatio`（JSON 的 `pixelRatio`；桌面默认 1，手机平台没给按 2）+ `RpxMin()`：`platform == "ios"` 且像素比不是 1 → 0.5，否则 1。`hm_wcmp_doc` 建样式 ctx 时填进去；纯计算入口（`hm_wxss_compute( sheet, root, W, H )`）保持 1。
+- 计划里原想按机型名判「像 iPhone」，S0 否掉了：只按平台判。
+
+**门禁**：`rpxcase`（纯计算：375 宽下 33rpx = 16、7rpx = 3、2rpx / 3rpx = 1、750rpx = 375、0rpx = 0、−33rpx = −16、`calc(7rpx + 7rpx)` = 6、`calc(0rpx + 16rpx)` = 8、`50vw` / `100vh` / `50%` 不取整；390 宽下是开发者工具里量的那组数；最小值给 0.5 时 `1rpx` = 0.5 而 `0rpx` 仍是 0）；`docviewport` 补一条（ios 档 0.5，devtools / android / 桌面 1）。既有的断言只改了三处期望值（390 宽下 `28rpx`、`7rpx`、`160rpx` 的取整），以及 500 宽那一组公式改成「盒子 = 各个取整后的部分之和」——**取整之后，「整块 rpx 取整」和「各部分分别取整再相加」会差 1px，门禁公式要按盒子真正的组成写**。主回归的 `csslayoutcase`（四个视口的布局公式）同样全部重写成「各个取整后的部分之和」，108 条不变；重写时补上了一种以前不会出现的情况——取整之后图片（150rpx）可能比信息栏高，卡片随之变高、信息栏被拉伸、三行按 `space-between` 摊开（引擎本来就是这么算的）。门禁数字见分步表。
+
+**没做 / 没测**：真机 iPhone 的 0.5px（只有源码依据）；组件属性里的 rpx（`<progress radius>`、`<icon size>`，现在就不换算）；`convertRpxToVw`；半像素细线画出来像不像微信（现在 GDI+ 抗锯齿画 0.75 个设备像素，目视对比后再说）。

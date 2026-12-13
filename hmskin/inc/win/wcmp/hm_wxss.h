@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <math.h>
 #include "tchar.h"
 #include "win\hm_export_defs.h"
 
@@ -263,8 +264,20 @@ struct HMLIB_API hm_wxss_ctx {
 	double m_dInsetBottom;
 	double m_dInsetLeft;
 	const hm_wxss_var_map* m_pVars;
+	double m_dRpxMin;                  // what an rpx length below 1px becomes: 1, or 0.5 on an iPhone
 	hm_wxss_ctx() : m_dDesignWidth( 375.0 ), m_dViewportH( 667.0 ),
-		m_dInsetTop( 0.0 ), m_dInsetRight( 0.0 ), m_dInsetBottom( 0.0 ), m_dInsetLeft( 0.0 ), m_pVars( NULL ) {}
+		m_dInsetTop( 0.0 ), m_dInsetRight( 0.0 ), m_dInsetBottom( 0.0 ), m_dInsetLeft( 0.0 ), m_pVars( NULL ),
+		m_dRpxMin( 1.0 ) {}
+	// WeChat's rpx conversion ( measured in its devtools ): whole px, rounded
+	// down, term by term - also inside calc(); a non-zero length that rounds
+	// to nothing becomes m_dRpxMin, 0rpx stays 0, the sign is kept
+	double Rpx( double dblValue ) const {
+		double d = dblValue < 0.0 ? -dblValue : dblValue;
+		d = floor( d * m_dDesignWidth / 750.0 + 1e-4 );
+		if ( d == 0.0 )
+			d = ( dblValue == 0.0 ) ? 0.0 : m_dRpxMin;
+		return dblValue < 0.0 ? -d : d;
+	}
 };
 
 // cascade + inheritance over the tree. dblDesignWidth maps rpx, dblViewportH
