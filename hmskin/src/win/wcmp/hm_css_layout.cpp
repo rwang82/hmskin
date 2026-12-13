@@ -46,7 +46,8 @@ static bool _IsNone( const hm_css_node* pNode ) {
 }
 
 static bool _InFlow( const hm_css_node* pNode ) {
-	return !_IsNone( pNode ) && pNode->m_style.m_ePosition != HM_CSS_POSITION_ABSOLUTE;
+	return !_IsNone( pNode ) && pNode->m_style.m_ePosition != HM_CSS_POSITION_ABSOLUTE
+	       && pNode->m_style.m_ePosition != HM_CSS_POSITION_FIXED;
 }
 
 // the boxes of one element's flex line: a <block> has no box, its children
@@ -324,6 +325,35 @@ struct _Item {
 
 // lays pNode out with a definite border-box size; children get their rects
 // relative to pNode's content box
+static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_layout_ctx& ctx );
+
+// an out-of-flow box against its containing block ( an absolute one: the
+// parent's content box; a fixed one: the viewport ): sized by its own rules,
+// anchored to the block's edges. a fixed box with both edges named and an
+// auto size fills what the edges leave ( css ); its position is in VIEWPORT
+// coordinates - hm_layoutdecoder_css writes it as it is
+static void _LayoutPositioned( hm_css_node* pChild, const hm_css_layout_ctx& ctx,
+                               double dblCBW, double dblCBH, bool bFixed ) {
+	const hm_css_style& s = pChild->m_style;
+	_Size sz = _Intrinsic( pChild, ctx, dblCBW, dblCBH );
+	double w = sz.m_dW, h = sz.m_dH;
+	double dX = _Resolve( s.m_left, dblCBW ), dY = _Resolve( s.m_top, dblCBH );
+	const double dR = _Resolve( s.m_right, dblCBW ), dB = _Resolve( s.m_bottom, dblCBH );
+	if ( bFixed ) {
+		if ( !s.m_width.IsDefinite() && dX >= 0.0 && dR >= 0.0 )
+			w = _Max( 0.0, dblCBW - dX - dR );
+		if ( !s.m_height.IsDefinite() && dY >= 0.0 && dB >= 0.0 )
+			h = _Max( 0.0, dblCBH - dY - dB );
+	}
+	if ( dX < 0.0 && dR >= 0.0 )
+		dX = dblCBW - w - dR;
+	if ( dY < 0.0 && dB >= 0.0 )
+		dY = dblCBH - h - dB;
+	pChild->m_dX = dX < 0.0 ? 0.0 : dX;
+	pChild->m_dY = dY < 0.0 ? 0.0 : dY;
+	_Layout( pChild, w, h, ctx );
+}
+
 static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_layout_ctx& ctx ) {
 	const hm_css_style& s = pNode->m_style;
 	pNode->m_dW = dblW;
@@ -528,21 +558,17 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 		pChild->m_dY = dY;
 		_Layout( pChild, bRow ? it.m_dMain : it.m_dCross, bRow ? it.m_dCross : it.m_dMain, ctx );
 	}
-	// absolute children: sized by their own rules, anchored to the content box
+	// absolute children: anchored to the content box; fixed ones to the
+	// viewport the context carries ( without it: anchored like absolute ones )
 	for ( size_t i = 0; i < kids.size(); ++i ) {
 		hm_css_node* pChild = kids[ i ];
-		if ( pChild->m_style.m_ePosition != HM_CSS_POSITION_ABSOLUTE )
-			continue;
-		_Size sz = _Intrinsic( pChild, ctx, cw, ch );
-		double w = sz.m_dW, h = sz.m_dH;
-		double dX = _Resolve( pChild->m_style.m_left, cw ), dY = _Resolve( pChild->m_style.m_top, ch );
-		if ( dX < 0.0 && _Resolve( pChild->m_style.m_right, cw ) >= 0.0 )
-			dX = cw - w - _Resolve( pChild->m_style.m_right, cw );
-		if ( dY < 0.0 && _Resolve( pChild->m_style.m_bottom, ch ) >= 0.0 )
-			dY = ch - h - _Resolve( pChild->m_style.m_bottom, ch );
-		pChild->m_dX = dX < 0.0 ? 0.0 : dX;
-		pChild->m_dY = dY < 0.0 ? 0.0 : dY;
-		_Layout( pChild, w, h, ctx );
+		const HM_CSS_POSITION ePos = pChild->m_style.m_ePosition;
+		if ( ePos == HM_CSS_POSITION_ABSOLUTE ) {
+			_LayoutPositioned( pChild, ctx, cw, ch, false );
+		} else if ( ePos == HM_CSS_POSITION_FIXED ) {
+			const bool bViewport = ctx.m_dViewportW >= 0.0 && ctx.m_dViewportH >= 0.0;
+			_LayoutPositioned( pChild, ctx, bViewport ? ctx.m_dViewportW : cw, bViewport ? ctx.m_dViewportH : ch, bViewport );
+		}
 	}
 	if ( bScroll )
 		pNode->m_dContentH = dContentExtent;   // laid-out content, not the visible box
@@ -706,7 +732,10 @@ bool HMLIB_API hm_css_layout( hm_css_node* pRoot, double dblViewportW, double db
 		pRoot->m_dW = pRoot->m_dH = 0.0;
 		return true;
 	}
-	_Layout( pRoot, dblViewportW, dblViewportH, ctx );
+	hm_css_layout_ctx ctxLayout( ctx );
+	ctxLayout.m_dViewportW = dblViewportW;   // what a fixed box is placed against
+	ctxLayout.m_dViewportH = dblViewportH;
+	_Layout( pRoot, dblViewportW, dblViewportH, ctxLayout );
 	return true;
 }
 

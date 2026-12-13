@@ -53,7 +53,7 @@ enum HM_CSS_FLEX_DIR { HM_CSS_FLEX_ROW = 0, HM_CSS_FLEX_ROW_REVERSE, HM_CSS_FLEX
 enum HM_CSS_JUSTIFY { HM_CSS_JUSTIFY_START = 0, HM_CSS_JUSTIFY_END, HM_CSS_JUSTIFY_CENTER,
                       HM_CSS_JUSTIFY_BETWEEN, HM_CSS_JUSTIFY_AROUND };
 enum HM_CSS_ALIGN { HM_CSS_ALIGN_STRETCH = 0, HM_CSS_ALIGN_START, HM_CSS_ALIGN_END, HM_CSS_ALIGN_CENTER, HM_CSS_ALIGN_BASELINE };
-enum HM_CSS_POSITION { HM_CSS_POSITION_STATIC = 0, HM_CSS_POSITION_RELATIVE, HM_CSS_POSITION_ABSOLUTE };
+enum HM_CSS_POSITION { HM_CSS_POSITION_STATIC = 0, HM_CSS_POSITION_RELATIVE, HM_CSS_POSITION_ABSOLUTE, HM_CSS_POSITION_FIXED };
 enum HM_CSS_BOX_SIZING { HM_CSS_CONTENT_BOX = 0, HM_CSS_BORDER_BOX };
 enum HM_CSS_OVERFLOW { HM_CSS_OVERFLOW_VISIBLE = 0, HM_CSS_OVERFLOW_HIDDEN, HM_CSS_OVERFLOW_SCROLL };
 enum HM_CSS_WHITE_SPACE { HM_CSS_WHITE_SPACE_NORMAL = 0, HM_CSS_WHITE_SPACE_NOWRAP };
@@ -73,7 +73,7 @@ struct HMLIB_API hm_css_style {
 	HM_CSS_WHITE_SPACE m_eWhiteSpace;
 	HM_CSS_TEXT_ALIGN m_eTextAlign;
 	bool m_bTextEllipsis;
-	hm_css_len m_left, m_top, m_right, m_bottom;       // relative offsets / absolute anchors
+	hm_css_len m_left, m_top, m_right, m_bottom;       // relative offsets; the anchors of an absolute box ( its parent's content box ) or a fixed one ( the viewport )
 	hm_css_len m_width, m_height;
 	hm_css_len m_minWidth, m_maxWidth, m_minHeight, m_maxHeight;
 	hm_css_edges m_margin, m_padding;

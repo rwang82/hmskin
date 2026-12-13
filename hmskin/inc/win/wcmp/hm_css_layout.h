@@ -61,7 +61,9 @@ HMLIB_API const TCHAR* hm_css_resolve_font_family( const hm_wxss_string& strStac
 struct HMLIB_API hm_css_layout_ctx {
 	hm_css_text_metrics_i* m_pMetrics;
 	double m_dDefaultLineHeightFactor;   // line-height: normal
-	hm_css_layout_ctx() : m_pMetrics( NULL ), m_dDefaultLineHeightFactor( 1.4 ) {}
+	double m_dViewportW;                 // the containing block of a fixed box; hm_css_layout fills
+	double m_dViewportH;                 // them ( -1 = unknown: anchored like an absolute one )
+	hm_css_layout_ctx() : m_pMetrics( NULL ), m_dDefaultLineHeightFactor( 1.4 ), m_dViewportW( -1.0 ), m_dViewportH( -1.0 ) {}
 };
 
 // lays the tree out inside the viewport ( logical px ). the root gets

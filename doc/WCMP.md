@@ -11,7 +11,7 @@
 | ①' | **适配层 spike**：`hm_layoutdecoder_css` 把 flex 结果写进 keelobj 的 layout obj，证明能接进现有绘制链 | **完成**（`hm_layout_obj::applyRect`、`hm_css_node::m_pUser`、`hm_layoutdecoder_css`；spike 回归 `cssspikecase` 在 ② 改走 loader 链后已删除，见 §3） |
 | ② | `hm_manifest_wcmp`：WXML 解析 → css 树 → keelobj/WMP 构建（取代 `hm_manifest_xml` 空壳） | **完成，已提交 8b4bdf3**（见 §4；数据绑定部分自 ③ 起由 §7 取代） |
 | ③ | 模板与列表：wx:for / wx:if + 数据上下文（setData），事件（处理函数名 + dataset，微信模型；查询 API 的命名随事件模型一起定，B12），列表控件（msgout 泛化），scroll-view 运行时；**其后：组件样式隔离（styleIsolation，B8/B9）**；`<button>` 的四态外观已提前完成（2026-12-08），剩下 `loading` / `open-type` / hover 时间参数随数据绑定一起 | **完成，已提交 9bab6f4**：③-1 静态绑定 → ③-2 `wx:for` → ③-3 事件 → ③-4 滚动 + 输入 → ③-5 样式隔离 + 文字按步进（各步的依据、落地与门禁见 §7.1 ~ §7.6；事件 / 隔离 / 文字的语义以**开发者工具实测**为准）；列表控件（msgout 泛化）、`loading` / `open-type` / hover 时间参数仍未做 |
-| ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；预览宿主届时从回归 exe 拆成独立工程（B13） | **进行中**：④-1 设备档案 + 导航栏走对分支 + `env()` 完成（2026-12-13；胶囊**不画**，只留它的位置；语义照**开发者工具实测**；门禁 108 + 106 + 82 + 68 + 101 + 101，见 §8.1）→ **圆角 `border-radius`**（插在中间的一步：④-1 验收时用户提出；完成 2026-12-13，语义照**开发者工具实测**；门禁 108 + 107 + 83 + 69 + 73 + 102 + 102，见 §8.2）→ **④-2a 视口单位 + 拉伸重渲染**（完成 2026-12-13；`position: fixed` 按用户决定拆到下一步；门禁 108 + 117 + 87 + 73 + 77 + 112 + 112，见 §8.3）→ ④-2b `position: fixed` → ④-2c rpx 取整 → ④-3 custom-tab-bar |
+| ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；预览宿主届时从回归 exe 拆成独立工程（B13） | **进行中**：④-1 设备档案 + 导航栏走对分支 + `env()` 完成（2026-12-13；胶囊**不画**，只留它的位置；语义照**开发者工具实测**；门禁 108 + 106 + 82 + 68 + 101 + 101，见 §8.1）→ **圆角 `border-radius`**（插在中间的一步：④-1 验收时用户提出；完成 2026-12-13，语义照**开发者工具实测**；门禁 108 + 107 + 83 + 69 + 73 + 102 + 102，见 §8.2）→ **④-2a 视口单位 + 拉伸重渲染**（完成 2026-12-13；`position: fixed` 按用户决定拆到下一步；门禁 108 + 117 + 87 + 73 + 77 + 112 + 112，见 §8.3）→ **④-2b `position: fixed`**（完成 2026-12-13；依据是**开发者工具实测**；门禁 108 + 118 + 88 + 74 + 78 + 73 + 113 + 113，见 §8.4）→ ④-2c rpx 取整 → ④-3 custom-tab-bar |
 
 执行约定（用户要求）：**先证实接口能按现有框架落地，再铺功能细节**——所以 ①' spike 优先于扩展布局功能。spike 已证实：flex 结果可以原样走现有 keelobj / layout obj / DRAWSELF 链，框架只加了 3 个小接口（下节）。
 
@@ -413,3 +413,25 @@ struct hm_page_event { const TCHAR* m_szType /*tap/input/confirm/scrolltolower*/
 **验收（用户，2026-12-13）**：桌面上拖 `tools\show_wcmp.cmd` 的窗口，内容不糊、实时重排；微信里拖动窗口时界面实时重算（「拖动中实时重算」从只有源码依据变成实证）。
 
 **没做 / 没测**：rpx 的取整（④-2c）；`@media` / `match-media` / `MediaQueryObserver`；`Page.onResize` / `pageLifetimes.resize` / `wx.onWindowResize`（lllclient 没用）；拖动节流（无头量到：没有列表数据的 parking 页拉到 500×800、投递的那次重渲染 Release 1.3 ms / Debug 4 ms，门禁会打印；实测拖动卡再做）；宿主在客户区里放自己的界面（基准是客户区宽）。
+
+### 8.4 ④-2b 落地的样子：`position: fixed`（2026-12-13，设计获用户批准）
+
+**起因**：`fixed` 原来在解析时并进 `absolute`——参照系是最近的带盒子的祖先，跟着滚动内容走，会被 scroll-view / `overflow: hidden` 的祖先裁掉。lllclient 有 18 个 fixed 类：底部栏（`bottom: 0; left: 0; right: 0` + `padding-bottom: env(...)`，含 custom-tab-bar）、全屏遮罩（四边 0 或 `width / height: 100%`，带 `z-index`）、居中弹窗（`left: 50%; top: 50%` + `transform`）；没有写在 scroll-view 里的。
+
+**依据（开发者工具实测：模拟器 iPhone 12/13、基础库 3.1.5，脚本 `/tmp/wxauto/s0fixed.js` + 截图量像素）**
+- scroll-view 里的 fixed 底部栏（`left / right / bottom: 0; height: 50px`）：`(0, 794) 390×50`；`scrollTo(0, 500)` 之后卡片上移 500，栏一个像素不动——**两边都写、宽自适应 = 视口宽（拉伸），位置对着视口的边**。
+- 300 高的 scroll-view 里的 fixed `height: 100%` = **844**（视口高，不是 scroll-view 的高）；`right: 10px; bottom: 70px` 的 40×40 → `(340, 734)`。
+- 叠放：fixed 盖在比它早声明的内容之上，也盖在**更晚声明的非定位内容**之上（截图里重叠处是 fixed 的颜色）。截图顶上那一大块黑是模拟器的刘海，不是页面里的东西。
+
+**落地**（核心一行没动，全在 wcmp 层和 loader 里）
+- **解析**：`HM_CSS_POSITION_FIXED`；`_InFlow` 对它也为假（不进流，也不进滚动容器的内容高度）。
+- **布局**：`hm_css_layout` 把视口尺寸放进 ctx 的一份拷贝；`_Layout` 里 absolute 和 fixed 共用 `_LayoutPositioned()`，只是包含块不同（父内容盒 / 视口）：`_Intrinsic` 对着包含块算尺寸；两边都写了且尺寸自适应 → 拉伸；`x = left`，没有 left 用 `包含块宽 − w − right`，都没有 = 0（y 同理）。**fixed 的 `m_dX / m_dY` 就是视口坐标**。视口未知（ctx 里是 −1）→ 按 absolute 的老规矩。
+- **写矩形**：`_CssApplyTree` 多两个参数（视口原点，有参照矩形时不是 0）；fixed 节点的原点 = 视口原点，子树从它自己的内容原点接着算——祖先的偏移和滚动位移都到不了它。
+- **引擎树**：`hm_loader_keelobj::load( hm_manifest_wcmp* )` 每次对账都算「想要的父节点」（`_WantedKeelObjParent`：fixed → 页面根，否则文档里最近的带盒子的祖先），和 `getParent()` 不同才 `setParent`；这一趟有东西新挂到页面根下（fixed 的，或任何直接挂在根下的新孩子）就把 fixed 的按文档序摘下再挂回根的末尾——`setParent` 不会把已经在底下的孩子挪到末尾。于是 fixed **画在所有非定位内容之上**，也不在 scroll-view / `overflow: hidden` 祖先的裁剪里。可见性照旧按文档树算（`hm_wcmp_node_shown`）；窗口消息不沿 keelobj 树走，关机按 id 升序，所以这样挂是安全的。
+- **命中**：`hm_wcmp_hit_test` 先按节点表逆序找显示着的 fixed 节点，各自不带裁剪地测它的子树（`ppUnclipped` 用局部的，没命中就丢掉——否则底下的目标会被当成「滚出去了」而截断）；没命中再走原来的遍历（跳过 fixed 的孩子）。画在上面的先被点到。
+
+**门禁**：`fixedcase`（纯计算：解析；scroll-view 里的底部栏 `(0, 617, 375, 50)`、两种写法的全屏遮罩、`right / bottom`、`left / top: 50%`、偏移全不写、`height: 100%` = 视口高、absolute 照旧；内容高度只算卡片；带着滚动位置重排结果不变）。`fixedtest` 页（`run_regression.cmd` 多一条路径）：栏和角标写在 scroll-view **里面**、scroll-view 的底边在它们上面——矩形对着视口，像素在 scroll-view 的盒子外面也画得出来；滚轮滚卡片它们不动；点栏报 `onBar`、不报压在它底下的 `onUnder`；更晚声明的 `absolute` 兄弟盖不住它；窗口拉窄栏跟着变宽。Debug 门禁变体全路径（重挂父节点会碰 `Register` / `_pushbackSubObj` 的断言）。`wcmp_fixedtest.png` 供目视；桌面上双击 `tools\show_wcmp_fixed.cmd` 看这一页（滚卡片、点蓝栏、拖宽窗口）——用户 2026-12-13 在桌面上验过，三项都照描述。
+
+**和浏览器差着的两处（记延后）**：更晚声明的 `absolute` 兄弟在浏览器里会盖住 fixed，这里 fixed 恒在上（`z-index` 延后）；从 fixed 改回 static 的节点会落在它文档父节点的末尾。
+
+**没做 / 没测**：`z-index`；`transform`——lllclient 的居中弹窗靠 `translate(-50%, -50%)`，现在 `left: 50%` 的弹窗左上角钉在屏幕中心，是下一个最明显的缺口；偏移全 auto 时的「静态位置」（现在 = 视口左上）；`position: sticky`；滚轮落在 scroll-view 里的 fixed 栏上时该滚谁（现在照旧滚那个 scroll-view，浏览器按包含块来，没测）；`hm_keelobj_dump_tree` 里 fixed 节点的 `parentId` 是页面根（画树的形状，不是文档树的）。

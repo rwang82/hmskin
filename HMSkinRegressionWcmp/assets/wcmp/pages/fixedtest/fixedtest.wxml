@@ -1,0 +1,10 @@
+<!--fixedtest.wxml - position: fixed specimens: a bar and a badge written INSIDE the scroll-view, an absolute box under the bar, a later absolute sibling over it-->
+<view class="page">
+  <view class="under" bindtap="onUnder"></view>
+  <scroll-view scroll-y class="list">
+    <view class="card" wx:for="{{cards}}">{{item}}</view>
+    <view class="bar" bindtap="onBar"></view>
+    <view class="badge"></view>
+  </scroll-view>
+  <view class="late" wx:if="{{late}}"></view>
+</view>

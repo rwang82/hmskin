@@ -147,6 +147,12 @@ static hm_css_node* _find_cls( hm_css_node* pNode, const wchar_t* szCls ) {
 	return NULL;
 }
 
+// a laid-out node's box in logical px
+static bool _box_is( const hm_css_node* pNode, double x, double y, double w, double h ) {
+	return pNode != NULL && fabs( pNode->m_dX - x ) < 1e-6 && fabs( pNode->m_dY - y ) < 1e-6
+	       && fabs( pNode->m_dW - w ) < 1e-6 && fabs( pNode->m_dH - h ) < 1e-6;
+}
+
 static bool _has_class( hm_css_node* pNode, const TCHAR* szCls ) {
 	if ( pNode->HasClass( hm_wxss_string( szCls ) ) )
 		return true;
@@ -408,6 +414,16 @@ static int _count_events( const regression_listener& listener, int nFrom, const 
 	int n = 0;
 	for ( size_t i = (size_t)nFrom; i < listener.m_aryTypes.size(); ++i ) {
 		if ( listener.m_aryTypes[ i ] == szType )
+			++n;
+	}
+	return n;
+}
+
+// how many of the page events from index nFrom on name one handler
+static int _count_handlers( const regression_listener& listener, int nFrom, const wchar_t* szHandler ) {
+	int n = 0;
+	for ( size_t i = (size_t)nFrom; i < listener.m_aryHandlers.size(); ++i ) {
+		if ( listener.m_aryHandlers[ i ] == szHandler )
 			++n;
 	}
 	return n;
@@ -1237,6 +1253,55 @@ int wmain( int argc, wchar_t** argv ) {
 		       && nGot[ 1 ] == nWant[ 1 ] && nGot[ 2 ] == nWant[ 2 ],
 		       "filtercase a filter's answer is the list of its type from what the host has ( 0 = all ), activeType along" );
 	}
+	// ---- position: fixed ( step 4-2b ): the viewport is its containing block,
+	// it is laid out in viewport coordinates, and it is neither in the flow nor
+	// in a scroll container's content extent ----
+	{
+		printf( "fixedcase: begin\n" );
+		const wchar_t* szCss = L".sv { height: 300px; } .card { height: 100px; }"
+			L" .bar { position: fixed; left: 0; right: 0; bottom: 0; height: 50px; }"
+			L" .mask1 { position: fixed; top: 0; left: 0; right: 0; bottom: 0; }"
+			L" .mask2 { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }"
+			L" .corner { position: fixed; right: 10px; bottom: 20px; width: 40px; height: 40px; }"
+			L" .half { position: fixed; left: 50%; top: 50%; width: 40px; height: 40px; }"
+			L" .bare { position: fixed; } .tall { position: fixed; width: 20px; height: 100%; }"
+			L" .abs { position: absolute; bottom: 0; height: 10px; }";
+		const wchar_t* szTree = L"<scroll-view scroll-y class=\"sv\">"
+			L"<view class=\"card\"/><view class=\"card\"/><view class=\"card\"/>"
+			L"<view class=\"bar\"/><view class=\"mask1\"/><view class=\"mask2\"/><view class=\"corner\"/>"
+			L"<view class=\"half\"/><view class=\"bare\">ab</view><view class=\"tall\"/>"
+			L"</scroll-view><view class=\"abs\"/>";
+		hm_wxss_sheet sheet;
+		hm_css_node root;
+		hm_wxss_parse( szCss, sheet );
+		hm_wxml_parse( szTree, &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 375.0, 667.0 );
+		hm_css_metrics_fake fake;
+		hm_css_layout_ctx ctx;
+		ctx.m_pMetrics = &fake;
+		bool bLayout = hm_css_layout( &root, 375.0, 667.0, ctx );
+		hm_css_node* pSv = _find_cls( &root, L"sv" );
+		hm_css_node* pBar = _find_cls( &root, L"bar" ), *pMask1 = _find_cls( &root, L"mask1" ), *pMask2 = _find_cls( &root, L"mask2" );
+		hm_css_node* pCorner = _find_cls( &root, L"corner" ), *pHalf = _find_cls( &root, L"half" ), *pBare = _find_cls( &root, L"bare" );
+		hm_css_node* pTall = _find_cls( &root, L"tall" ), *pAbs = _find_cls( &root, L"abs" );
+		bool bOk = bLayout && pSv && pBar && pMask1 && pMask2 && pCorner && pHalf && pBare && pTall && pAbs;
+		if ( bOk ) {
+			bOk = pBar->m_style.m_ePosition == HM_CSS_POSITION_FIXED
+			      && _box_is( pBar, 0, 617, 375, 50 )
+			      && _box_is( pMask1, 0, 0, 375, 667 ) && _box_is( pMask2, 0, 0, 375, 667 )
+			      && _box_is( pCorner, 325, 607, 40, 40 ) && _box_is( pHalf, 187.5, 333.5, 40, 40 )
+			      && pBare->m_dX == 0.0 && pBare->m_dY == 0.0 && pBare->m_dW > 0.0 && pBare->m_dH > 0.0
+			      && pTall->m_dH == 667.0
+			      && pSv->m_dH == 300.0 && pSv->m_dContentH == 300.0;
+			// the scroll-view's position is none of the layout's business: laid
+			// out again with one, every fixed box is where it was
+			pSv->m_dScrollTop = 300.0;
+			bOk = bOk && hm_css_layout( &root, 375.0, 667.0, ctx )
+			      && _box_is( pBar, 0, 617, 375, 50 ) && _box_is( pCorner, 325, 607, 40, 40 ) && _box_is( pHalf, 187.5, 333.5, 40, 40 );
+		}
+		CHECK( bOk,
+		       "fixedcase a fixed box is placed against the viewport ( 375 x 667 ): a bar with both edges named fills its width at the bottom, a mask fills it whole either way it is written, right / bottom and percentages are of the viewport, height: 100% is the viewport's inside a 300px scroll-view, an absolute box keeps its parent; none of it is in the scroll-view's content extent, and a scroll position changes none of it" );
+	}
 	// ---- border-radius ( css ): 1 - 4 values spread over the corners, px /
 	// rpx resolved and % kept relative; the base library's button has 4px
 	{
@@ -1658,6 +1723,7 @@ int wmain( int argc, wchar_t** argv ) {
 	RECT rc;
 	hm_keel_obj* pKeelObjRoot = NULL;
 	const bool bRadiusPage = ( _tcsstr( szPage, _T( "rdtest" ) ) != NULL );
+	const bool bFixedPage = ( _tcsstr( szPage, _T( "fixedtest" ) ) != NULL );
 	if ( bRadiusPage ) {
 		// ---- border-radius through the loader chain, pixels read back. every
 		// specimen sits at a known place on the dark page; a corner the curve
@@ -1895,6 +1961,60 @@ int wmain( int argc, wchar_t** argv ) {
 			       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 1, 36, rcN2.top / hm_layout_scale(), W - 72.0, 44.0, 1 ),
 			       "wcmpbtncase navigation bars inside wx:for take the device's branch too ( 44px, the title centred ), one per item" );
 		}
+	} else if ( bFixedPage ) {
+		// ---- position: fixed through the loader chain ( step 4-2b ). the bar and
+		// the badge are written INSIDE the scroll-view, which ends above them;
+		// the bar's own place is also where an earlier absolute box ( onUnder )
+		// lies, and a later absolute sibling ( late ) can be laid over it ----
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		COLORREF clr = 0;
+		const COLORREF clrBar = RGB( 0x00, 0x00, 0xff ), clrBadge = RGB( 0xff, 0x00, 0xff );
+		hm_page_set_data( pRoot, L"{ \"cards\": [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 ] }" );
+		_pump( hWnd );
+		CHECK( _qr( pRoot, _T( "list" ), 0, 0, 0, W, 500.0 )
+		       && _qr( pRoot, _T( "bar" ), 0, 0, H - 50.0, W, 50.0 )
+		       && _qr( pRoot, _T( "badge" ), 0, W - 50.0, H - 110.0, 40.0, 40.0 )
+		       && _qr( pRoot, _T( "under" ), 0, 0, H - 50.0, W, 50.0 ),
+		       "fixedpage a fixed box is placed against the viewport: the bar spans the window's width at its bottom, the badge sits 10 / 70 from its edges ( both written inside the scroll-view, which ends above them ); an absolute box is where it was" );
+		CHECK( pKeelObjRoot && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "bar" ), 0, 10, 10, clr ) && clr == clrBar
+		       && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "badge" ), 0, 10, 10, clr ) && clr == clrBadge,
+		       "fixedpage both are painted outside their scroll-view's box: no ancestor's clip reaches a fixed box, and it covers the absolute box lying under it" );
+		// the wheel over the list: the cards move, the fixed boxes do not
+		RECT rcCard0, rcCard;
+		POINT ptList = { _px( W / 2 ), _px( 200 ) };
+		hm_wcmp_query_rect( pRoot, _T( "card" ), 0, &rcCard0 );
+		_wheel( hWnd, ptList, -WHEEL_DELTA );
+		bool bMoved = hm_wcmp_query_rect( pRoot, _T( "card" ), 0, &rcCard ) && rcCard.top == rcCard0.top - _px( 100 );
+		_pump( hWnd );
+		CHECK( bMoved
+		       && _qr( pRoot, _T( "bar" ), 0, 0, H - 50.0, W, 50.0 )
+		       && _qr( pRoot, _T( "badge" ), 0, W - 50.0, H - 110.0, 40.0, 40.0 ),
+		       "fixedpage the wheel scrolls the cards ( a notch = 100 logical px ); the fixed bar and badge stay where the viewport puts them" );
+		// a tap on the bar: the fixed box is asked first, the box under it never
+		const int nBefore = listener.m_nPageEvent;
+		hm_wcmp_query_rect( pRoot, _T( "bar" ), 0, &rc );
+		_click_pt( hWnd, _center( rc ) );
+		CHECK( _count_handlers( listener, nBefore, L"onBar" ) == 1 && _count_handlers( listener, nBefore, L"onUnder" ) == 0,
+		       "fixedpage a tap on the bar reaches the bar and never the absolute box lying under it ( asked first, the way it paints )" );
+		// a later absolute sibling over the bar: the fixed box still shows
+		hm_page_set_data( pRoot, L"{ \"late\": true }" );
+		_pump( hWnd );
+		CHECK( _qr( pRoot, _T( "late" ), 0, 0, H - 50.0, W, 50.0 )
+		       && pKeelObjRoot && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "bar" ), 0, _px( 100 ), 10, clr ) && clr == clrBar,
+		       "fixedpage a later absolute sibling lies under a fixed box as well ( css: a fixed box paints above what is merely in the page )" );
+		if ( pKeelObjRoot )
+			_save_png( hWnd, pKeelObjRoot, _T( "wcmp_fixedtest.png" ) );
+		// another window size: the bar follows the viewport
+		::MoveWindow( hWnd, 100, 100, 450, 900, FALSE );
+		::GetClientRect( hWnd, &rcClient );
+		::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
+		_pump( hWnd );
+		CHECK( _qr( pRoot, _T( "bar" ), 0, 0, rcClient.bottom / hm_layout_scale() - 50.0, rcClient.right / hm_layout_scale(), 50.0 ),
+		       "fixedpage another window size: the bar spans the new width at the new bottom" );
+		::MoveWindow( hWnd, 100, 100, 564, 1002, FALSE );
+		::GetClientRect( hWnd, &rcClient );
+		::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
+		_pump( hWnd );
 	} else if ( _tcsstr( szPage, _T( "isotest" ) ) != NULL ) {
 		// ---- WeChat's styleIsolation through the real loader chain ( measured
 		// in its devtools ): the component json is read, a component is one

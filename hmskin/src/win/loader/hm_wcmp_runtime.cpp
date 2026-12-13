@@ -45,7 +45,9 @@ HMLIB_API hm_layoutdecoder_css* hm_wcmp_page_decoder( hm_uiroot* pUIRoot ) {
 // later siblings lie on top, so they are asked first; a hidden subtree (
 // wx:if not taken, loop templates ) is not there, a <block> only passes
 // only its own box is on screen: a scroll-view's viewport, or any box that
-// hides its overflow ( css: what sticks out is not there to be tapped )
+// hides its overflow ( css: what sticks out is not there to be tapped ).
+// a fixed box is not part of this walk: it lies on top of everything and no
+// scroll-view cuts it - hm_wcmp_hit_test asks those first
 static bool _ClipsKids( const hm_css_node* pKid ) {
 	return pKid->m_bScrollY || pKid->m_style.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN
 	       || pKid->m_style.m_eOverflowY == HM_CSS_OVERFLOW_HIDDEN;
@@ -54,7 +56,7 @@ static bool _ClipsKids( const hm_css_node* pKid ) {
 static hm_css_node* _HitTest( hm_css_node* pNode, const POINT& pt, const RECT* prcClip, hm_css_node** ppUnclipped ) {
 	for ( size_t i = pNode->m_containerChildren.size(); i > 0; --i ) {
 		hm_css_node* pKid = pNode->m_containerChildren[ i - 1 ];
-		if ( pKid->m_bHidden )
+		if ( pKid->m_bHidden || pKid->m_style.m_ePosition == HM_CSS_POSITION_FIXED )
 			continue;
 		const RECT* prcKidClip = prcClip;
 		RECT rcView;
@@ -84,7 +86,22 @@ HMLIB_API hm_css_node* hm_wcmp_hit_test( hm_uiroot* pUIRoot, const POINT& ptClie
 	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pUIRoot );
 	if ( !pDecoder || !pDecoder->m_pDoc || !pDecoder->m_pDoc->getRoot() )
 		return NULL;
-	return _HitTest( pDecoder->m_pDoc->getRoot(), ptClient, NULL, ppUnclipped );
+	hm_wcmp_doc* pDoc = pDecoder->m_pDoc;
+	// the fixed boxes first: they paint above everything else ( their keelobjs
+	// hang off the page root's end ), the later ones on top, never clipped
+	for ( size_t i = pDoc->getNodeCount(); i > 0; --i ) {
+		hm_css_node* pFixed = pDoc->getNode( i - 1 );
+		if ( pFixed->m_style.m_ePosition != HM_CSS_POSITION_FIXED || !hm_wcmp_node_shown( pFixed ) )
+			continue;
+		hm_css_node* pUnclipped = NULL;   // only a hit under this box may report one
+		hm_css_node* pHit = _HitTest( pFixed, ptClient, NULL, &pUnclipped );
+		if ( pHit ) {
+			if ( ppUnclipped )
+				*ppUnclipped = pUnclipped;
+			return pHit;
+		}
+	}
+	return _HitTest( pDoc->getRoot(), ptClient, NULL, ppUnclipped );
 }
 
 // the WMP loaders of a page skin. the page controller outlives the section

@@ -257,12 +257,29 @@ BOOL hm_loader_keelobj::_CreatePageKeelObj( hm_uiroot* pHMUIRoot, hm_css_node* p
 	return TRUE;
 }
 
+// the keelobj a page element's hangs under: that of the nearest box above it
+// in the document - except a fixed element's: it lies against the viewport,
+// so it is the page root's own ( off any scroll-view's clip, painted last )
+static hm_keel_obj* _WantedKeelObjParent( hm_uiroot* pHMUIRoot, hm_css_node* pNode ) {
+	if ( pNode->m_uId == HM_WCMP_KEELOBJID_BASE )
+		return NULL;   // the page root has nobody above it
+	if ( pNode->m_style.m_ePosition == HM_CSS_POSITION_FIXED )
+		return pHMUIRoot->m_pKeelObjFactory->getObj( HM_WCMP_KEELOBJID_BASE );
+	for ( hm_css_node* pUp = pNode->m_pParent; pUp; pUp = pUp->m_pParent ) {
+		if ( pUp->m_uId )
+			return pHMUIRoot->m_pKeelObjFactory->getObj( pUp->m_uId );
+	}
+	return NULL;
+}
+
 // a page skin: one keelobj per element, parents first ( the document's
 // pre-order ), so the parent of the next one always exists; a <block> and a
 // loop template carry no number - no box, their children hang on the nearest
 // box above. the same load() runs again after every re-render: the engine
 // objects follow the tree - released for the elements that left it, built
-// for those that joined, shown or hidden as the page is bound now
+// for those that joined, shown or hidden as the page is bound now. the fixed
+// elements' keelobjs end up at the end of the page root's children, in
+// document order ( css: a positioned box paints above what is not )
 bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot ) {
 	if ( !pManifestData || !pHMUIRoot ) return false;
 	hm_wcmp_doc* pDoc = pManifestData->getDocument();
@@ -272,22 +289,30 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 	pDoc->takeGoneIds( idsGone );
 	for ( size_t i = 0; i < idsGone.size(); ++i )
 		_ReleasePageNode( pHMUIRoot, idsGone[ i ] );
+	std::vector< hm_keel_obj* > fixedObjs;
+	bool bReorderFixed = false;
 	for ( size_t i = 0; i < pDoc->getNodeCount(); ++i ) {
 		hm_css_node* pNode = pDoc->getNode( i );
 		if ( !pNode->m_uId )
 			continue;
 		hm_keel_obj* pNewKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( pNode->m_uId );
+		hm_keel_obj* pParentKeelObj = _WantedKeelObjParent( pHMUIRoot, pNode );
+		const bool bFixed = ( pParentKeelObj != NULL && pNode->m_style.m_ePosition == HM_CSS_POSITION_FIXED );
 		if ( !pNewKeelObj ) {
-			hm_keel_obj* pParentKeelObj = NULL;
-			for ( hm_css_node* pUp = pNode->m_pParent; pUp && !pParentKeelObj; pUp = pUp->m_pParent ) {
-				if ( pUp->m_uId )
-					pParentKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( pUp->m_uId );
-			}
 			if ( !_CreatePageKeelObj( pHMUIRoot, pNode, pParentKeelObj, &pNewKeelObj ) )
 				HM_LOADER_FAIL( false );
 			// its surface WMP: the wmp loader's, it runs before this one
 			hm_wcmp_attach_surface( pHMUIRoot, pNewKeelObj, pNode->m_uId );
+			// whatever joins the page root directly lands behind the fixed ones
+			if ( bFixed || pParentKeelObj == pHMUIRoot->m_pKeelObjFactory->getObj( HM_WCMP_KEELOBJID_BASE ) )
+				bReorderFixed = true;
+		} else if ( pParentKeelObj != pNewKeelObj->getParent() ) {
+			pNewKeelObj->setParent( pParentKeelObj );   // the data turned it fixed, or back
+			if ( bFixed )
+				bReorderFixed = true;
 		}
+		if ( bFixed )
+			fixedObjs.push_back( pNewKeelObj );
 		pNewKeelObj->setVisible( hm_wcmp_node_shown( pNode ) ? TRUE : FALSE );
 		// a scroll-view is a viewport ( scroll-y may be bound ); so is any box
 		// that hides its overflow - and then its children stop at its corners too
@@ -308,6 +333,14 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 				_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_DRAWTRIGGER, true );
 				_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_PAGE, true );
 			}
+		}
+	}
+	if ( bReorderFixed ) {
+		// off and on again: setParent alone does not move a child to the end
+		hm_keel_obj* pRootKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( HM_WCMP_KEELOBJID_BASE );
+		for ( size_t i = 0; i < fixedObjs.size(); ++i ) {
+			fixedObjs[ i ]->setParent( NULL );
+			fixedObjs[ i ]->setParent( pRootKeelObj );
 		}
 	}
 	// the safety net: a keelobj of the page whose element is gone

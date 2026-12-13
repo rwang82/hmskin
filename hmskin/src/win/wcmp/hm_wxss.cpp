@@ -647,7 +647,8 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 	} else if ( name == _T("position") ) {
 		if ( value == _T("static") ) style.m_ePosition = HM_CSS_POSITION_STATIC;
 		else if ( value == _T("relative") ) style.m_ePosition = HM_CSS_POSITION_RELATIVE;
-		else if ( value == _T("absolute") || value == _T("fixed") ) style.m_ePosition = HM_CSS_POSITION_ABSOLUTE;
+		else if ( value == _T("absolute") ) style.m_ePosition = HM_CSS_POSITION_ABSOLUTE;
+		else if ( value == _T("fixed") ) style.m_ePosition = HM_CSS_POSITION_FIXED;
 		else bOk = false;
 	} else if ( name == _T("box-sizing") ) {
 		if ( value == _T("border-box") ) style.m_eBoxSizing = HM_CSS_BORDER_BOX;

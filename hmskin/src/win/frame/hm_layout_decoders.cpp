@@ -258,12 +258,21 @@ static int _CssScalePx( double dblLogical ) {
 // a hidden subtree ( wx:if not taken, hidden ) collapses to an empty rect at
 // the parent's content origin. a <block> has no box: its children were laid
 // out in the grandparent's content box, i.e. at the origin it is given
-static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOriginY, bool bHidden, hm_layout_obj* pOutObj ) {
+// dblViewX / dblViewY: the viewport's origin on the canvas - a fixed box sits
+// against it ( its position already is in viewport coordinates )
+static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOriginY, double dblViewX, double dblViewY,
+                           bool bHidden, hm_layout_obj* pOutObj ) {
 	const bool bNone = bHidden || pNode->m_bHidden;
 	if ( pNode->m_bTransparent ) {
 		for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
-			_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, bNone, pOutObj );
+			_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, dblViewX, dblViewY, bNone, pOutObj );
 		return;
+	}
+	// a fixed box is placed against the viewport: no ancestor's offset, no
+	// scroll position reaches it ( the subtree goes on from its own origin )
+	if ( pNode->m_style.m_ePosition == HM_CSS_POSITION_FIXED ) {
+		dblOriginX = dblViewX;
+		dblOriginY = dblViewY;
 	}
 	RECT rc;
 	if ( bNone ) {
@@ -293,7 +302,7 @@ static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOrig
 		}
 	}
 	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
-		_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, bNone, pOutObj );
+		_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, dblViewX, dblViewY, bNone, pOutObj );
 }
 
 hm_layoutdecoder_css::hm_layoutdecoder_css( out_obj_ptr_type pOutObj )
@@ -347,7 +356,7 @@ void hm_layoutdecoder_css::decoderLayout()
 	rcRoot.right = rcViewport.left + _CssScalePx( pRoot->m_dW );
 	rcRoot.bottom = rcViewport.top + _CssScalePx( pRoot->m_dH );
 	setOutObjRect( rcRoot );
-	_CssApplyTree( pRoot, rcViewport.left, rcViewport.top, false, m_pOutObj );
+	_CssApplyTree( pRoot, rcViewport.left, rcViewport.top, rcViewport.left, rcViewport.top, false, m_pOutObj );
 }
 
 void hm_layoutdecoder_css::applyScroll() {
@@ -356,5 +365,5 @@ void hm_layoutdecoder_css::applyScroll() {
 	RECT rcViewport;
 	if ( !_Viewport( rcViewport ) )
 		return;
-	_CssApplyTree( m_pDoc->getRoot(), rcViewport.left, rcViewport.top, false, m_pOutObj );
+	_CssApplyTree( m_pDoc->getRoot(), rcViewport.left, rcViewport.top, rcViewport.left, rcViewport.top, false, m_pOutObj );
 }
