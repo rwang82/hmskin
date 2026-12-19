@@ -11,6 +11,7 @@
 #include "win\frame\hm_coordinate_system_hwnd.h"
 #include "win\frame\hm_layout_decoders.h"
 #include "win\frame\hm_uiroot.h"
+#include <math.h>
 #include "win\frame\hm_keel_obj.h"
 #include "win\frame\hm_layout_obj.h"
 //
@@ -19,6 +20,17 @@
 static const double s_dblWheelStep = 100.0;
 // WeChat fires scrolltolower / scrolltoupper at most this often per scroll-view
 static const DWORD s_dwThresholdTick = 200;
+// a press inside a scroll-view drags it once the pointer moved this far ( logical
+// px; WeChat's tap cancels past 10px - measured in step 3-3 ), and lets go with a
+// fling: the speed of the drag's last 100ms decays exponentially, 16ms a step. a
+// feel, not measured - the automation cannot drag a list
+static const double s_dblDragSlop = 10.0;
+static const DWORD s_dwSampleSpan = 100;
+static const UINT_PTR s_uTimerFling = 0x4C46;   // not the preview host's 1 ( its auto-close )
+static const UINT s_uFlingIntervalMs = 16;
+static const double s_dblFlingTauMs = 400.0;     // v( t ) = v0 * e^( -t / tau ): the way = v0 * tau
+static const double s_dblFlingMaxSpeed = 3.0;    // logical px per ms
+static const double s_dblFlingMinSpeed = 0.02;
 
 // what the host gets, owned here until the posted message was handled: a
 // page event ( hm_page_event pointing into these texts ) or the input
@@ -88,12 +100,17 @@ static void _CutIfScrolledOut( hm_css_node* pTarget, hm_css_node* pUnclipped, ms
 }
 
 static POINT _ClientPoint( CWPSTRUCT* pWP ) {
-	POINT pt = { LOWORD( pWP->lParam ), HIWORD( pWP->lParam ) };
+	POINT pt = { (int)(short)LOWORD( pWP->lParam ), (int)(short)HIWORD( pWP->lParam ) };   // signed: a captured drag moves outside the window
 	return pt;
 }
 
 hm_wmp_page::hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEventListener )
 : hm_wndmsgprocessor_i( pEventListener )
+, m_uDragView( 0 )
+, m_bDragging( false )
+, m_uFlingView( 0 )
+, m_dFlingSpeed( 0.0 )
+, m_dwFlingTick( 0 )
 , m_uPressed( 0 )
 , m_uFocusedInput( 0 )
 , m_pUIRoot( pUIRoot )
@@ -101,6 +118,7 @@ hm_wmp_page::hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEvent
 , m_hWndRenderPending( NULL ) {}
 //
 hm_wmp_page::~hm_wmp_page() {
+	_StopFling();
 	for ( size_t i = 0; i < m_containerPending.size(); ++i )
 		delete ( hm_page_event_data* )m_containerPending[ i ];
 	m_containerPending.clear();
@@ -113,6 +131,8 @@ MSGBIND_BEGIN( hm_wmp_page )
 	MSGBIND( WM_LBUTTONUP, _OnLButtonUp )
 	MSGBIND( WM_MOUSEMOVE, _OnMouseMove )
 	MSGBIND( WM_MOUSEWHEEL, _OnMouseWheel )
+	MSGBIND( WM_TIMER, _OnTimer )
+	MSGBIND( WM_CAPTURECHANGED, _OnCaptureChanged )
 	MSGBIND( WM_SIZE, _OnSize )
 	MSGBIND( WM_WINDOWPOSCHANGED, _OnWindowPosChanged )
 MSGBIND_END()
@@ -124,6 +144,8 @@ ORDERWNDMSG_BEGIN( hm_wmp_page )
 	ORDERWNDMSG( WM_LBUTTONUP )
 	ORDERWNDMSG( WM_MOUSEMOVE )
 	ORDERWNDMSG( WM_MOUSEWHEEL )
+	ORDERWNDMSG( WM_TIMER )
+	ORDERWNDMSG( WM_CAPTURECHANGED )
 	ORDERWNDMSG( WM_SIZE )
 	ORDERWNDMSG( WM_WINDOWPOSCHANGED )
 ORDERWNDMSG_END()
@@ -168,6 +190,12 @@ void hm_wmp_page::_OnPageRender( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink
 				it = m_mapUpperTick.erase( it );
 		}
 	}
+	if ( m_uFlingView && !_Node( m_uFlingView ) )
+		_StopFling();
+	if ( m_uDragView && !_Node( m_uDragView ) ) {
+		m_uDragView = 0;
+		m_bDragging = false;
+	}
 }
 //
 void hm_wmp_page::_Deliver( void* pEventData ) {
@@ -207,20 +235,70 @@ void hm_wmp_page::_OnPageEvent( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_
 void hm_wmp_page::_OnLButtonDown( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
 {
 	hm_css_node* pUnclipped = NULL;
-	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, _ClientPoint( pWP ), &pUnclipped );
+	POINT pt = _ClientPoint( pWP );
+	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, pt, &pUnclipped );
 	_CutIfScrolledOut( pTarget, pUnclipped, pParamWndProc );
 	m_uPressed = pTarget ? pTarget->m_uId : 0;
+	// the press may drag the scroll-view it sits in; a fling in flight ends here
+	_StopFling();
+	m_ptDown = pt;
+	m_uDragView = 0;
+	for ( hm_css_node* p = pTarget; p; p = p->m_pParent ) {
+		if ( p->m_bScrollY && p->MaxScrollTop() > 0.0 ) {
+			m_uDragView = p->m_uId;
+			break;
+		}
+	}
+	m_bDragging = false;
+	m_aryDragSamples.clear();
 }
 //
 void hm_wmp_page::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
 {
 	POINT pt = _ClientPoint( pWP );
+	if ( m_bDragging ) {
+		// the drag ends: no tap. what moved in its last stretch may coast on
+		hm_css_node* pView = _Node( m_uDragView );
+		m_bDragging = false;
+		m_uPressed = 0;
+		HWND hWnd = _PageWnd();
+		if ( hWnd )
+			::ReleaseCapture();
+		const DWORD dwNow = ::GetTickCount();
+		size_t nFirst = m_aryDragSamples.size();
+		while ( nFirst > 0 && dwNow - m_aryDragSamples[ nFirst - 1 ].dwTick <= s_dwSampleSpan )
+			--nFirst;
+		if ( hWnd && pView && m_aryDragSamples.size() - nFirst >= 2 ) {
+			const _DragSample& first = m_aryDragSamples[ nFirst ];
+			const _DragSample& last = m_aryDragSamples.back();
+			const DWORD dwDt = last.dwTick - first.dwTick;
+			double dblSpeed = ( dwDt > 0 ) ? ( last.dblTop - first.dblTop ) / (double)dwDt : 0.0;
+			if ( dblSpeed > s_dblFlingMaxSpeed )
+				dblSpeed = s_dblFlingMaxSpeed;
+			else if ( dblSpeed < -s_dblFlingMaxSpeed )
+				dblSpeed = -s_dblFlingMaxSpeed;
+			const bool bAtEnd = ( dblSpeed > 0.0 ) ? ( pView->m_dScrollTop >= pView->MaxScrollTop() ) : ( pView->m_dScrollTop <= 0.0 );
+			if ( fabs( dblSpeed ) >= 5.0 * s_dblFlingMinSpeed && !bAtEnd ) {
+				m_uFlingView = m_uDragView;
+				m_dFlingSpeed = dblSpeed;
+				m_dwFlingTick = dwNow;
+				::SetTimer( hWnd, s_uTimerFling, s_uFlingIntervalMs, NULL );
+			}
+		}
+		m_uDragView = 0;
+		return;
+	}
 	hm_css_node* pUnclipped = NULL;
 	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, pt, &pUnclipped );
 	_CutIfScrolledOut( pTarget, pUnclipped, pParamWndProc );
 	hm_css_node* pPressed = _Node( m_uPressed );
 	m_uPressed = 0;
+	m_uDragView = 0;
 	if ( !pPressed || pTarget != pPressed )
+		return;
+	// a tap forgives a little movement, not the slop ( WeChat: 10px, measured in step 3-3 )
+	const int nSlop = (int)( s_dblDragSlop * hm_layout_scale() );
+	if ( abs( pt.x - m_ptDown.x ) > nSlop || abs( pt.y - m_ptDown.y ) > nSlop )
 		return;
 	_FireTap( pTarget, pt );
 	// tapping an <input> gives it the keyboard focus, anything else takes it away ( a disabled one never gets it )
@@ -234,11 +312,88 @@ void hm_wmp_page::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_
 //
 void hm_wmp_page::_OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
 {
+	POINT pt = _ClientPoint( pWP );
+	const int nSlop = (int)( s_dblDragSlop * hm_layout_scale() );
+	if ( m_uPressed && !m_bDragging && m_uDragView && abs( pt.y - m_ptDown.y ) > nSlop ) {
+		m_bDragging = true;   // past the slop: the content follows the pointer, as a finger's would ( from where the press was )
+		m_ptPrev = m_ptDown;
+		m_aryDragSamples.clear();
+		if ( _PageWnd() )
+			::SetCapture( _PageWnd() );
+	}
+	if ( m_bDragging ) {
+		if ( !( pWP->wParam & MK_LBUTTON ) ) {   // released outside: the drag ends here, no fling, no tap
+			m_bDragging = false;
+			m_uPressed = 0;
+			m_uDragView = 0;
+			if ( _PageWnd() )
+				::ReleaseCapture();
+			return;
+		}
+		hm_css_node* pView = _Node( m_uDragView );
+		if ( !pView ) {
+			m_bDragging = false;
+			m_uDragView = 0;
+			return;
+		}
+		// the content follows the pointer ( client px -> logical ), the wheel's path does the rest
+		_ScrollTo( pView, pView->m_dScrollTop + ( m_ptPrev.y - pt.y ) / hm_layout_scale() );
+		const DWORD dwTick = ::GetTickCount();
+		m_aryDragSamples.push_back( _DragSample( dwTick, pView->m_dScrollTop ) );
+		while ( m_aryDragSamples.size() > 2 && dwTick - m_aryDragSamples.front().dwTick > s_dwSampleSpan )
+			m_aryDragSamples.erase( m_aryDragSamples.begin() );
+		m_ptPrev = pt;
+		return;
+	}
 	hm_css_node* pUnclipped = NULL;
-	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, _ClientPoint( pWP ), &pUnclipped );
+	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, pt, &pUnclipped );
 	_CutIfScrolledOut( pTarget, pUnclipped, pParamWndProc );
-	if ( m_uPressed && !( pWP->wParam & MK_LBUTTON ) )
+	if ( m_uPressed && !( pWP->wParam & MK_LBUTTON ) ) {
 		m_uPressed = 0;   // released outside the window: no tap left pending
+		m_uDragView = 0;
+		return;
+	}
+}
+//
+void hm_wmp_page::_OnCaptureChanged( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
+{
+	if ( !m_bDragging )
+		return;   // our own release, or no drag: nothing to end
+	m_bDragging = false;   // another control took the mouse: the drag ends, no fling, no tap
+	m_uPressed = 0;
+	m_uDragView = 0;
+}
+//
+void hm_wmp_page::_OnTimer( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
+{
+	if ( pWP->wParam != s_uTimerFling )
+		return;
+	hm_css_node* pView = _Node( m_uFlingView );
+	HWND hWnd = _PageWnd();
+	if ( !pView || !hWnd ) {
+		_StopFling();
+		return;
+	}
+	const DWORD dwNow = ::GetTickCount();
+	DWORD dwDt = dwNow - m_dwFlingTick;
+	if ( dwDt > 64 )
+		dwDt = 64;   // a stalled message loop must not jump
+	m_dwFlingTick = dwNow;
+	const double dblPrev = pView->m_dScrollTop;
+	_ScrollTo( pView, dblPrev + m_dFlingSpeed * (double)dwDt );
+	m_dFlingSpeed *= exp( -(double)dwDt / s_dblFlingTauMs );
+	if ( pView->m_dScrollTop == dblPrev || fabs( m_dFlingSpeed ) < s_dblFlingMinSpeed )
+		_StopFling();   // reached an end, or too slow to be seen
+}
+//
+void hm_wmp_page::_StopFling() {
+	if ( !m_uFlingView )
+		return;
+	m_uFlingView = 0;
+	m_dFlingSpeed = 0.0;
+	HWND hWnd = _PageWnd();
+	if ( hWnd )
+		::KillTimer( hWnd, s_uTimerFling );
 }
 //
 // the wheel goes to the scroll-view under the pointer - the nearest one that
@@ -250,6 +405,7 @@ void hm_wmp_page::_OnMouseWheel( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink
 	HWND hWnd = _PageWnd();
 	if ( nDelta == 0 || !hWnd )
 		return;
+	_StopFling();   // the wheel takes over from a coasting list
 	POINT pt = { (int)(short)LOWORD( pWP->lParam ), (int)(short)HIWORD( pWP->lParam ) };   // screen px
 	::ScreenToClient( hWnd, &pt );
 	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, pt );

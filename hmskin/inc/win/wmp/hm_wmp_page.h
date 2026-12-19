@@ -46,11 +46,14 @@ private:
 	void _OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
 	void _OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
 	void _OnMouseWheel( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	void _OnTimer( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	void _OnCaptureChanged( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
 	void _OnPageEvent( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
 	void _FireTap( hm_css_node* pTarget, const POINT& pt );
 	void _FireSelf( hm_css_node* pNode, const TCHAR* szEvent, const TCHAR* szDetail );
 	bool _Dispatch( hm_css_node* pNode, const TCHAR* szEvent, const TCHAR* szDetail, bool bCapture, bool& bMutFired );
 	void _ScrollTo( hm_css_node* pView, double dblTop );
+	void _StopFling();
 	void _SetFocus( hm_css_node* pInput );
 	void _PostEvent( const TCHAR* szType, const TCHAR* szHandler, hm_css_node* pNode, const TCHAR* szDetail );
 	void _PostInput( hm_css_node* pInput, bool bFocus );
@@ -63,7 +66,18 @@ private:
 	std::vector< void* > m_containerPending;   // hm_page_event_data*: posted, not handled yet ( mine until then )
 	std::map< unsigned int, DWORD > m_mapLowerTick;   // scrolltolower: when it last fired on a scroll-view
 	std::map< unsigned int, DWORD > m_mapUpperTick;   // scrolltoupper
+	// a press inside a scroll-view may drag it ( the content follows the pointer, as a
+	// finger's would ) and let go with a fling: a timer carries the content on while
+	// the speed of the drag's last stretch decays
+	struct _DragSample { DWORD dwTick; double dblTop; _DragSample( DWORD t, double d ) : dwTick( t ), dblTop( d ) {} };
+	std::vector< _DragSample > m_aryDragSamples;
 #pragma warning(pop)
+	unsigned int m_uDragView;                // the scroll-view a press sits in ( its number ), 0 = none
+	POINT m_ptDown, m_ptPrev;               // client px
+	bool m_bDragging;                       // the pointer went past the slop: the content follows, no tap is left
+	unsigned int m_uFlingView;              // the scroll-view coasting after a drag ( its number ), 0 = none
+	double m_dFlingSpeed;                   // logical px per ms, + = toward the bottom
+	DWORD m_dwFlingTick;                    // the fling timer's last tick
 	unsigned int m_uPressed;                 // where the button went down ( its number ): a tap ends on the same element
 	unsigned int m_uFocusedInput;            // the <input> holding the keyboard focus ( its number, 0 = none )
 	hm_uiroot* m_pUIRoot;

@@ -701,7 +701,7 @@ static LRESULT CALLBACK _host_wnd_proc( HWND hWnd, UINT uMsg, WPARAM wParam, LPA
 			return (LRESULT)pSelf->m_brBack;
 		}
 	}
-	if ( uMsg == WM_TIMER ) {
+	if ( uMsg == WM_TIMER && wParam == 1 ) {   // the auto-close timer ( the page's own fling timer is another id )
 		::DestroyWindow( hWnd );
 		return 0;
 	}
@@ -3139,6 +3139,128 @@ int wmain( int argc, wchar_t** argv ) {
 		printf( "      three notches in %lu ms\n", (unsigned long)( dwTick3 - dwTick0 ) );
 		CHECK( _count_events( listener, nBefore, L"scrolltolower" ) == 2,
 		       "pagedata a longer list: the new bottom fires scrolltolower once more, a second notch within 200ms stays silent" );
+		// ---- drag and fling ( step 7.5 ): a press on the list moves it with the
+		// pointer, a flick coasts on; a drag is never a tap, a tap forgives up to 10px ----
+		{
+			hm_page_set_data( pRoot, strEight.c_str() );
+			_pump( hWnd );
+			for ( int i = 0; i < 12; ++i )
+				_wheel( hWnd, ptList, WHEEL_DELTA );   // back to the top
+			_pump( hWnd );
+			::Sleep( 250 );   // the 200ms windows close
+			const int nBeforeDrag = listener.m_nPageEvent;
+			RECT rcCard1;
+			hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 1, &rcCard1 );
+			POINT ptD = { ( rcCard1.left + rcCard1.right ) / 2, rcCard1.top + 8 };   // the card's own strip: a few px up is still the card
+			RECT rcCard0d;
+			// up by 200 device px in ten steps, then a pause and the release: the content followed, nothing fired
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y ) );
+			for ( int i = 1; i <= 10; ++i )
+				::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y - 20 * i ) );
+			::Sleep( 150 );   // held still: no fling at the release
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptD.x, ptD.y - 200 ) );
+			_pump( hWnd );
+			const bool bFollow = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ) && rcCard0d.top == nTop0 - 200;
+			CHECK( bFollow && listener.m_nPageEvent == nBeforeDrag,
+			       "pagedata a press on the list dragged up 200px moves the content 200px with the pointer; a drag fires no tap and no scrolltolower ( far from the bottom )" );
+			// back down past the top: clamped at 0, and on past the bottom: clamped there, scrolltolower reported
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y ) );
+			for ( int i = 1; i <= 4; ++i )
+				::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y + 60 * i ) );
+			::Sleep( 150 );
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptD.x, ptD.y + 240 ) );
+			_pump( hWnd );
+			const bool bTop = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ) && rcCard0d.top == nTop0;
+			::Sleep( 250 );
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y ) );
+			for ( int i = 1; i <= 30; ++i )
+				::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y - 100 * i ) );
+			::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y - 4000 ) );   // dragged out of the window: still following
+			::Sleep( 150 );
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptD.x, ptD.y - 4000 ) );   // released outside: no tap
+			_pump( hWnd );
+			RECT rcLastD, rcCard0e;
+			const bool bBottom = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 7, &rcLastD ) && rcLastD.bottom <= rcArea.bottom + 1
+			                     && hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0e ) && rcCard0e.bottom <= rcArea.top + 1;
+			const int nLowerD = _count_events( listener, nBeforeDrag, L"scrolltolower" );
+			const int nTapsD = _count_events( listener, nBeforeDrag, L"goToDetail" );
+			CHECK( bTop && bBottom && nLowerD >= 1 && nTapsD == 0,
+			       "pagedata dragged down past the top it stops at 0; dragged up past the bottom - out of the window - it stops there and reported scrolltolower; released outside, nothing is tapped" );
+			// the tap slop: a press that moved 15 logical px before the release is no tap, 5px still is
+			::Sleep( 250 );
+			for ( int i = 0; i < 12; ++i )
+				_wheel( hWnd, ptList, WHEEL_DELTA );
+			_pump( hWnd );
+			const int nBeforeSlop = listener.m_nPageEvent;
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y ) );
+			::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y - _px( 15 ) ) );
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptD.x, ptD.y - _px( 15 ) ) );
+			_pump( hWnd );
+			const bool bNoTap = listener.m_nPageEvent == nBeforeSlop;
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y ) );
+			::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y - _px( 5 ) ) );
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptD.x, ptD.y - _px( 5 ) ) );
+			_pump( hWnd );
+			CHECK( bNoTap && _count_events( listener, nBeforeSlop, L"tap" ) == 1,
+			       "pagedata the tap slop: 15 logical px of movement before the release is no tap, 5px still is ( WeChat: 10 )" );
+			// a flick: three quick steps and the release at once - the list coasts on, then rests at the bottom
+			::Sleep( 250 );
+			for ( int i = 0; i < 12; ++i )
+				_wheel( hWnd, ptList, WHEEL_DELTA );
+			_pump( hWnd );
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y ) );
+			for ( int i = 1; i <= 8; ++i ) {   // 320 device px in eight steps a pause apart: well over 1.6 px per ms, the speed that reaches the bottom
+				::Sleep( 15 );
+				::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y - 40 * i ) );
+			}
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptD.x, ptD.y - 320 ) );
+			_pump( hWnd );
+			const bool bAtRelease = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ) && rcCard0d.top == nTop0 - 320;
+			::Sleep( 120 );
+			_pump( hWnd );
+			const bool bCoasting = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ) && rcCard0d.top < nTop0 - 320;
+			RECT rcLastF;
+			int nStill = 0;   // a fling advances one timer message per pump: pump until the position holds
+			for ( LONG nPrev = rcCard0d.top; nStill < 3 && hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ); ) {
+				::Sleep( 20 );
+				_pump( hWnd );
+				hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d );
+				nStill = ( rcCard0d.top == nPrev ) ? nStill + 1 : 0;
+				nPrev = rcCard0d.top;
+			}
+			const bool bRested = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 7, &rcLastF ) && rcLastF.bottom <= rcArea.bottom + 1;
+			const int nScrollsF = listener.m_nPageEvent;
+			::Sleep( 300 );
+			_pump( hWnd );
+			CHECK( bAtRelease && bCoasting && bRested && listener.m_nPageEvent == nScrollsF,
+			       "pagedata a flick: at the release the content is where the pointer left it, 120ms later it moved on by itself, and it rests at the bottom ( no event after it )" );
+			// a press stops a coasting list
+			for ( int i = 0; i < 12; ++i )
+				_wheel( hWnd, ptList, WHEEL_DELTA );
+			_pump( hWnd );
+			::Sleep( 250 );
+			RECT rcTitle;
+			hm_wcmp_query_rect( pRoot, _T( "weui-navigation-bar__center" ), 0, &rcTitle );
+			POINT ptTitle = _center( rcTitle );
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y ) );
+			for ( int i = 1; i <= 8; ++i ) {
+				::Sleep( 15 );
+				::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y - 40 * i ) );
+			}
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptD.x, ptD.y - 320 ) );
+			::Sleep( 60 );
+			_pump( hWnd );   // a timer tick: the list is coasting
+			RECT rcCoasting, rcAfterPress, rcLater;
+			const bool bCoasting2 = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCoasting ) && rcCoasting.top < nTop0 - 320;
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptTitle.x, ptTitle.y ) );   // a press anywhere: the fling ends
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptTitle.x, ptTitle.y ) );
+			_pump( hWnd );   // the timer messages queued before the press find no fling
+			::Sleep( 500 );
+			_pump( hWnd );
+			const bool bStopped = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcLater ) && hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcAfterPress )
+			                     && rcLater.top == rcAfterPress.top;
+			CHECK( bCoasting2 && bStopped, "pagedata a press stops a coasting list where it is" );
+		}
 		// a card scrolled out under the filter bar is not what a tap there reaches
 		hm_page_set_data( pRoot, strEight.c_str() );
 		_pump( hWnd );
