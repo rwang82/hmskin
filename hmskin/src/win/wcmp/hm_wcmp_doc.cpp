@@ -256,13 +256,24 @@ static bool _IsPropName( const hm_wxss_string& strName ) {
 }
 
 // what a bind pass hands on: where the numbers of the elements that leave
-// the tree go, for the owner of their engine objects; and the frame of the
-// script stand-in ( the data a component's script would have set ), NULL = none
+// the tree go, for the owner of their engine objects; and the frames of the
+// script stand-ins ( the data a component's script would have set: the
+// navigation bar's computed from the device, the tab bar's handed over by
+// the host ), NULL = none
 struct _BindCtx {
 	std::vector< unsigned int >* m_pIdsGone;
 	const hm_js_value* m_pStandIn;
-	_BindCtx() : m_pIdsGone( NULL ), m_pStandIn( NULL ) {}
+	const hm_js_value* m_pTabBar;
+	_BindCtx() : m_pIdsGone( NULL ), m_pStandIn( NULL ), m_pTabBar( NULL ) {}
 };
+
+static const hm_js_value* _StandInFrame( unsigned int uStandIn, const _BindCtx& ctx ) {
+	if ( uStandIn == HM_WCMP_STANDIN_TAB_BAR )
+		return ctx.m_pTabBar;
+	if ( uStandIn == HM_WCMP_STANDIN_WEUI_NAVBAR )
+		return ctx.m_pStandIn;
+	return NULL;
+}
 
 // a length the way a script prints it: "94", "94.5" ( two decimals at most )
 static hm_wxss_string _NumText( double d ) {
@@ -516,13 +527,13 @@ static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _Bi
 	_BindChildren( pNode, scope, true, ctx );
 	if ( pNode->m_pFrame )
 		scope.Push( pNode->m_pFrame );
-	// what the script set at attach is the component's data: no prop of the
-	// same name outranks it
-	const bool bStandIn = ( pNode->m_uStandIn != 0 && ctx.m_pStandIn != NULL );
-	if ( bStandIn )
-		scope.Push( ctx.m_pStandIn );
+	// what the script set at attach ( or the host handed over ) is the
+	// component's data: no prop of the same name outranks it
+	const hm_js_value* pStandIn = _StandInFrame( pNode->m_uStandIn, ctx );
+	if ( pStandIn )
+		scope.Push( pStandIn );
 	_BindChildren( pNode, scope, false, ctx );
-	if ( bStandIn )
+	if ( pStandIn )
 		scope.Pop();
 	if ( pNode->m_pFrame )
 		scope.Pop();
@@ -584,6 +595,7 @@ hm_wcmp_doc::hm_wcmp_doc()
 , m_dViewportH( HM_WCMP_WINDOW_H )
 , m_bViewportFromWindow( false ) {
 	m_data.SetObject();
+	m_tabBarData.SetObject();
 }
 
 hm_wcmp_doc::~hm_wcmp_doc() {
@@ -612,6 +624,14 @@ bool hm_wcmp_doc::load( const TCHAR* szPagePath ) {
 	m_pRoot->m_strTag = _T( "page" );
 	if ( !hm_wxml_parse( page.m_strMarkup.c_str(), m_pRoot, page.m_ctx, 0, page.m_bPageAcceptShared ) )
 		::OutputDebugString( _T( "hmskin: page markup is not balanced, the rest of it is used as parsed.\n" ) );
+	// a tab page's custom tab bar: WeChat instantiates the component at the
+	// end of the page, whatever the page's own markup says. its data is the
+	// host's ( the script would have set it ), hence the stand-in
+	if ( page.m_bTabBar ) {
+		hm_css_node* pTabBar = hm_wxml_spawn( _T( "tab-bar" ), m_pRoot, page.m_ctx, 0, page.m_bPageAcceptShared );
+		if ( pTabBar )
+			pTabBar->m_uStandIn = HM_WCMP_STANDIN_TAB_BAR;
+	}
 	size_t nCount = 0;
 	_AssignStaticIds( m_pRoot, nCount );
 	m_nStaticIds = nCount;
@@ -622,6 +642,7 @@ bool hm_wcmp_doc::load( const TCHAR* szPagePath ) {
 void hm_wcmp_doc::bind() {
 	_BindCtx ctx;
 	ctx.m_pIdsGone = &m_idsGone;
+	ctx.m_pTabBar = &m_tabBarData;
 	_RunBind( m_pRoot, &m_sheet, &m_data, m_dViewportW, m_dViewportH, &m_device, ctx );
 	reindex();
 }
@@ -652,19 +673,28 @@ bool hm_wcmp_doc::setDevice( const TCHAR* szJson, hm_wxss_string* pstrError ) {
 	return true;
 }
 
-bool hm_wcmp_doc::setData( const TCHAR* szJson, hm_wxss_string* pstrError ) {
+// a setData payload merged into data: a JSON object whose keys may be data paths
+static bool _MergeData( hm_js_value& data, const TCHAR* szJson, hm_wxss_string* pstrError, const TCHAR* szWho ) {
 	hm_js_value patch;
 	if ( !hm_js_parse_json( szJson, patch, pstrError ) )
 		return false;
 	if ( patch.GetType() != hm_js_value::OBJECT ) {
 		if ( pstrError )
-			*pstrError = _T( "setData: the payload is not a JSON object" );
+			*pstrError = hm_wxss_string( szWho ) + _T( ": the payload is not a JSON object" );
 		return false;
 	}
 	const hm_js_value::object_type& obj = patch.GetObject();
 	for ( size_t i = 0; i < obj.size(); ++i )
-		hm_js_path_set( m_data, obj[ i ].first.c_str(), obj[ i ].second );
+		hm_js_path_set( data, obj[ i ].first.c_str(), obj[ i ].second );
 	return true;
+}
+
+bool hm_wcmp_doc::setData( const TCHAR* szJson, hm_wxss_string* pstrError ) {
+	return _MergeData( m_data, szJson, pstrError, _T( "setData" ) );
+}
+
+bool hm_wcmp_doc::setTabBarData( const TCHAR* szJson, hm_wxss_string* pstrError ) {
+	return _MergeData( m_tabBarData, szJson, pstrError, _T( "setTabBarData" ) );
 }
 
 hm_wxss_string hm_wcmp_doc::resolvePath( const hm_wxss_string& strSrc ) const {

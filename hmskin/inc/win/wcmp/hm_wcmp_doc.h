@@ -36,6 +36,12 @@ public:
 	bool setData( const TCHAR* szJson, hm_wxss_string* pstrError );
 	// the page data
 	hm_js_value& getData() { return m_data; }
+	// the data of the custom tab bar component a tab page carries ( step 4-3 ):
+	// what WeChat's getTabBar().setData takes - a JSON object merged the setData
+	// way. the host hands it over where the page script's onShow would; untouched
+	// = no item is highlighted. only the data changes - the caller decides when
+	// bind() runs
+	bool setTabBarData( const TCHAR* szJson, hm_wxss_string* pstrError );
 	// the device the page believes it runs on ( step 4 ): the JSON object
 	// hm_page_set_device takes, NULL / empty = the desktop default. only the
 	// profile changes - the caller decides when bind() runs
@@ -74,6 +80,7 @@ private:
 	hm_css_node* m_pRoot;
 	hm_wxss_sheet m_sheet;
 	hm_js_value m_data;
+	hm_js_value m_tabBarData;
 	hm_wcmp_device m_device;
 	std::vector< hm_css_node* > m_nodes;
 	std::map< unsigned int, hm_css_node* > m_mapIds;

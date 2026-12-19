@@ -364,6 +364,24 @@ bool HMLIB_API hm_wxml_parse( const TCHAR* szText, hm_css_node* pRoot, const hm_
 	return !bError;
 }
 
+HMLIB_API hm_css_node* hm_wxml_spawn( const TCHAR* szTag, hm_css_node* pParent, const hm_wxml_ctx& ctx,
+                                      unsigned int uScope, bool bAcceptShared ) {
+	if ( !szTag || !*szTag || !pParent )
+		return NULL;
+	std::map< hm_wxss_string, hm_wxss_string >::const_iterator itComp = ctx.m_mapComponents.find( hm_wxss_string( szTag ) );
+	if ( itComp == ctx.m_mapComponents.end() )
+		return NULL;
+	_attrs_type attrs;
+	_slots_type slots;
+	bool bError = false;
+	size_t i = 0, n = 0;   // no usage markup: nothing to parse around the host
+	const hm_wxss_string strEmpty;
+	const size_t nBefore = pParent->m_containerChildren.size();
+	_SpawnComponent( itComp->second.c_str(), strEmpty.c_str(), i, n, true, attrs, pParent, ctx, slots, 0,
+	                 _scope( uScope, bAcceptShared ), hm_wxss_string( szTag ), bError );
+	return ( pParent->m_containerChildren.size() == nBefore + 1 ) ? pParent->m_containerChildren.back() : NULL;
+}
+
 //////////////////////////////////////////////////////////////////////////
 // project layout
 typedef std::basic_string< TCHAR > _path_string;
@@ -437,6 +455,53 @@ static void _ReadIsolation( const TCHAR* szJsonPath, bool& bShared, bool& bAccep
 	}
 }
 
+// a path for comparing: forward slashes, lower-case, no leading slash
+static void _NormPath( hm_wxss_string& strPath ) {
+	for ( size_t i = 0; i < strPath.size(); ++i ) {
+		if ( strPath[ i ] == _T( '\\' ) )
+			strPath[ i ] = _T( '/' );
+		else if ( strPath[ i ] >= _T( 'A' ) && strPath[ i ] <= _T( 'Z' ) )
+			strPath[ i ] = (TCHAR)( strPath[ i ] - _T( 'A' ) + _T( 'a' ) );
+	}
+	if ( !strPath.empty() && strPath[ 0 ] == _T( '/' ) )
+		strPath.erase( 0, 1 );
+}
+
+// app.json's tabBar: custom, with this page in its list = a tab page, which
+// WeChat gives the developer's custom-tab-bar/index component. the page may
+// be named by any path to its wxml; a pagePath is relative to the root and
+// without ".wxml"
+static void _ReadTabBar( const TCHAR* szAppJson, const TCHAR* szPagePath, bool& bTabBar ) {
+	std::string strJson;
+	if ( !_ReadFile( szAppJson, strJson ) )
+		return;
+	Json::Value valRoot;
+	Json::Reader reader;
+	if ( !reader.parse( strJson, valRoot ) )
+		return;
+	const Json::Value& valBar = valRoot[ "tabBar" ];
+	if ( !valBar.isObject() || !valBar[ "custom" ].asBool() || !valBar[ "list" ].isArray() )
+		return;
+	hm_wxss_string strPage( szPagePath );
+	_NormPath( strPage );
+	const Json::Value& valList = valBar[ "list" ];
+	for ( Json::ArrayIndex i = 0; i < valList.size(); ++i ) {
+		if ( !valList[ i ].isObject() || !valList[ i ][ "pagePath" ].isString() )
+			continue;
+		hm_wxss_string strListPath;
+		MultiByteToTChar( valList[ i ][ "pagePath" ].asString(), strListPath );
+		_NormPath( strListPath );
+		if ( strListPath.empty() )
+			continue;
+		const hm_wxss_string strWant = strListPath + _T( ".wxml" );
+		if ( strPage == strWant || ( strPage.size() > strWant.size() + 1
+		     && strPage.compare( strPage.size() - strWant.size() - 1, strWant.size() + 1, _T( "/" ) + strWant ) == 0 ) ) {
+			bTabBar = true;
+			return;
+		}
+	}
+}
+
 // the scope of a component path: the same file is one scope however many
 // tags and pages use it
 static unsigned int _ScopeOf( hm_wxml_ctx& ctx, const _path_string& strPath ) {
@@ -451,6 +516,9 @@ static unsigned int _ScopeOf( hm_wxml_ctx& ctx, const _path_string& strPath ) {
 
 // the components' markup joins the context, their wxss the cascade ( a
 // component's own wxss before the components it uses itself )
+static bool _RegisterComponent( const hm_wxss_string& strTag, const _path_string& strBasePath, const _path_string& strRoot,
+                                hm_wxml_ctx& ctx, std::vector< hm_wxml_style >& styles, int nDepth );
+
 static void _LoadComponents( const TCHAR* szJsonPath, const _path_string& strRoot, const _path_string& strDir,
                              hm_wxml_ctx& ctx, std::vector< hm_wxml_style >& styles, int nDepth ) {
 	std::string strJson;
@@ -472,19 +540,29 @@ static void _LoadComponents( const TCHAR* szJsonPath, const _path_string& strRoo
 		MultiByteToTChar( valUsing[ members[ i ] ].asString(), strBase );
 		_path_string strBasePath = ( !strBase.empty() && strBase[ 0 ] == _T( '/' ) )
 		                           ? strRoot + strBase.substr( 1 ) : strDir + strBase;
-		hm_wxml_component& comp = ctx.m_mapStyles[ strTag ];
-		comp.m_uScope = _ScopeOf( ctx, strBasePath );
-		comp.m_bShared = comp.m_bAcceptShared = false;   // isolated unless its json says otherwise
-		bool bAppOff = false;
-		_ReadIsolation( ( strBasePath + _T( ".json" ) ).c_str(), comp.m_bShared, comp.m_bAcceptShared, bAppOff );
-		hm_wxss_string strText;
-		if ( _ReadTextFile( ( strBasePath + _T( ".wxml" ) ).c_str(), strText ) )
-			ctx.m_mapComponents[ strTag ] = strText;
-		if ( _ReadTextFile( ( strBasePath + _T( ".wxss" ) ).c_str(), strText ) )
-			styles.push_back( hm_wxml_style( strText, comp.m_uScope, comp.m_bShared ) );
-		_LoadComponents( ( strBasePath + _T( ".json" ) ).c_str(), strRoot, _DirOf( strBasePath + _T( ".wxss" ) ),
-		                 ctx, styles, nDepth + 1 );
+		_RegisterComponent( strTag, strBasePath, strRoot, ctx, styles, nDepth );
 	}
+}
+
+// one component under a tag: its scope and isolation, its markup for the
+// context, its wxss for the cascade, then the components it uses itself.
+// false = no markup could be read
+static bool _RegisterComponent( const hm_wxss_string& strTag, const _path_string& strBasePath, const _path_string& strRoot,
+                                hm_wxml_ctx& ctx, std::vector< hm_wxml_style >& styles, int nDepth ) {
+	hm_wxml_component& comp = ctx.m_mapStyles[ strTag ];
+	comp.m_uScope = _ScopeOf( ctx, strBasePath );
+	comp.m_bShared = comp.m_bAcceptShared = false;   // isolated unless its json says otherwise
+	bool bAppOff = false;
+	_ReadIsolation( ( strBasePath + _T( ".json" ) ).c_str(), comp.m_bShared, comp.m_bAcceptShared, bAppOff );
+	hm_wxss_string strText;
+	const bool bMarkup = _ReadTextFile( ( strBasePath + _T( ".wxml" ) ).c_str(), strText );
+	if ( bMarkup )
+		ctx.m_mapComponents[ strTag ] = strText;
+	if ( _ReadTextFile( ( strBasePath + _T( ".wxss" ) ).c_str(), strText ) )
+		styles.push_back( hm_wxml_style( strText, comp.m_uScope, comp.m_bShared ) );
+	_LoadComponents( ( strBasePath + _T( ".json" ) ).c_str(), strRoot, _DirOf( strBasePath + _T( ".wxss" ) ),
+	                 ctx, styles, nDepth + 1 );
+	return bMarkup;
 }
 
 bool HMLIB_API hm_wxml_load_page( const TCHAR* szPagePath, hm_wxml_page& page ) {
@@ -495,6 +573,7 @@ bool HMLIB_API hm_wxml_load_page( const TCHAR* szPagePath, hm_wxml_page& page ) 
 		return false;   // the page is named by its .wxml
 	page.m_strPageDir = _DirOf( strPath );
 	page.m_strRoot = _FindProjectRoot( page.m_strPageDir );
+	_ReadTabBar( ( page.m_strRoot + _T( "app.json" ) ).c_str(), szPagePath, page.m_bTabBar );
 	_path_string strBase = strPath.substr( 0, strPath.size() - 5 );   // without ".wxml"
 	// the page root's own isolation ( the page-* forms ), then the cascade
 	// order as WeChat has it: app.wxss < the page's own < the components'
@@ -507,5 +586,11 @@ bool HMLIB_API hm_wxml_load_page( const TCHAR* szPagePath, hm_wxml_page& page ) 
 	if ( _ReadTextFile( ( strBase + _T( ".wxss" ) ).c_str(), strText ) )
 		page.m_styles.push_back( hm_wxml_style( strText, 0, true ) );
 	_LoadComponents( ( strBase + _T( ".json" ) ).c_str(), page.m_strRoot, page.m_strPageDir, page.m_ctx, page.m_styles, 0 );
+	// a tab page's custom tab bar: WeChat's own instance tag is "tab-bar"
+	if ( page.m_bTabBar && !_RegisterComponent( _T( "tab-bar" ), page.m_strRoot + _T( "custom-tab-bar/index" ), page.m_strRoot,
+	                                            page.m_ctx, page.m_styles, 0 ) ) {
+		::OutputDebugString( _T( "hmskin: app.json asks for a custom tabBar but custom-tab-bar/index.wxml is missing\n" ) );
+		page.m_bTabBar = false;
+	}
 	return _ReadTextFile( szPagePath, page.m_strMarkup );
 }

@@ -148,6 +148,17 @@ static hm_css_node* _find_cls( hm_css_node* pNode, const wchar_t* szCls ) {
 	return NULL;
 }
 
+static hm_css_node* _find_tag( hm_css_node* pNode, const wchar_t* szTag ) {
+	if ( pNode->m_strTag == szTag )
+		return pNode;
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+		hm_css_node* pHit = _find_tag( pNode->m_containerChildren[ i ], szTag );
+		if ( pHit )
+			return pHit;
+	}
+	return NULL;
+}
+
 // a laid-out node's box in logical px
 static bool _box_is( const hm_css_node* pNode, double x, double y, double w, double h ) {
 	return pNode != NULL && fabs( pNode->m_dX - x ) < 1e-6 && fabs( pNode->m_dY - y ) < 1e-6
@@ -584,7 +595,21 @@ public:
 	// activeType changes and the list becomes what the backend answers for
 	// that type ( here: the sample's items of it, 0 = all )
 	virtual void _onPageEvent( const hm_page_event* pEvent ) {
-		if ( !m_pRoot || !pEvent->m_szHandler || wcscmp( pEvent->m_szHandler, L"onTypeChange" ) != 0 || !pEvent->m_szDataset )
+		if ( !m_pRoot || !pEvent->m_szHandler || !pEvent->m_szDataset )
+			return;
+		// a tab page's custom tab bar ( step 4-3 ): the component's script turns
+		// the tapped item green before wx.switchTab; the page switch is the host's,
+		// here only the highlight follows - through the host API
+		if ( wcscmp( pEvent->m_szHandler, L"switchTab" ) == 0 ) {
+			const wchar_t* szIndex = wcsstr( pEvent->m_szDataset, L"\"index\":" );
+			if ( szIndex ) {
+				wchar_t szData[ 48 ];
+				swprintf_s( szData, 48, L"{ \"selected\": %d }", _wtoi( szIndex + 8 ) );
+				hm_page_set_tab_bar_data( m_pRoot, szData );
+			}
+			return;
+		}
+		if ( wcscmp( pEvent->m_szHandler, L"onTypeChange" ) != 0 )
 			return;
 		const wchar_t* szType = wcsstr( pEvent->m_szDataset, L"\"type\":" );
 		if ( !szType )
@@ -681,6 +706,9 @@ static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wcha
 		hm_page_set_device( pRoot, _device_profile( szDevice ) );   // no window yet: rendered at once
 		printf( "hmskin: device %ls\n", szDevice );
 	}
+	// a tab page's bar shows the first item selected: what a host does in each
+	// tab page's onShow ( step 4-3 ); a page without a bar keeps the data unused
+	hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 0 }" );
 	WNDCLASS wc;
 	memset( &wc, 0, sizeof( wc ) );
 	wc.lpfnWndProc = _host_wnd_proc;
@@ -1157,6 +1185,12 @@ int wmain( int argc, wchar_t** argv ) {
 		hm_css_node* col = _at( &root, 0 );
 		hm_css_node* fixed = col ? _at( col, 0 ) : NULL;
 		hm_css_node* fill = col ? _at( col, 1 ) : NULL;
+		if ( !( bLayout && fixed && fill && fixed->m_dH == 200.0 && _at( fixed, 0 ) && _at( fixed, 0 )->m_dH == 400.0
+		       && fill->m_bScrollY && fill->m_dH == 100.0 && fill->m_dViewportH == 100.0 && fill->m_dContentH == 400.0
+		       && fill->MaxScrollTop() == 300.0 ) )
+			printf( "      cssmincase: layout %d, fixed %s h %g, tall h %g, fill h %g viewport %g content %g max %g\n", bLayout, fixed ? "ok" : "null",
+			        fixed ? fixed->m_dH : -1.0, ( fixed && _at( fixed, 0 ) ) ? _at( fixed, 0 )->m_dH : -1.0, fill ? fill->m_dH : -1.0,
+			        fill ? fill->m_dViewportH : -1.0, fill ? fill->m_dContentH : -1.0, fill ? fill->MaxScrollTop() : -1.0 );
 		CHECK( bLayout && fixed && fill && fixed->m_dH == 200.0 && _at( fixed, 0 ) && _at( fixed, 0 )->m_dH == 400.0
 		       && fill->m_bScrollY && fill->m_dH == 100.0 && fill->m_dViewportH == 100.0 && fill->m_dContentH == 400.0
 		       && fill->MaxScrollTop() == 300.0,
@@ -1817,6 +1851,7 @@ int wmain( int argc, wchar_t** argv ) {
 			szDeviceFirst = argv[ a + 1 ];
 	}
 	const bool bBtnPage = ( _tcsstr( szPage, _T( "btntest" ) ) != NULL );
+	const bool bTabPage = ( _tcsstr( szPage, _T( "tabtest" ) ) != NULL );
 	regression_listener listener;
 	hm_startup_param param( (HINSTANCE)::GetModuleHandle( NULL ), &listener, 144 );
 	hm_uiroot* pRoot = NULL;
@@ -1830,6 +1865,11 @@ int wmain( int argc, wchar_t** argv ) {
 	if ( szDeviceFirst && !bBtnPage )
 		CHECK( hm_page_set_device( pRoot, _device_profile( szDeviceFirst ) ),
 		       "wcmpdevice the device is set before the page has a window ( rendered at once )" );
+	// the custom tab bar's data while the page has no window yet ( step 4-3:
+	// what a host does before its first frame )
+	if ( bTabPage )
+		CHECK( hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 1 }" ),
+		       "wcmptabcase the tab bar's data is set before the page has a window ( rendered at once )" );
 	CHECK( hm_layout_scale() == 1.5, "wcmpcase layout scale 1.5 ( uDpi 144 )" );
 	CHECK( hm_wcmp_query_rect( NULL, _T( "page-container" ), 0, NULL ) == false,
 	       "wcmpquery null root -> false" );
@@ -2023,6 +2063,13 @@ int wmain( int argc, wchar_t** argv ) {
 		}
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_rdtest.png" ) ), "rdcase page painted to wcmp_rdtest.png" );
 	} else if ( bBtnPage ) {
+		// a page app.json's tabBar does not list gets no custom tab bar ( step 4-3 )
+		{
+			hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pRoot );
+			CHECK( hm_wcmp_query_rect( pRoot, _T( "tab-bar" ), 0, &rc ) == false
+			       && pDecoder && pDecoder->m_pDoc && _find_tag( pDecoder->m_pDoc->getRoot(), L"tab-bar" ) == NULL,
+			       "wcmpbtncase a page that is not a tab page has no custom tab bar" );
+		}
 		// ---- <button> through hm_wmp_button: the look, the pressed look ( the
 		// default darkening - nobody styled hover-class ), the disabled look ----
 		CHECK( hm_wcmp_query_rect( pRoot, _T( "btn" ), 0, &rc )
@@ -2383,6 +2430,129 @@ int wmain( int argc, wchar_t** argv ) {
 			       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 13.5 ), rc.top + _px( 13.5 ), clr ) && clr == clrRed,
 			       "svgcase after the window narrowed the rpx box is smaller and its icon rasterized for the new size; the px box is as it was" );
 		}
+	} else if ( bTabPage ) {
+	// ---- the custom tab bar through the loader chain ( step 4-3 ): app.json
+	// lists this page under tabBar.custom, so the engine instantiated
+	// custom-tab-bar/index at the end of the page by itself; the bar is the
+	// component's own fixed markup, the highlight came from the host before the
+	// window existed. the boxes are those measured in the devtools ----
+	hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+	const COLORREF clrGrey = RGB( 0x7A, 0x7E, 0x83 ), clrGreen = RGB( 0x07, 0xc1, 0x60 );
+	const double dInset = szDeviceFirst ? 34.0 : 0.0;   // env( safe-area-inset-bottom ): the ios profile's
+	const double dBarTop = H - 50.0 - dInset;
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pRoot );
+	hm_css_node* pDocRoot = ( pDecoder && pDecoder->m_pDoc ) ? pDecoder->m_pDoc->getRoot() : NULL;
+	hm_css_node* pHost = pDocRoot ? _find_tag( pDocRoot, L"tab-bar" ) : NULL;
+	hm_css_node* pBar = pHost ? _find_cls( pHost, L"tab-bar" ) : NULL;
+	const bool bTree = pHost && pHost->m_bHost && pHost->m_uStandIn == HM_WCMP_STANDIN_TAB_BAR
+	                   && pDocRoot->m_containerChildren.back() == pHost   // the last child of the page root
+	                   && pBar && pBar->m_pParent == pHost && pBar->m_style.m_ePosition == HM_CSS_POSITION_FIXED;
+	CHECK( bTree, "wcmptabcase a tab page's last element is the custom tab bar component's host ( the stand-in marked ), its root a fixed box" );
+	CHECK( _qr( pRoot, _T( "tab-bar" ), 0, 0, dBarTop, W, 50.0 + dInset )
+	       && _qr( pRoot, _T( "tabtest-body" ), 0, 0, 0, W, dBarTop ),
+	       "wcmptabcase the bar is fixed to the viewport's bottom: 50px over the page's own padding, plus env( bottom ) on a phone; the page body ends above it" );
+	{
+		bool bItems = true;
+		for ( int i = 0; i < 5; ++i )
+			bItems = _qr( pRoot, _T( "tab-bar-item" ), i, i * W / 5.0, dBarTop, W / 5.0, 50.0, 2 ) && bItems;
+		CHECK( bItems, "wcmptabcase five items of equal width across the bar, 50px tall" );
+	}
+	{
+		// the icons are squeezed: 27 + 2 + the text outgrow the item's 40px content box
+		RECT rcIcon, rcItem;
+		bool bIcons = true;
+		for ( int i = 0; i < 4; ++i ) {
+			const int nItem = ( i < 2 ) ? i : i + 1;   // the publish button holds the middle place
+			if ( !hm_wcmp_query_rect( pRoot, _T( "tabbar_icon" ), i, &rcIcon ) || !hm_wcmp_query_rect( pRoot, _T( "tab-bar-item" ), nItem, &rcItem ) ) {
+				bIcons = false;
+				continue;
+			}
+			const bool bFit = abs( (int)( rcIcon.right - rcIcon.left ) - _px( 27 ) ) <= 1
+			              && abs( (int)( rcIcon.bottom - rcIcon.top ) - _px( 21.5 ) ) <= 3
+			              && abs( (int)( rcIcon.left + rcIcon.right ) - (int)( rcItem.left + rcItem.right ) ) <= 2
+			              && abs( (int)rcIcon.top - _px( dBarTop + 5.0 ) ) <= 2;
+			if ( !bFit )
+				printf( "      tabbar_icon[%d]: got (%ld, %ld, %ld, %ld) %ldx%ld, want 27 x 21.5 logical at top %ld, centred in item (%ld, %ld, %ld, %ld)\n",
+				        i, rcIcon.left, rcIcon.top, rcIcon.right, rcIcon.bottom, rcIcon.right - rcIcon.left, rcIcon.bottom - rcIcon.top, _px( dBarTop + 5.0 ),
+				        rcItem.left, rcItem.top, rcItem.right, rcItem.bottom );
+			bIcons = bFit && bIcons;
+		}
+		CHECK( bIcons, "wcmptabcase the icons: 27px wide, squeezed to the room the text leaves ( measured 21.5 ), centred in their items, 5px under the item's top" );
+	}
+	{
+		RECT rcBtn;
+		COLORREF clr = 0;
+		const bool bBtn = hm_wcmp_query_rect( pRoot, _T( "special-btn" ), 0, &rcBtn );
+		const bool bGreen = bBtn   // beside the white plus sign, inside the ellipse
+		                   && _pixel_at( hWnd, pKeelObjRoot, ( rcBtn.left + rcBtn.right ) / 2 + _px( 15 ), ( rcBtn.top + rcBtn.bottom ) / 2, clr ) && clr == clrGreen;
+		const bool bBtnShape = bBtn && abs( (int)( rcBtn.right - rcBtn.left ) - _px( 48 ) ) <= 1
+		                       && abs( (int)( rcBtn.bottom - rcBtn.top ) - _px( 34.5 ) ) <= 3
+		                       && abs( (int)rcBtn.top - _px( dBarTop - 10.0 ) ) <= 2 && bGreen;
+		if ( !bBtnShape )
+			printf( "      special-btn: got (%ld, %ld, %ld, %ld) %ldx%ld, want 48 x 34.5 logical at top %ld; green beside the plus: %s ( %06x )\n",
+			        rcBtn.left, rcBtn.top, rcBtn.right, rcBtn.bottom, rcBtn.right - rcBtn.left, rcBtn.bottom - rcBtn.top, _px( dBarTop - 10.0 ), bGreen ? "yes" : "no", (unsigned)clr );
+		CHECK( bBtnShape, "wcmptabcase the publish button: 48px wide, squeezed too ( measured 34.5 ), poking 10px above the bar, green at its centre" );
+	}
+	// the highlight follows the host's data ( item 1, set before the window existed )
+	{
+		RECT rcIcon;
+		bool bSel = true;
+		int nGrey[ 4 ] = { 0, 0, 0, 0 }, nGreen[ 4 ] = { 0, 0, 0, 0 };
+		for ( int i = 0; i < 4; ++i ) {
+			if ( !hm_wcmp_query_rect( pRoot, _T( "tabbar_icon" ), i, &rcIcon ) ) {
+				bSel = false;
+				continue;
+			}
+			nGrey[ i ] = _count_near( hWnd, pKeelObjRoot, rcIcon, clrGrey, 6 );
+			nGreen[ i ] = _count_near( hWnd, pKeelObjRoot, rcIcon, clrGreen, 6 );
+		}
+		CHECK( bSel && nGreen[ 1 ] >= 40 && nGrey[ 1 ] == 0 && nGrey[ 0 ] >= 40 && nGreen[ 0 ] == 0
+		       && nGrey[ 2 ] >= 40 && nGreen[ 2 ] == 0 && nGrey[ 3 ] >= 40 && nGreen[ 3 ] == 0,
+		       "wcmptabcase the selected item's icon is green, the others gray: the data the host set before the first frame is what the bar shows" );
+	}
+	// after the connect the re-render is posted: the pixels move once pumped
+	{
+		RECT rcIcon;
+		hm_wcmp_query_rect( pRoot, _T( "tabbar_icon" ), 2, &rcIcon );   // item 3\'s: the third icon, the publish item has none
+		const bool bSet = hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 3 }" );
+		const int nBeforePump = _count_near( hWnd, pKeelObjRoot, rcIcon, clrGreen, 6 );
+		_pump( hWnd );
+		const int nAfterPump = _count_near( hWnd, pKeelObjRoot, rcIcon, clrGreen, 6 );
+		const bool bBad = hm_page_set_tab_bar_data( pRoot, L"[1]" );
+		_pump( hWnd );
+		const int nAfterBad = _count_near( hWnd, pKeelObjRoot, rcIcon, clrGreen, 6 );
+		if ( !( bSet && nBeforePump == 0 && nAfterPump >= 40 && !bBad && nAfterBad >= 40 ) )
+			printf( "      set %d, green on item 3\'s icon before the pump %d, after %d, bad payload taken %d, after it %d\n", bSet, nBeforePump, nAfterPump, bBad, nAfterBad );
+		CHECK( bSet && nBeforePump == 0 && nAfterPump >= 40 && !bBad && nAfterBad >= 40,
+		       "wcmptabcase hm_page_set_tab_bar_data after the connect: the re-render is posted ( the pixels change once pumped ); a payload that is not an object is refused and changes nothing" );
+	}
+	// taps: the component's handlers with the items' datasets; nothing on the bar's blank
+	{
+		RECT rcItem, rcBtn, rcText;
+		POINT pt;
+		const bool bRects = hm_wcmp_query_rect( pRoot, _T( "tab-bar-item" ), 3, &rcItem ) && hm_wcmp_query_rect( pRoot, _T( "special-btn" ), 0, &rcBtn )
+		                    && hm_wcmp_query_rect( pRoot, _T( "tabbar_text" ), 0, &rcText );
+		const int nBefore = listener.m_nPageEvent;
+		_click_pt( hWnd, _center( rcItem ) );
+		_click_pt( hWnd, _center( rcBtn ) );
+		_click_pt( hWnd, _center( rcText ) );
+		const bool bEvents = bRects && listener.m_nPageEvent == nBefore + 3
+		                     && listener.m_aryHandlers[ nBefore ] == L"switchTab" && listener.m_aryDatasets[ nBefore ] == L"{\"index\":3,\"path\":\"/pages/community/community\"}"
+		                     && listener.m_aryHandlers[ nBefore + 1 ] == L"goToPublish" && listener.m_aryDatasets[ nBefore + 1 ] == L"{}"
+		                     && listener.m_aryHandlers[ nBefore + 2 ] == L"switchTab" && listener.m_aryDatasets[ nBefore + 2 ] == L"{\"index\":0,\"path\":\"/pages/parking/parking\"}";
+		if ( !bEvents )
+			for ( size_t k = (size_t)nBefore; k < listener.m_aryHandlers.size(); ++k )
+				printf( "      event %u: %ls dataset [%ls]\n", (unsigned)k, listener.m_aryHandlers[ k ].c_str(), listener.m_aryDatasets[ k ].c_str() );
+		CHECK( bEvents, "wcmptabcase a tap on an item reports switchTab with its dataset ( the visual index and the path ), the publish button goToPublish with no dataset, an item's text its item's switchTab" );
+		if ( dInset > 0.0 ) {   // the safe-area padding under the items is the bar's blank
+			const int nBefore2 = listener.m_nPageEvent;
+			pt.x = _px( W / 2.0 );
+			pt.y = _px( H - 17.0 );
+			_click_pt( hWnd, pt );
+			CHECK( listener.m_nPageEvent == nBefore2, "wcmptabcase the bar's blank ( the safe-area padding under the items on a phone ) reports nothing" );
+		}
+	}
+	CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_tabtest.png" ) ), "wcmptabcase page painted to wcmp_tabtest.png" );
 	} else {
 	// real fonts: only the boxes that do not depend on text metrics
 	CHECK( hm_keelobj_get_layout_rect( pRoot, 1000, &rc )   // 1000 = the page root ( first id )
@@ -2427,6 +2597,8 @@ int wmain( int argc, wchar_t** argv ) {
 	       "wcmpcase filter bar: the labels are as wide as their measured text, the search box follows them" );
 	CHECK( _qr( pRoot, _T( "scrollarea" ), 0, 0, dAreaY, W, H - 50 - dInsetBottom - dAreaY ),   // the page's padding-bottom ( 50px + env( bottom ) ) ends it
 	       "wcmpcase scroll area fills the rest of the page" );
+	CHECK( _qr( pRoot, _T( "tab-bar" ), 0, 0, H - 50.0 - dInsetBottom, W, 50.0 + dInsetBottom ),
+	       "pagedata parking is a tab page: the custom tab bar lies fixed over the page's own bottom padding ( plus env( bottom ) on a phone )" );
 	// no data yet ( setData comes with hm_page_set_data, step 3 ): wx:if
 	// hides the list and the load-more line, the empty state shows
 	CHECK( hm_wcmp_query_rect( pRoot, _T( "parking-list" ), 0, &rc ) == false
@@ -2522,8 +2694,9 @@ int wmain( int argc, wchar_t** argv ) {
 		_pump( hWnd );
 		CHECK( bSetIos && _qr( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0, 0, W, 91.0 )
 		       && _qr( pRoot, _T( "weui-navigation-bar__center" ), 0, 94.0, 47.0, W - 188.0, 44.0, 1 )
-		       && _qr( pRoot, _T( "scrollarea" ), 0, 0, 91.0 + dBarH, W, H - 84.0 - 91.0 - dBarH ),
-		       "pagedevice an ios device: the bar is 44 + the status bar's 47 ( env( top ) ), room for the capsule on the right, env( bottom ) pads the page" );
+		       && _qr( pRoot, _T( "scrollarea" ), 0, 0, 91.0 + dBarH, W, H - 84.0 - 91.0 - dBarH )
+		       && _qr( pRoot, _T( "tab-bar" ), 0, 0, H - 84.0, W, 84.0 ),
+		       "pagedevice an ios device: the bar is 44 + the status bar's 47 ( env( top ) ), room for the capsule on the right, env( bottom ) pads the page and the tab bar" );
 		// a narrower window: the room for the capsule is a device constant
 		::MoveWindow( hWnd, 100, 100, 450, 900, FALSE );
 		::GetClientRect( hWnd, &rcClient );
@@ -2676,8 +2849,10 @@ int wmain( int argc, wchar_t** argv ) {
 		ptCard.y = rcCard.top + 8;
 		ptItem.x = ( rcItem.left + rcItem.right ) / 2;
 		ptItem.y = ( rcItem.top + rcItem.bottom ) / 2;
-		ptNone.x = 10;
-		ptNone.y = hWnd ? ( rcClient.bottom - 30 ) : 0;
+		// the navigation title has no listener ( the page's bottom is the tab bar's now )
+		RECT rcTitle;
+		hm_wcmp_query_rect( pRoot, _T( "weui-navigation-bar__center" ), 0, &rcTitle );
+		ptNone = _center( rcTitle );
 		listener.m_pRoot = pRoot;
 		::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptCard.x, ptCard.y ) );
 		::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptCard.x, ptCard.y ) );

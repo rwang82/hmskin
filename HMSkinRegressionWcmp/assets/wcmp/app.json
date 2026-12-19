@@ -19,7 +19,8 @@
     "pages/about/about",
     "pages/feedback/feedback",
     "pages/agreement/agreement",
-    "pages/privacy/privacy"
+    "pages/privacy/privacy",
+    "pages/tabtest/tabtest"
   ],
   "tabBar": {
     "custom": true,
@@ -51,7 +52,8 @@
         "iconPath": "image/icon_mine.png",
         "selectedIconPath": "image/icon_mine_HL.png",
         "text": "我的"
-      }
+      },
+      { "pagePath": "pages/tabtest/tabtest", "text": "Tab" }
     ]
   },
   "window": {

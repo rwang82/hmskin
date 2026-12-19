@@ -158,15 +158,18 @@ static double _ChildCrossHyp( const hm_css_node* pChild, const hm_css_layout_ctx
                               double dblCrossAvail, double dblMain, double dblInnerW, double dblInnerH );
 
 // intrinsic ( content-based ) BORDER-box size of a node given the available
-// outer space on each axis ( -1 = indefinite ). definite style sizes win.
-static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx, double dblAvailW, double dblAvailH ) {
+// outer space on each axis ( -1 = indefinite ). definite style sizes win - except
+// the main-axis one under bIgnoreMain ( bMainRow: which axis is main ): the content
+// size css takes for a flex item's automatic minimum
+static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx, double dblAvailW, double dblAvailH,
+                         bool bIgnoreMain = false, bool bMainRow = false ) {
 	const hm_css_style& s = pNode->m_style;
 	if ( _IsNone( pNode ) )
 		return _Size( 0.0, 0.0 );
 	double PL, PT, PR, PB;
 	_Padding( s, dblAvailW, PL, PT, PR, PB );
-	double defW = _DefW( s, dblAvailW, PL, PR );
-	double defH = _DefH( s, dblAvailH, PT, PB );
+	double defW = ( bIgnoreMain && bMainRow ) ? -1.0 : _DefW( s, dblAvailW, PL, PR );
+	double defH = ( bIgnoreMain && !bMainRow ) ? -1.0 : _DefH( s, dblAvailH, PT, PB );
 	double innerW = defW >= 0.0 ? defW - PL - PR : ( dblAvailW >= 0.0 ? dblAvailW - PL - PR : -1.0 );
 	double innerH = defH >= 0.0 ? defH - PT - PB : -1.0;
 	if ( pNode->IsTextLeaf() ) {
@@ -384,10 +387,20 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 		it.m_dBase = _ChildBase( pChild, ctx, bRow, mainSize, cw, ch );
 		// automatic minimum: a clipping item may shrink to 0; one with a
 		// definite size is not pushed past it by its content ( the content
-		// size, at most that size ); otherwise its content size
+		// size, at most that size ); otherwise its content size. in a flex
+		// container that content size is the css one - an item's own main size
+		// does not count ( measured: a tab bar's 27px icons and its 48px button
+		// squeeze into their 50px items ); an image / input keeps its size ( its
+		// content is the host's ). a block container's children never shrink:
+		// there the specified size is the minimum, as before
 		double dMin = 0.0;
 		if ( !_ClipsMain( pChild->m_style, bRow ) ) {
-			dMin = bRow ? _Intrinsic( pChild, ctx, cw, -1.0 ).m_dW : _Intrinsic( pChild, ctx, cw, -1.0 ).m_dH;
+			const bool bFlex = ( s.m_eDisplay == HM_CSS_DISPLAY_FLEX );
+			const bool bOwnSize = ( pChild->m_strTag == _T( "image" ) || pChild->m_strTag == _T( "input" ) || pChild->m_strTag == _T( "textarea" ) );
+			if ( bFlex && !bOwnSize )
+				dMin = bRow ? _Intrinsic( pChild, ctx, cw, -1.0, true, true ).m_dW : _Intrinsic( pChild, ctx, cw, -1.0, true, false ).m_dH;
+			else
+				dMin = bRow ? _Intrinsic( pChild, ctx, cw, -1.0 ).m_dW : _Intrinsic( pChild, ctx, cw, -1.0 ).m_dH;
 			const double dblSpecified = _ChildSpecified( pChild, bRow, mainSize, cw, ch );
 			if ( dblSpecified >= 0.0 && dblSpecified < dMin )
 				dMin = dblSpecified;
@@ -440,12 +453,12 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 				frozen[ i ] = true;
 		}
 		for ( ;; ) {
-			double dSum = 0.0, dScaled = 0.0;
+			double dSum = 0.0, dScaled = 0.0;   // outer sizes, as the first sum
 			for ( size_t i = 0; i < items.size(); ++i ) {
 				if ( frozen[ i ] ) {
-					dSum += items[ i ].m_dMain;
+					dSum += items[ i ].m_dMain + items[ i ].m_dMS + items[ i ].m_dME;
 				} else {
-					dSum += items[ i ].m_dBase;
+					dSum += items[ i ].m_dBase + items[ i ].m_dMS + items[ i ].m_dME;
 					dScaled += items[ i ].m_pNode->m_style.m_dFlexShrink * items[ i ].m_dBase;
 				}
 			}
@@ -469,14 +482,19 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 		}
 	}
 
-	// cross sizes: a single line fills the container's definite cross size
+	// cross sizes: a single line fills the container's definite cross size - which
+	// no item's content outgrows ( css: the automatic minimum size is a main-axis
+	// matter; measured: a 50px tab bar holds items whose content is taller ). an
+	// auto cross size is the content: the tallest item's
+	const bool bCrossDef = bRow ? ( _DefH( s, -1.0, PT, PB ) >= 0.0 ) : ( _DefW( s, -1.0, PL, PR ) >= 0.0 );
 	double dCrossAvail = bRow ? ch : cw;
 	double dLineCross = dCrossAvail;
 	for ( size_t i = 0; i < items.size(); ++i ) {
 		_Item& it = items[ i ];
 		it.m_bCrossDef = _CrossDefinite( it.m_pNode, bRow );
 		it.m_dCrossHyp = _ChildCrossHyp( it.m_pNode, ctx, bRow, dCrossAvail, it.m_dMain, cw, ch );
-		dLineCross = _Max( dLineCross, it.m_dCrossHyp + it.m_dCS + it.m_dCE );
+		if ( !bCrossDef )
+			dLineCross = _Max( dLineCross, it.m_dCrossHyp + it.m_dCS + it.m_dCE );
 	}
 	HM_CSS_ALIGN eAlign = s.m_eAlignItems;
 	for ( size_t i = 0; i < items.size(); ++i ) {

@@ -25,8 +25,9 @@ typedef std::map< hm_wxss_string, hm_wxss_string > hm_wxss_var_map;
 
 // script stand-ins: data a component's script sets when it attaches, which
 // the engine does not run - it computes the same values from the device and
-// hands them to the component's bindings ( hm_wcmp_doc, step 4 )
-enum HM_WCMP_STANDIN { HM_WCMP_STANDIN_NONE = 0, HM_WCMP_STANDIN_WEUI_NAVBAR = 1 };
+// hands them to the component's bindings ( hm_wcmp_doc, step 4 ). the custom
+// tab bar's script data is not computable: the host hands it over instead
+enum HM_WCMP_STANDIN { HM_WCMP_STANDIN_NONE = 0, HM_WCMP_STANDIN_WEUI_NAVBAR = 1, HM_WCMP_STANDIN_TAB_BAR = 2 };
 
 
 enum HM_CSS_UNIT { HM_CSS_UNIT_AUTO = 0, HM_CSS_UNIT_PX, HM_CSS_UNIT_PERCENT };

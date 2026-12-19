@@ -1,0 +1,4 @@
+<!--tabtest.wxml - a tab page: nothing of its own but a text, so the custom tab bar app.json asks for ( custom-tab-bar/index, instantiated by the engine ) is the only thing to see ( step 4-3, doc/WCMP.md 8.7 )-->
+<view class="tabtest-body">
+  <text class="tabtest-text">tab page</text>
+</view>

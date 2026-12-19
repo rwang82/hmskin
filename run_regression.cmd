@@ -124,6 +124,27 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 
+rem the custom tab bar specimen page ( a tab page: the engine instantiates
+rem custom-tab-bar/index itself; the highlight is the host's data ), on the
+rem desktop and on an iphone ( the safe-area padding under the items; step
+rem 4-3, doc/WCMP.md 8.7 )
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\tabtest\tabtest.wxml > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\tabtest\tabtest.wxml --device-first ios > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
 rem the parking page on the devices the host names BEFORE the page has a
 rem window ( step 4: the first frame already follows the device )
 pushd "%OUTDIR%"

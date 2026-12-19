@@ -54,13 +54,15 @@ struct HMLIB_API hm_wxml_page {
 	hm_wxss_string m_strRoot;              // the directory holding app.json
 	bool m_bAppStyles;                     // page-isolated / page-apply-shared / page-shared: app.wxss is off in this page
 	bool m_bPageAcceptShared;              // page-isolated: the page's own nodes take no shared class styles
-	hm_wxml_page() : m_bAppStyles( true ), m_bPageAcceptShared( true ) {}
+	bool m_bTabBar;                        // app.json's tabBar is custom and lists this page: it gets custom-tab-bar/index ( registered under the tag "tab-bar" )
+	hm_wxml_page() : m_bAppStyles( true ), m_bPageAcceptShared( true ), m_bTabBar( false ) {}
 };
 
 // reads the page named by its .wxml path: "usingComponents" of the page /
 // component json files ( recursively ), app.wxss, every wxss and wxml
-// involved. missing optional files are skipped; false = the page's own
-// wxml cannot be read.
+// involved - and app.json's tabBar, which says whether the page is a tab
+// page ( then the custom tab bar component is registered too ). missing
+// optional files are skipped; false = the page's own wxml cannot be read.
 bool HMLIB_API hm_wxml_load_page( const TCHAR* szPagePath, hm_wxml_page& page );
 
 // szText's top-level elements become children of pRoot ( pRoot = the page ),
@@ -71,5 +73,12 @@ bool HMLIB_API hm_wxml_load_page( const TCHAR* szPagePath, hm_wxml_page& page );
 // in ( the page's: 0 / whether its nodes take shared class styles )
 bool HMLIB_API hm_wxml_parse( const TCHAR* szText, hm_css_node* pRoot, const hm_wxml_ctx& ctx,
                               unsigned int uScope = 0, bool bAcceptShared = true );
+
+// a custom component's usage with no markup of its own - as "<tag/>" written
+// at the end of pParent would parse: the HOST node becomes pParent's last
+// child, the component's markup below it. not bound ( the document binds ).
+// NULL = the context does not know the tag ( no markup was read for it )
+HMLIB_API hm_css_node* hm_wxml_spawn( const TCHAR* szTag, hm_css_node* pParent, const hm_wxml_ctx& ctx,
+                                      unsigned int uScope = 0, bool bAcceptShared = true );
 
 #endif //__HM_WXML_H__

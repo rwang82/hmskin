@@ -539,6 +539,23 @@ HMLIB_API bool hm_page_set_device( hm_uiroot* pHMUIRoot, const TCHAR* szJson ) {
 	return true;
 }
 
+// page skins, step 4-3 ( doc/WCMP.md 8.7 ): the custom tab bar's data, what
+// getTabBar().setData takes. only the data changes, the render runs from the
+// posted message like hm_page_set_data's ( at once while no window is connected )
+HMLIB_API bool hm_page_set_tab_bar_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson ) {
+	if ( !pHMUIRoot )
+		return false;
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pHMUIRoot );
+	if ( !pDecoder || !pDecoder->m_pDoc )
+		return false;
+	if ( !pDecoder->m_pDoc->setTabBarData( szJson, NULL ) )
+		return false;
+	hm_wmp_page* pPage = dynamic_cast< hm_wmp_page* >( pHMUIRoot->m_pWMPFactory->getObj( HM_WCMP_WMPID_PAGE ) );
+	if ( pPage )
+		pPage->requestRender();
+	return true;
+}
+
 //////////////////////////////////////////////////////////////////////////
 // agent/debug aid: keelobj tree JSON dump ( see hmskin.h ). hand-rolled
 // JSON - the payload is numbers/bools only, no escaping is needed.

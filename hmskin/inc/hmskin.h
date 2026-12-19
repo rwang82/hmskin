@@ -87,10 +87,22 @@ struct hm_wcmp_node_info {
 };
 HMLIB_API bool hm_wcmp_query_node( hm_uiroot* pHMUIRoot, const TCHAR* szClass, int nIndex, hm_wcmp_node_info* pInfo );
 //////////////////////////////////////////////////////////////////////////
-// page skins, step 3: the page's data ( doc/WCMP.md ). a JSON OBJECT text
-// merged the setData way - a key may be a data path ( "list[0].price" ),
-// missing objects and arrays on it are created. the page re-renders from a
-// posted message, so a host may call this from inside an event handler.
+// page skins, step 3: the page's data ( doc/WCMP.md ). szJson = a JSON OBJECT
+// merged the setData way: its keys are the page's own data fields ( what the
+// mini-program's Page( { data } ) holds and its wxml binds against - the
+// page's "<page>.sample.json" is one ), and a key may be a path into them (
+// "parkingList[1].parking_no": 999 ). the north-star parking page, for instance:
+//   {
+//     "navTitle": "Parking list", "activeType": 0, "isLoading": false, "hasMore": true,
+//     "parkingList": [
+//       { "id": "1", "block": "A", "parking_no": 101, "type": 1, "price": 5,
+//         "community_name": "East Gate", "images": [ "/image/pic_red.png" ] },
+//       { "id": "2", "block": "B", "parking_no": 102, "type": 2, "price": 8,
+//         "community_name": "West Gate", "images": [] }
+//     ]
+//   }
+// the page re-renders from a posted message, so a host may call this from
+// inside an event handler. false = not a JSON object.
 HMLIB_API bool hm_page_set_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
 //////////////////////////////////////////////////////////////////////////
 // page skins, step 3-4: what the user typed into the focused <input> ( the
@@ -102,21 +114,44 @@ HMLIB_API bool hm_page_input_text( hm_uiroot* pHMUIRoot, const TCHAR* szValue );
 HMLIB_API bool hm_page_input_confirm( hm_uiroot* pHMUIRoot, const TCHAR* szValue );
 //////////////////////////////////////////////////////////////////////////
 // page skins, step 4: the device the page believes it runs on ( doc/WCMP.md
-// 8 ). a JSON OBJECT with WeChat's field names ( wx.getWindowInfo /
-// getDeviceInfo / getMenuButtonBoundingClientRect ), logical px: "platform",
-// "screenWidth" / "screenHeight", "statusBarHeight", "safeArea",
-// "menuButton" and "safeAreaInsets" ( what env() answers ). a missing field
-// keeps its default; the whole profile replaces the previous one. NULL or ""
-// = the desktop default ( windows, no safe area, no capsule ). it decides
-// the navigation bar's ios / android branch, the room it leaves for WeChat's
-// capsule ( the skin does not draw the capsule - a phone has one, the
-// desktop has none: the title is centred ) and env( safe-area-inset-* ). the
-// page re-renders from a posted message; before its window is connected the
-// render runs at once. a phone profile is also the page's viewport while the
-// page has no window ( its first frame is laid out for a 390 wide page ); the
-// moment the window has a size the window decides - rpx / vw / vh follow it,
-// and a resize re-renders the page the same way ( doc/WCMP.md 8.3 ).
+// 8 ). szJson = a JSON OBJECT with WeChat's field names ( wx.getWindowInfo /
+// getDeviceInfo / getMenuButtonBoundingClientRect ), logical px; every field
+// optional ( a missing one keeps its default ), the whole profile replaces
+// the previous one, NULL or "" = the desktop default. the devtools' iPhone
+// 12 / 13, for instance:
+//   {
+//     "platform": "ios",
+//     "pixelRatio": 3,
+//     "screenWidth": 390, "screenHeight": 844,
+//     "windowWidth": 390, "windowHeight": 844,
+//     "statusBarHeight": 47,
+//     "safeArea":       { "left": 0, "top": 47, "right": 390, "bottom": 810 },
+//     "safeAreaInsets": { "top": 0, "left": 0, "right": 0, "bottom": 34 },
+//     "menuButton":     { "width": 87, "left": 296, "top": 51, "right": 383, "bottom": 83 }
+//   }
+// a phone's platform ( ios / android / devtools / ohos ) gives the page
+// WeChat's capsule room and its safe areas ( the capsule itself is never
+// drawn ), and is the page's viewport while the page has no window; the
+// render is posted - at once while no window is connected ( doc/WCMP.md
+// 8.1, 8.3 ). false = not a JSON object.
 HMLIB_API bool hm_page_set_device( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
+//////////////////////////////////////////////////////////////////////////
+// page skins, step 4-3 ( doc/WCMP.md 8.7 ): the data of the custom tab bar a
+// tab page carries ( app.json tabBar.custom lists the page: the engine
+// instantiates custom-tab-bar/index at the end of the page itself ). szJson =
+// a JSON OBJECT merged the setData way into that component's data - what
+// WeChat's this.getTabBar().setData( {...} ) does in a tab page's onShow; its
+// keys are the component's own ( whatever its markup binds against ). the
+// north-star program's bar takes one field, the highlighted item's place in
+// the bar's own numbering ( 0 parking, 1 market, 3 community, 4 mine; the
+// publish button in the middle holds place 2 ):
+//   {
+//     "selected": 3
+//   }
+// the host calls it whenever its tab changes; the render is posted - at once
+// while no window is connected ( the first frame already shows the highlight ).
+// untouched = nothing is highlighted. false = not a JSON object.
+HMLIB_API bool hm_page_set_tab_bar_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
 //////////////////////////////////////////////////////////////////////////
 // agent/debug aid: dump the live keelobj tree as JSON - one node per
 // keelobj { id, parentId, visible, rect } where rect is mapped into the
