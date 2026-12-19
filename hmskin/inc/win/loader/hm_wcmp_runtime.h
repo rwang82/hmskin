@@ -15,6 +15,10 @@ class hm_layoutdecoder_css;
 // percentage of its box ); all 0 when it has none
 HMLIB_API hm_box_radius hm_wcmp_radius_of( const hm_css_style& s );
 
+// how the style places its background picture: background-size / position /
+// repeat as hm_rs_uires_pic resolves them ( logical px and percentages )
+HMLIB_API hm_bg_fit hm_wcmp_bgfit_of( const hm_css_style& s );
+
 // the engine objects of a page skin, all derived from its document ( ids
 // by hm_wcmp_ids.h ). each section loader's load( hm_manifest_wcmp* ) calls
 // its own part, and hm_wcmp_render visits the document with the registered

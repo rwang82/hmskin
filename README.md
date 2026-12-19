@@ -309,7 +309,7 @@ button/toggle/radio/menu interactions asserted by event log and pixel diff.
 - **Language**: C++ (Win32 API + GDI/GDI+), no MFC
 - **Platforms**: Win32 / x64 / **ARM64** (Windows 10/11 SDK)
 - **Toolset**: Visual Studio 2026 (v145)
-- **Dependencies**: gdiplus + jsoncpp 1.9.6 (source vendored in `hmskin/dependence/json/`)
+- **Dependencies**: gdiplus + jsoncpp 1.9.6 (source vendored in `hmskin/dependence/json/`) + nanosvg (`hmskin/dependence/nanosvg/`: the inline SVG icons of mini-program page skins)
 
 ## Notes
 
@@ -333,4 +333,5 @@ notice. See [LICENSE](LICENSE) (canonical English text;
 [LICENSE.zh-CN.md](LICENSE.zh-CN.md) is a reference translation).
 
 The vendored jsoncpp component is distributed under its own license
-(Public Domain / MIT) and is not subject to the above.
+(Public Domain / MIT) and is not subject to the above; nanosvg
+(`hmskin/dependence/nanosvg/`) under zlib — see its LICENSE.txt.

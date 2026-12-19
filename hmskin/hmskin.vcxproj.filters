@@ -324,6 +324,9 @@
     <ClCompile Include="src\win\resource_system\hm_rs_uires_pic.cpp">
       <Filter>resource_system\src</Filter>
     </ClCompile>
+    <ClCompile Include="src\win\resource_system\hm_rs_rawres_svg.cpp">
+      <Filter>resource_system\src</Filter>
+    </ClCompile>
     <ClCompile Include="src\win\wmp\hm_wmp_checkbox.cpp">
       <Filter>wndmsgprocessor\src</Filter>
     </ClCompile>
@@ -353,6 +356,9 @@
     </ClCompile>
     <ClCompile Include="src\win\loader\hm_wcmp_runtime.cpp">
       <Filter>loader\src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\win\wcmp\hm_svg_raster.cpp">
+      <Filter>wcmp\src</Filter>
     </ClCompile>
     <ClCompile Include="src\win\wmp\hm_wmp_page.cpp">
       <Filter>wndmsgprocessor\src</Filter>
@@ -623,6 +629,9 @@
     <ClInclude Include="inc\win\resource_system\hm_rs_uires_pic.h">
       <Filter>resource_system\inc</Filter>
     </ClInclude>
+    <ClInclude Include="inc\win\resource_system\hm_rs_rawres_svg.h">
+      <Filter>resource_system\inc</Filter>
+    </ClInclude>
     <ClInclude Include="inc\win\wmp\hm_wmp_checkbox.h">
       <Filter>wndmsgprocessor\inc</Filter>
     </ClInclude>
@@ -630,6 +639,9 @@
       <Filter>wndmsgprocessor\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\wcmp\hm_wxss.h">
+      <Filter>wcmp\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\wcmp\hm_svg_raster.h">
       <Filter>wcmp\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\wcmp\hm_css_layout.h">

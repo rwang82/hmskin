@@ -29,6 +29,7 @@
 #include "win\wcmp\hm_css_layout.h"
 #include "win\wcmp\hm_wxss_expr.h"
 #include "win\wcmp\hm_wcmp_doc.h"
+#include "win\wcmp\hm_svg_raster.h"
 #include "win\loader\hm_wcmp_runtime.h"
 #include "win\frame\hm_layout_decoders.h"
 #include "win\resource_system\hm_rs_rawres_base.h"
@@ -203,6 +204,15 @@ static bool _qr( hm_uiroot* pRoot, const TCHAR* szClass, int nIndex, double x, d
 		printf( "      %ls[%d]: got (%ld, %ld, %ld, %ld) want (%ld, %ld, %ld, %ld)\n", szClass, nIndex,
 		        rc.left, rc.top, rc.right, rc.bottom, _px( x ), _px( y ), _px( x + w ), _px( y + h ) );
 	return bOk;
+}
+
+// _qr handing the rect out ( for probes inside it )
+static bool _qro( hm_uiroot* pRoot, const TCHAR* szClass, int nIndex, double x, double y, double w, double h, RECT& rc, int nTolPx = 1 ) {
+	if ( !hm_wcmp_query_rect( pRoot, szClass, nIndex, &rc ) ) {
+		printf( "      %ls[%d]: not found\n", szClass, nIndex );
+		return false;
+	}
+	return _qr( pRoot, szClass, nIndex, x, y, w, h, nTolPx );
 }
 
 // the keelobj subtree drawn into a 32-bit DIB, saved as PNG; a magenta
@@ -477,6 +487,24 @@ static int _count_dark( HWND hWnd, hm_keel_obj* pKeelObj, const RECT& rc ) {
 	return n;
 }
 
+// pixels inside rc near a colour ( every channel within nTol ), -1 when the render failed
+static int _count_near( HWND hWnd, hm_keel_obj* pKeelObj, const RECT& rc, COLORREF clr, int nTol ) {
+	_Dib dib( hWnd, pKeelObj );
+	if ( !dib.m_bOk )
+		return -1;
+	int n = 0;
+	for ( int y = max( rc.top, 0 ); y < min( rc.bottom, dib.m_cy ); ++y ) {
+		for ( int x = max( rc.left, 0 ); x < min( rc.right, dib.m_cx ); ++x ) {
+			COLORREF c = dib.At( x, y );
+			if ( abs( (int)GetRValue( c ) - (int)GetRValue( clr ) ) <= nTol
+			     && abs( (int)GetGValue( c ) - (int)GetGValue( clr ) ) <= nTol
+			     && abs( (int)GetBValue( c ) - (int)GetBValue( clr ) ) <= nTol )
+				++n;
+		}
+	}
+	return n;
+}
+
 // a checksum of everything the page paints
 static unsigned int _checksum( HWND hWnd, hm_keel_obj* pKeelObj ) {
 	_Dib dib( hWnd, pKeelObj );
@@ -639,7 +667,7 @@ static const wchar_t* _device_profile( const wchar_t* szName ) {
 	return NULL;
 }
 
-static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wchar_t* szDevice ) {
+static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wchar_t* szDevice, const TCHAR* szSample ) {
 	::SetProcessDPIAware();
 	preview_listener listener;
 	listener.m_bVerbose = true;
@@ -692,13 +720,21 @@ static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wcha
 	listener.m_hWndPage = hWnd;
 	listener.m_hInst = hInst;
 	// what a host does with data ( step 3 ): "<page>.sample.json" next to the
-	// page when there is one, else a title. the page re-renders by itself
+	// page when there is one ( "--sample <file>" names another data set of
+	// the page ), else a title. the page re-renders by itself
 	{
 		std::wstring strData = L"{ \"navTitle\": \"\u8f66\u4f4d\u5217\u8868\", \"activeType\": 0 }";
 		std::wstring strSample, strSamplePath( szPage );
-		size_t nDot = strSamplePath.rfind( L".wxml" );
-		if ( nDot != std::wstring::npos
-		     && _read_utf8_file( strSamplePath.substr( 0, nDot ).append( L".sample.json" ).c_str(), strSample ) )
+		bool bHaveSample = false;
+		if ( szSample ) {
+			bHaveSample = _read_utf8_file( szSample, strSample );
+			printf( "hmskin: sample %ls (%s)\n", szSample, bHaveSample ? "loaded" : "NOT FOUND" );
+		} else {
+			size_t nDot = strSamplePath.rfind( L".wxml" );
+			if ( nDot != std::wstring::npos )
+				bHaveSample = _read_utf8_file( strSamplePath.substr( 0, nDot ).append( L".sample.json" ).c_str(), strSample );
+		}
+		if ( bHaveSample )
 			strData = strSample;
 		listener.setSample( strData.c_str() );   // the filter demo answers from it
 		hm_page_set_data( pRoot, strData.c_str() );
@@ -737,17 +773,22 @@ int wmain( int argc, wchar_t** argv ) {
 	// preceded a crash inside the harness log
 	setvbuf( stdout, NULL, _IONBF, 0 );
 	printf( "HMSkinRegressionWcmp: begin ( page skin gate )\n" );
-	// --show [seconds] [page]: a number closes the window after that many
-	// seconds, anything else names the page - a path, or a bare page name
-	// under wcmp\pages ( "btntest" -> wcmp\pages\btntest\btntest.wxml )
+	// --show [seconds] [page] [--device x] [--sample file]: a number closes
+	// the window after that many seconds, anything else names the page - a
+	// path, or a bare page name under wcmp\pages ( "btntest" ->
+	// wcmp\pages\btntest\btntest.wxml ); --sample is the page's data instead
+	// of "<page>.sample.json"
 	if ( argc >= 2 && wcscmp( argv[ 1 ], L"--show" ) == 0 ) {
 		const TCHAR* szPage = _T( "wcmp\\pages\\parking\\parking.wxml" );
 		int nSeconds = 0;
 		const wchar_t* szDevice = NULL;
+		const TCHAR* szSample = NULL;
 		static wchar_t s_szPage[ 320 ];
 		for ( int a = 2; a < argc; ++a ) {
 			if ( wcscmp( argv[ a ], L"--device" ) == 0 && a + 1 < argc ) {
 				szDevice = argv[ ++a ];
+			} else if ( wcscmp( argv[ a ], L"--sample" ) == 0 && a + 1 < argc ) {
+				szSample = argv[ ++a ];
 			} else if ( iswdigit( argv[ a ][ 0 ] ) ) {
 				nSeconds = _wtoi( argv[ a ] );
 			} else if ( wcschr( argv[ a ], L'\\' ) || wcschr( argv[ a ], L'/' ) ) {
@@ -757,7 +798,7 @@ int wmain( int argc, wchar_t** argv ) {
 				szPage = s_szPage;
 			}
 		}
-		return _show( (HINSTANCE)::GetModuleHandle( NULL ), szPage, nSeconds, szDevice );
+		return _show( (HINSTANCE)::GetModuleHandle( NULL ), szPage, nSeconds, szDevice, szSample );
 	}
 
 	// ---- wxml parser contract ( inline markup ): structure only, every
@@ -1326,6 +1367,118 @@ int wmain( int argc, wchar_t** argv ) {
 		CHECK( b390, "rpxcase at 390 wide: the numbers measured in the devtools ( 33rpx = 17, 7rpx = 3, 1rpx = 1 there, 3rpx = 1 )" );
 		CHECK( bIphone, "rpxcase on an iPhone a length below 1px is half a pixel ( 1rpx = 0.5 ), 0rpx is still 0" );
 	}
+	// ---- svg backgrounds ( the step before 4-3 ): a data url decodes to svg
+	// text, its id, the rasterizer's pixels, the placement properties. the
+	// numbers behind the placement were measured in the devtools ----
+	{
+		printf( "svgcase: begin\n" );
+		// the data url: %xx, a charset parameter, a trailing newline, quotes, "+" kept
+		std::string strSvg;
+		const bool bUri = hm_wcmp_data_uri( L"\"data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E"
+		                                    L"%3Crect width='24' height='24' fill='%23ff0000'/%3E%3C/svg%3E%0A\"", &strSvg ) == HM_WCMP_DATAURI_SVG;
+		const std::string strWant = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' fill='#ff0000'/></svg>\n";
+		std::string strPlus;
+		const bool bPlus = hm_wcmp_data_uri( L"data:image/svg+xml,%3Csvg+a+b%3E", &strPlus ) == HM_WCMP_DATAURI_SVG && strPlus == "<svg+a+b>";
+		CHECK( bUri && strSvg == strWant && bPlus
+		       && hm_wcmp_data_uri( L"/image/pic_blue.png", NULL ) == HM_WCMP_DATAURI_NONE
+		       && hm_wcmp_data_uri( L"data:image/png;base64,iVBORw0KGgo=", NULL ) == HM_WCMP_DATAURI_UNSUPPORTED
+		       && hm_wcmp_data_uri( L"data:image/svg+xml;base64,PHN2Zz4=", NULL ) == HM_WCMP_DATAURI_UNSUPPORTED
+		       && hm_wcmp_data_uri( L"data:image/svg+xml,", NULL ) == HM_WCMP_DATAURI_UNSUPPORTED,
+		       "svgcase a data url decodes to svg text ( %xx, charset, a trailing newline, quotes, + kept ); a path names a file; base64 and an empty payload are unsupported" );
+		// the id: a hash of the text, in its own range
+		std::string strOther = strSvg;
+		strOther[ 40 ] = ( strSvg[ 40 ] == 'a' ) ? 'b' : 'a';
+		const unsigned int uId = hm_wcmp_svg_id( strSvg );
+		CHECK( uId != hm_wcmp_svg_id( strOther ) && hm_wcmp_svg_id( strSvg ) == uId
+		       && ( uId & 0xFF000000u ) == HM_WCMP_RAWID_SVG_BASE && ( uId & 0xFF000000u ) != HM_WCMP_RAWID_PIC_BASE,
+		       "svgcase the svg id is a hash of the text: stable, another text another id, in its own range" );
+		// the rasterizer
+		double dW = 0.0, dH = 0.0;
+		bool bExplicit = true;
+		void* pSvg = hm_svg_parse( "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10' fill='#ff0000'/></svg>" );
+		std::vector< unsigned char > rgba( 20 * 20 * 4, 0 );
+		const bool bSize = pSvg != NULL && hm_svg_intrinsic_size( pSvg, dW, dH, bExplicit );
+		const bool bRaster = pSvg != NULL && hm_svg_rasterize( pSvg, 20, 20, &rgba[ 0 ] );
+		const unsigned char* pMid = &rgba[ ( 10 * 20 + 10 ) * 4 ];
+		CHECK( bSize && dW == 10.0 && dH == 10.0 && !bExplicit && bRaster
+		       && pMid[ 0 ] == 255 && pMid[ 1 ] == 0 && pMid[ 2 ] == 0 && pMid[ 3 ] == 255 && rgba[ 3 ] == 255,
+		       "svgcase a 10 x 10 svg written without width / height has that intrinsic size and says so; rasterized to 20 x 20 its centre is opaque red" );
+		hm_svg_free( pSvg );
+		void* pCircle = hm_svg_parse( "<svg width='24' height='12' viewBox='0 0 24 12'><circle cx='12' cy='6' r='5' fill='white'/></svg>" );
+		std::vector< unsigned char > rgba2( 24 * 12 * 4, 9 );
+		const bool bSize2 = pCircle != NULL && hm_svg_intrinsic_size( pCircle, dW, dH, bExplicit );
+		const bool bRaster2 = pCircle != NULL && hm_svg_rasterize( pCircle, 24, 12, &rgba2[ 0 ] );
+		const unsigned char* pCirclePx = &rgba2[ ( 6 * 24 + 12 ) * 4 ];
+		CHECK( bSize2 && dW == 24.0 && dH == 12.0 && bExplicit && bRaster2
+		       && pCirclePx[ 0 ] == 255 && pCirclePx[ 1 ] == 255 && pCirclePx[ 2 ] == 255 && pCirclePx[ 3 ] == 255 && rgba2[ 3 ] == 0,
+		       "svgcase an svg with width / height has that size; a white circle's centre is opaque white, its corner transparent" );
+		hm_svg_free( pCircle );
+		void* pLine = hm_svg_parse( "<svg viewBox='0 0 10 10'><path d='M0 5H10' stroke='#00ff00' stroke-width='2' fill='none'/></svg>" );
+		std::vector< unsigned char > rgba3( 20 * 20 * 4, 0 );
+		const bool bRaster3 = pLine != NULL && hm_svg_rasterize( pLine, 20, 20, &rgba3[ 0 ] );
+		const unsigned char* pS = &rgba3[ ( 10 * 20 + 5 ) * 4 ];
+		const unsigned char* pOff = &rgba3[ ( 2 * 20 + 5 ) * 4 ];
+		CHECK( bRaster3 && pS[ 0 ] == 0 && pS[ 1 ] == 255 && pS[ 2 ] == 0 && pS[ 3 ] == 255 && pOff[ 3 ] == 0,
+		       "svgcase a 2px stroke rasterized at 2x is 4 device px wide: its centre row is exact, far from it transparent" );
+		hm_svg_free( pLine );
+		void* pBad = hm_svg_parse( "not an svg" );
+		void* pEmpty = hm_svg_parse( "<svg xmlns='http://www.w3.org/2000/svg'></svg>" );
+		void* pSquare = hm_svg_parse( "<svg viewBox='0 0 4 4'><rect width='4' height='4'/></svg>" );
+		unsigned char ary[ 4 ] = { 9, 9, 9, 9 };
+		const bool bNone = pBad == NULL && pEmpty == NULL && !hm_svg_rasterize( NULL, 2, 2, ary )
+		                   && pSquare != NULL && !hm_svg_rasterize( pSquare, 0, 4, ary ) && !hm_svg_rasterize( pSquare, 4, 0, ary ) && ary[ 0 ] == 9;
+		hm_svg_free( pBad );
+		hm_svg_free( pEmpty );
+		hm_svg_free( pSquare );
+		hm_svg_free( NULL );
+		CHECK( bNone, "svgcase text that is not an svg, or an svg without a size, parses to nothing; a NULL handle or a 0 size rasterizes nothing" );
+		// the placement properties
+		const wchar_t* szCss = L".a { background-size: contain; } .b { background-size: 60%; }"
+			L" .c { background-size: 24rpx 24rpx; background-position: center; } .d { background-size: cover; background-position: left 10px; background-repeat: repeat-x; }"
+			L" .e { background: url(x.png) no-repeat; } .f { background: #ff0000; background-image: url(\"/image/pic_blue.png\"); background-position: 0 0; }"
+			L" .g { background-image: url(  '/image/pic_red.png'  ); background-size: 10px; background-position: top right; }"
+			L" .h { background-size: 100% auto; background-position: 50% 50%; background-repeat: repeat-y; } .i { background-image: url(/a.png); background: #00ff00; }";
+		const wchar_t* szTree = L"<view class=\"a\"/><view class=\"b\"/><view class=\"c\"/><view class=\"d\"/><view class=\"e\"/><view class=\"f\"/><view class=\"g\"/><view class=\"h\"/><view class=\"i\"/>";
+		hm_wxss_sheet sheet;
+		hm_css_node root;
+		hm_wxss_parse( szCss, sheet );
+		hm_wxml_parse( szTree, &root, hm_wxml_ctx() );
+		hm_wxss_ctx ctx;
+		ctx.m_dDesignWidth = 375.0;
+		ctx.m_dViewportH = 667.0;
+		const bool bComputed = hm_wxss_compute( sheet, &root, ctx );
+		hm_css_node* pA = _find_cls( &root, L"a" ); hm_css_node* pB = _find_cls( &root, L"b" );
+		hm_css_node* pNC = _find_cls( &root, L"c" ); hm_css_node* pD = _find_cls( &root, L"d" );
+		hm_css_node* pE = _find_cls( &root, L"e" ); hm_css_node* pF = _find_cls( &root, L"f" );
+		hm_css_node* pG = _find_cls( &root, L"g" ); hm_css_node* pH = _find_cls( &root, L"h" );
+		hm_css_node* pI = _find_cls( &root, L"i" );
+		const bool bStyles = pA && pB && pNC && pD && pE && pF && pG && pH && pI
+			&& pA->m_style.m_eBgSize == HM_CSS_BG_SIZE_CONTAIN && pA->m_style.m_eBgRepeat == HM_CSS_BG_TILE && pA->m_style.m_bgPos[ 0 ].IsPercent() && pA->m_style.m_bgPos[ 0 ].m_dValue == 0.0
+			&& pB->m_style.m_eBgSize == HM_CSS_BG_SIZE_LENGTHS && pB->m_style.m_bgSize[ 0 ].IsPercent() && pB->m_style.m_bgSize[ 0 ].m_dValue == 60.0 && pB->m_style.m_bgSize[ 1 ].IsAuto()
+			&& pNC->m_style.m_eBgSize == HM_CSS_BG_SIZE_LENGTHS && pNC->m_style.m_bgSize[ 0 ].IsPx() && pNC->m_style.m_bgSize[ 0 ].m_dValue == 12.0
+			&& pNC->m_style.m_bgPos[ 0 ].m_dValue == 50.0 && pNC->m_style.m_bgPos[ 1 ].m_dValue == 50.0
+			&& pD->m_style.m_eBgSize == HM_CSS_BG_SIZE_COVER && pD->m_style.m_bgPos[ 0 ].IsPercent() && pD->m_style.m_bgPos[ 0 ].m_dValue == 0.0
+			&& pD->m_style.m_bgPos[ 1 ].IsPx() && pD->m_style.m_bgPos[ 1 ].m_dValue == 10.0 && pD->m_style.m_eBgRepeat == HM_CSS_BG_TILE_X
+			&& pE->m_style.m_strBackgroundImage.empty()   // the shorthand with more behind the url: skipped, no picture
+			&& pF->m_style.m_bBackground && pF->m_style.m_strBackgroundImage == L"/image/pic_blue.png" && pF->m_style.m_bgPos[ 0 ].IsPx() && pF->m_style.m_bgPos[ 0 ].m_dValue == 0.0
+			&& pG->m_style.m_strBackgroundImage == L"/image/pic_red.png" && pG->m_style.m_bgSize[ 0 ].m_dValue == 10.0
+			&& pG->m_style.m_bgPos[ 0 ].m_dValue == 100.0 && pG->m_style.m_bgPos[ 1 ].m_dValue == 0.0
+			&& pH->m_style.m_bgSize[ 0 ].IsPercent() && pH->m_style.m_bgSize[ 0 ].m_dValue == 100.0 && pH->m_style.m_bgSize[ 1 ].IsAuto() && pH->m_style.m_eBgRepeat == HM_CSS_BG_TILE_Y
+			&& pI->m_style.m_bBackground && pI->m_style.m_strBackgroundImage.empty();   // the color shorthand resets the picture ( css )
+		CHECK( bComputed && bStyles, "svgcase background-size / position / repeat parsed: contain, a percentage, rpx lengths, cover; keywords folded ( center = 50%, top right = 0 / 100 ), 0 0 = px; url() quotes stripped; the shorthand with more than the url skipped, the color shorthand resets the picture" );
+		hm_css_style st;
+		std::vector< std::string > diags;
+		const bool bRound = hm_wxss_apply_declaration( L"background-size", L"round", ctx, st, &diags );
+		const bool bFour = hm_wxss_apply_declaration( L"background-position", L"3px 4px 5px", ctx, st, &diags );
+		const bool bShort = hm_wxss_apply_declaration( L"background", L"url(a.png) no-repeat", ctx, st, &diags );
+		CHECK( !bRound && !bFour && !bShort && diags.size() == 3, "svgcase background-size: round, a 4-value position and a shorthand with more than the url are skipped, each named in the diagnostics" );
+		hm_bg_fit fit = hm_wcmp_bgfit_of( pD->m_style );
+		hm_bg_fit fitDef = hm_wcmp_bgfit_of( hm_css_style() );
+		CHECK( fit.m_eSize == HM_BG_SIZE_COVER && !fit.IsStretch() && fit.m_bPosPct[ 0 ] == true && fit.m_dPos[ 0 ] == 0.0
+		       && fit.m_bPosPct[ 1 ] == false && fit.m_dPos[ 1 ] == 10.0 && fit.m_eRepeat == HM_BG_TILE_X
+		       && fitDef.m_eSize == HM_BG_SIZE_AUTO && fitDef.m_eRepeat == HM_BG_TILE && hm_bg_fit().IsStretch(),
+		       "svgcase the style's placement as the renderer takes it: cover, at the left, 10px down, repeat-x; an unstyled background picture is auto / repeat, a picture of a json skin stretches" );
+	}
 	// ---- position: fixed ( step 4-2b ): the viewport is its containing block,
 	// it is laid out in viewport coordinates, and it is neither in the flow nor
 	// in a scroll container's content extent ----
@@ -1797,6 +1950,7 @@ int wmain( int argc, wchar_t** argv ) {
 	hm_keel_obj* pKeelObjRoot = NULL;
 	const bool bRadiusPage = ( _tcsstr( szPage, _T( "rdtest" ) ) != NULL );
 	const bool bFixedPage = ( _tcsstr( szPage, _T( "fixedtest" ) ) != NULL );
+	const bool bSvgPage = ( _tcsstr( szPage, _T( "svgtest" ) ) != NULL );
 	if ( bRadiusPage ) {
 		// ---- border-radius through the loader chain, pixels read back. every
 		// specimen sits at a known place on the dark page; a corner the curve
@@ -2133,6 +2287,102 @@ int wmain( int argc, wchar_t** argv ) {
 			CHECK( bSizes, "isocase a component's own size rules reach its nodes, whatever its isolation" );
 		}
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_isotest.png" ) ), "isocase page painted to wcmp_isotest.png" );
+	} else if ( bSvgPage ) {
+		// ---- svg backgrounds through the loader chain ( the step before 4-3 ):
+		// every icon is the same red rounded square ( 24 x 24 viewBox, written
+		// without width / height ) placed by background-size / position on the
+		// dark page; the png specimens show a file picture under the same rules.
+		// the numbers are those measured in the devtools ----
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		const COLORREF clrPage = RGB( 0x20, 0x20, 0x20 ), clrRed = RGB( 0xff, 0x00, 0x00 ), clrBlue = RGB( 0x00, 0x00, 0xff ), clrDark = RGB( 0x00, 0x00, 0xc6 );
+		COLORREF clr = 0;
+		CHECK( _qro( pRoot, _T( "ic27" ), 0, 20, 20, 27, 27, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 13.5 ), rc.top + _px( 13.5 ), clr ) && clr == clrRed
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 4 ), rc.top + _px( 4 ), clr ) && clr == clrRed,
+		       "svgcase a 27 x 27 box, contain / center: the icon fills it, its own transparent margin shows the page, the inside is red" );
+		CHECK( _qro( pRoot, _T( "ic27b" ), 0, 200, 170, 27, 27, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 13.5 ), rc.top + _px( 13.5 ), clr ) && clr == clrRed,
+		       "svgcase the same svg used twice: both boxes draw it ( one resource, its picture cached per size )" );
+		CHECK( _qro( pRoot, _T( "icRect" ), 0, 20, 60, 60, 24, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 5 ), rc.top + _px( 12 ), clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 30 ), rc.top + _px( 12 ), clr ) && clr == clrRed
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 55 ), rc.top + _px( 12 ), clr ) && clr == clrPage,
+		       "svgcase contain / center in a 60 x 24 box: the 24 x 24 icon sits in the middle, the strips beside it show the page" );
+		CHECK( _qro( pRoot, _T( "ic60" ), 0, 20, 100, 50, 50, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 5 ), rc.top + _px( 5 ), clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 25 ), rc.top + _px( 25 ), clr ) && clr == clrRed
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 45 ), rc.top + _px( 25 ), clr ) && clr == clrPage,
+		       "svgcase background-size: 60% in a 50 x 50 box: a 30 x 30 icon centred, the rim the page" );
+		CHECK( _qro( pRoot, _T( "ic100" ), 0, 20, 170, 16, 16, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 8 ), rc.top + _px( 8 ), clr ) && clr == clrRed
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage,
+		       "svgcase background-size: 100% ( position 0 0 ): the icon fills the 16 x 16 box" );
+		CHECK( _qro( pRoot, _T( "icAuto" ), 0, 20, 200, 40, 20, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 3 ), rc.top + _px( 10 ), clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 20 ), rc.top + _px( 10 ), clr ) && clr == clrRed
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 37 ), rc.top + _px( 10 ), clr ) && clr == clrPage,
+		       "svgcase background-size: auto for an svg without width / height: contained ( 20 x 20 in a 40 x 20 box ), not its viewBox size tiled" );
+		CHECK( _qro( pRoot, _T( "icRpx" ), 0, _rpx( 100.0, W ), _rpx( 20.0, W ), _rpx( 40.0, W ), _rpx( 40.0, W ), rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( _rpx( 20.0, W ) ), rc.top + _px( _rpx( 20.0, W ) ), clr ) && clr == clrRed,
+		       "svgcase an rpx-sized icon box at this window width: drawn crisp at its size" );
+		// a file picture under the same rules ( the quoted url is the fix of an old gap )
+		CHECK( _qro( pRoot, _T( "pngQ" ), 0, 100, 100, 60, 60, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 30 ), rc.top + _px( 30 ), clr ) && clr == clrBlue
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 30 ), rc.top + _px( 58 ), clr ) && clr == clrBlue
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 58 ), rc.top + _px( 2 ), clr ) && clr == clrBlue,
+		       "svgcase a quoted file url draws ( 200 x 150 px = css px, auto + repeat: the top-left 60 x 60 of the picture, its bright part )" );
+		CHECK( _qro( pRoot, _T( "pngRep" ), 0, 100, 170, 70, 50, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 15 ), rc.top + _px( 2 ), clr ) && clr == clrBlue
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 15 ), rc.top + _px( 13 ), clr ) && clr == clrDark
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 15 ), rc.top + _px( 17 ), clr ) && clr == clrBlue
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 5 ), rc.top + _px( 13 ), clr ) && clr == clrDark
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 65 ), rc.top + _px( 47 ), clr ) && clr == clrBlue,
+		       "svgcase background-size: 20px with background-position: -10px -5px, repeat: the 20px tiles start at -10 / -5 ( the picture's dark lower third at each tile's bottom ), no phase alignment" );
+		CHECK( _qro( pRoot, _T( "pngContain" ), 0, 100, 240, 60, 30, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 5 ), rc.top + _px( 15 ), clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 30 ), rc.top + _px( 15 ), clr ) && clr == clrBlue
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 55 ), rc.top + _px( 15 ), clr ) && clr == clrPage,
+		       "svgcase contain / center / no-repeat of a file picture in a 60 x 30 box: 30 x 30 in the middle" );
+		CHECK( _qro( pRoot, _T( "zero" ), 0, 200, 20, 30, 30, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 15 ), rc.top + _px( 15 ), clr ) && clr == clrPage,
+		       "svgcase background-size: 0 draws nothing" );
+		CHECK( _qro( pRoot, _T( "imgSvg" ), 0, 200, 60, 30, 30, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 15 ), rc.top + _px( 15 ), clr ) && clr == clrPage,
+		       "svgcase an <image> with an svg data url draws nothing, as WeChat does not ( measured )" );
+		CHECK( _qro( pRoot, _T( "round60" ), 0, 200, 100, 50, 50, rc )
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 25 ), rc.top + _px( 25 ), clr ) && clr == clrRed
+		       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 12 ), rc.top + _px( 12 ), clr ) && clr == clrPage,
+		       "svgcase a round box ( 50% ) with a 60% icon: the icon inside the circle, the corner and the rim the page" );
+		// lllclient's real tab-bar icon ( a 2px stroke, rounded ), unselected and selected
+		{
+			const COLORREF clrGrey = RGB( 0x7A, 0x7E, 0x83 ), clrGreen = RGB( 0x07, 0xc1, 0x60 );
+			bool bRects = _qro( pRoot, _T( "tabN" ), 0, 200, 240, 27, 27, rc );
+			const RECT rcN = rc;
+			bRects = _qro( pRoot, _T( "tabH" ), 0, 240, 240, 27, 27, rc ) && bRects;
+			const RECT rcH = rc;
+			const int nInkN = _count_near( hWnd, pKeelObjRoot, rcN, clrPage, 0 ), nInkH = _count_near( hWnd, pKeelObjRoot, rcH, clrPage, 0 );
+			const int nGrey = _count_near( hWnd, pKeelObjRoot, rcN, clrGrey, 6 ), nGreenH = _count_near( hWnd, pKeelObjRoot, rcH, clrGreen, 6 ),
+			          nGreenN = _count_near( hWnd, pKeelObjRoot, rcN, clrGreen, 6 ), nGreyH = _count_near( hWnd, pKeelObjRoot, rcH, clrGrey, 6 );
+			CHECK( bRects && nInkN >= 0 && nInkH >= 0 && 41 * 41 - nInkN >= 100 && 41 * 41 - nInkH >= 100 && nGrey >= 40 && nGreenH >= 40 && nGreenN == 0 && nGreyH == 0,
+			       "svgcase lllclient's tab-bar icon, a 2px stroke at 27px: drawn in its own gray, the selected copy in its green, nothing of the other colour" );
+		}
+		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_svgtest.png" ) ), "svgcase page painted to wcmp_svgtest.png" );
+		// the window narrows: an rpx box changes its size, its picture is rasterized anew
+		::MoveWindow( hWnd, 100, 100, 750, 1200, FALSE );   // 500 x 800 logical
+		::GetClientRect( hWnd, &rcClient );
+		::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
+		_pump( hWnd );
+		{
+			const double r2 = ( rcClient.right / hm_layout_scale() ) / 750.0;
+			const double dRpx = floor( 40.0 * r2 + 1e-4 );
+			CHECK( _qro( pRoot, _T( "icRpx" ), 0, floor( 100.0 * r2 + 1e-4 ), floor( 20.0 * r2 + 1e-4 ), dRpx, dRpx, rc )
+			       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( dRpx / 2 ), rc.top + _px( dRpx / 2 ), clr ) && clr == clrRed
+			       && _qro( pRoot, _T( "ic27" ), 0, 20, 20, 27, 27, rc )
+			       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 13.5 ), rc.top + _px( 13.5 ), clr ) && clr == clrRed,
+			       "svgcase after the window narrowed the rpx box is smaller and its icon rasterized for the new size; the px box is as it was" );
+		}
 	} else {
 	// real fonts: only the boxes that do not depend on text metrics
 	CHECK( hm_keelobj_get_layout_rect( pRoot, 1000, &rc )   // 1000 = the page root ( first id )

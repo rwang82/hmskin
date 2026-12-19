@@ -18,6 +18,12 @@ hm_rs_rawres_pic::hm_rs_rawres_pic( const TCHAR* szPicPath )
 }
 
 //
+hm_rs_rawres_pic::hm_rs_rawres_pic()
+: m_pGPImage( NULL ) {
+	memset( &m_sizePic, 0, sizeof( SIZE ) );
+}
+
+//
 hm_rs_rawres_pic::~hm_rs_rawres_pic(){
 	freeGPImage();
 

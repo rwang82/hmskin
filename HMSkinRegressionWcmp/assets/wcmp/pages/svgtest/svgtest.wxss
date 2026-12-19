@@ -1,0 +1,17 @@
+.page { position: relative; width: 100%; height: 100%; background: #202020; }
+.ic { position: absolute; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='2' width='20' height='20' rx='4' fill='%23ff0000'/%3E%3C/svg%3E"); background-size: contain; background-repeat: no-repeat; background-position: center; }
+.ic27 { left: 20px; top: 20px; width: 27px; height: 27px; }
+.ic27b { left: 200px; top: 170px; width: 27px; height: 27px; }
+.icRect { left: 20px; top: 60px; width: 60px; height: 24px; }
+.ic60 { left: 20px; top: 100px; width: 50px; height: 50px; background-size: 60%; }
+.ic100 { left: 20px; top: 170px; width: 16px; height: 16px; background-size: 100%; background-position: 0 0; }
+.icAuto { left: 20px; top: 200px; width: 40px; height: 20px; background-size: auto; }
+.icRpx { left: 100rpx; top: 20rpx; width: 40rpx; height: 40rpx; }
+.pngQ { position: absolute; left: 100px; top: 100px; width: 60px; height: 60px; background-image: url("/image/pic_blue.png"); }
+.pngRep { position: absolute; left: 100px; top: 170px; width: 70px; height: 50px; background-image: url(/image/pic_blue.png); background-size: 20px 20px; background-position: -10px -5px; }
+.pngContain { position: absolute; left: 100px; top: 240px; width: 60px; height: 30px; background-image: url(/image/pic_blue.png); background-size: contain; background-position: center; background-repeat: no-repeat; }
+.zero { position: absolute; left: 200px; top: 20px; width: 30px; height: 30px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='2' width='20' height='20' rx='4' fill='%23ff0000'/%3E%3C/svg%3E"); background-size: 0; background-repeat: no-repeat; }
+.imgSvg { position: absolute; left: 200px; top: 60px; width: 30px; height: 30px; }
+.round60 { position: absolute; left: 200px; top: 100px; width: 50px; height: 50px; border-radius: 50%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='2' width='20' height='20' rx='4' fill='%23ff0000'/%3E%3C/svg%3E"); background-size: 60%; background-repeat: no-repeat; background-position: center; }
+.tabN { position: absolute; left: 200px; top: 240px; width: 27px; height: 27px; background-size: contain; background-repeat: no-repeat; background-position: center; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237A7E83' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M9 17V7h4a3 3 0 0 1 0 6H9'/%3E%3C/svg%3E"); }
+.tabH { position: absolute; left: 240px; top: 240px; width: 27px; height: 27px; background-size: contain; background-repeat: no-repeat; background-position: center; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2307c160' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M9 17V7h4a3 3 0 0 1 0 6H9'/%3E%3C/svg%3E"); }

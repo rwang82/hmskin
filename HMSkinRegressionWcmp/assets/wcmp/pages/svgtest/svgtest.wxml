@@ -1,0 +1,18 @@
+<!--svgtest.wxml - svg background icons and file pictures placed by background-size / background-position / background-repeat on a dark page ( the step before custom-tab-bar, doc/WCMP.md 8.6 )-->
+<view class="page">
+  <view class="ic ic27"/>
+  <view class="ic ic27b"/>
+  <view class="ic icRect"/>
+  <view class="ic ic60"/>
+  <view class="ic ic100"/>
+  <view class="ic icAuto"/>
+  <view class="ic icRpx"/>
+  <view class="pngQ"/>
+  <view class="pngRep"/>
+  <view class="pngContain"/>
+  <view class="zero"/>
+  <image class="imgSvg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='2' width='20' height='20' rx='4' fill='%23ff0000'/%3E%3C/svg%3E"/>
+  <view class="round60"/>
+  <view class="tabN"/>
+  <view class="tabH"/>
+</view>

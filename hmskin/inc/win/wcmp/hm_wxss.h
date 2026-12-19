@@ -59,6 +59,8 @@ enum HM_CSS_BOX_SIZING { HM_CSS_CONTENT_BOX = 0, HM_CSS_BORDER_BOX };
 enum HM_CSS_OVERFLOW { HM_CSS_OVERFLOW_VISIBLE = 0, HM_CSS_OVERFLOW_HIDDEN, HM_CSS_OVERFLOW_SCROLL };
 enum HM_CSS_WHITE_SPACE { HM_CSS_WHITE_SPACE_NORMAL = 0, HM_CSS_WHITE_SPACE_NOWRAP };
 enum HM_CSS_TEXT_ALIGN { HM_CSS_TEXT_ALIGN_LEFT = 0, HM_CSS_TEXT_ALIGN_CENTER, HM_CSS_TEXT_ALIGN_RIGHT };
+enum HM_CSS_BG_SIZE { HM_CSS_BG_SIZE_AUTO = 0, HM_CSS_BG_SIZE_CONTAIN, HM_CSS_BG_SIZE_COVER, HM_CSS_BG_SIZE_LENGTHS };
+enum HM_CSS_BG_REPEAT { HM_CSS_BG_TILE = 0, HM_CSS_BG_TILE_NO, HM_CSS_BG_TILE_X, HM_CSS_BG_TILE_Y };
 
 // computed style. text properties inherit; everything else resets to the
 // defaults below. visual-only values ( radius / shadow / opacity ) are kept
@@ -88,6 +90,14 @@ struct HMLIB_API hm_css_style {
 	COLORREF m_clrBackground;
 	bool m_bBackground;
 	hm_wxss_string m_strBackgroundImage;   // url( ... ) payload, empty = none
+	// how the background picture is placed ( the renderer resolves it against the box ):
+	// size auto / contain / cover / lengths ( the second defaults to auto = by proportion );
+	// position x / y as a percentage of the free room or logical px ( keywords are folded );
+	// repeat
+	HM_CSS_BG_SIZE m_eBgSize;
+	hm_css_len m_bgSize[ 2 ];
+	hm_css_len m_bgPos[ 2 ];
+	HM_CSS_BG_REPEAT m_eBgRepeat;
 	hm_css_len m_radius[ 4];               // border-radius: top-left, top-right, bottom-right, bottom-left ( px, or % of the box )
 	bool HasRadius() const {
 		for ( int i = 0; i < 4; ++i ) {

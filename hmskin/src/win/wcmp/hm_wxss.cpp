@@ -45,6 +45,10 @@ void hm_css_style::Reset() {
 	m_clrText = RGB( 0, 0, 0 );
 	m_clrBackground = RGB( 0, 0, 0 );
 	m_bBackground = false;
+	m_eBgSize = HM_CSS_BG_SIZE_AUTO;
+	m_bgSize[ 0 ] = m_bgSize[ 1 ] = hm_css_len::Auto();
+	m_bgPos[ 0 ] = m_bgPos[ 1 ] = hm_css_len::Pct( 0 );
+	m_eBgRepeat = HM_CSS_BG_TILE;
 	m_dOpacity = 1.0;
 	m_mapVars.clear();
 }
@@ -610,6 +614,128 @@ static hm_wxss_string _Lower( const hm_wxss_string& s ) {
 	return r;
 }
 
+// the picture a background value names: "url( ... )" with its quotes off. empty
+// = none, or more than a url follows it in a shorthand ( not supported: a
+// closing bracket, or - unquoted - a blank, which an svg data url has inside )
+static hm_wxss_string _UrlPayload( const hm_wxss_string& value ) {
+	if ( value.size() < 6 || value.compare( 0, 4, _T("url(") ) != 0 || value[ value.size() - 1 ] != _T(')') )
+		return hm_wxss_string();
+	hm_wxss_string r = value.substr( 4, value.size() - 5 );
+	_Trim( r );
+	bool bQuoted = false;
+	if ( r.size() >= 2 && ( r[ 0 ] == _T('"') || r[ 0 ] == _T('\'') ) && r[ r.size() - 1 ] == r[ 0 ] ) {
+		r = r.substr( 1, r.size() - 2 );
+		_Trim( r );
+		bQuoted = true;
+	}
+	if ( r.empty() || r.find( _T(')') ) != hm_wxss_string::npos )
+		return hm_wxss_string();
+	if ( !bQuoted && r.find_first_of( _T(" \t") ) != hm_wxss_string::npos )
+		return hm_wxss_string();
+	return r;
+}
+
+// what the background shorthand resets when it does not name them
+static void _ResetBgFit( hm_css_style& style ) {
+	style.m_eBgSize = HM_CSS_BG_SIZE_AUTO;
+	style.m_bgSize[ 0 ] = style.m_bgSize[ 1 ] = hm_css_len::Auto();
+	style.m_bgPos[ 0 ] = style.m_bgPos[ 1 ] = hm_css_len::Pct( 0 );
+	style.m_eBgRepeat = HM_CSS_BG_TILE;
+}
+
+// background-size: contain | cover | auto | <length> | <percentage>, once or twice
+static bool _ParseBgSize( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_style& style ) {
+	if ( value == _T("contain") ) {
+		style.m_eBgSize = HM_CSS_BG_SIZE_CONTAIN;
+		return true;
+	}
+	if ( value == _T("cover") ) {
+		style.m_eBgSize = HM_CSS_BG_SIZE_COVER;
+		return true;
+	}
+	std::vector< hm_wxss_string > parts;
+	_SplitTopLevel( value, _T(' '), parts );
+	if ( parts.empty() || parts.size() > 2 )
+		return false;
+	hm_css_len lens[ 2 ];
+	for ( size_t i = 0; i < parts.size(); ++i ) {
+		if ( parts[ i ] == _T("auto") )
+			lens[ i ] = hm_css_len::Auto();
+		else if ( !hm_wxss_parse_len( parts[ i ], ctx, lens[ i ] ) || lens[ i ].IsAuto() )
+			return false;
+	}
+	style.m_bgSize[ 0 ] = lens[ 0 ];
+	style.m_bgSize[ 1 ] = ( parts.size() > 1 ) ? lens[ 1 ] : hm_css_len::Auto();
+	style.m_eBgSize = ( style.m_bgSize[ 0 ].IsAuto() && style.m_bgSize[ 1 ].IsAuto() ) ? HM_CSS_BG_SIZE_AUTO : HM_CSS_BG_SIZE_LENGTHS;
+	return true;
+}
+
+// background-position: one or two values, a keyword being the percentage it
+// stands for ( center 50 %, right / bottom 100 % ); one value leaves the other
+// axis centred
+static bool _ParseBgPos( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_style& style ) {
+	std::vector< hm_wxss_string > parts;
+	_SplitTopLevel( value, _T(' '), parts );
+	if ( parts.empty() || parts.size() > 2 )
+		return false;
+	hm_css_len lens[ 2 ];
+	int nAxis[ 2 ] = { 0, 0 };   // 1 = x only ( left / right ), 2 = y only ( top / bottom )
+	for ( size_t i = 0; i < parts.size(); ++i ) {
+		const hm_wxss_string& p = parts[ i ];
+		if ( p == _T("left") ) {
+			lens[ i ] = hm_css_len::Pct( 0 );
+			nAxis[ i ] = 1;
+		} else if ( p == _T("right") ) {
+			lens[ i ] = hm_css_len::Pct( 100 );
+			nAxis[ i ] = 1;
+		} else if ( p == _T("center") ) {
+			lens[ i ] = hm_css_len::Pct( 50 );
+		} else if ( p == _T("top") ) {
+			lens[ i ] = hm_css_len::Pct( 0 );
+			nAxis[ i ] = 2;
+		} else if ( p == _T("bottom") ) {
+			lens[ i ] = hm_css_len::Pct( 100 );
+			nAxis[ i ] = 2;
+		} else if ( !hm_wxss_parse_len( p, ctx, lens[ i ] ) || lens[ i ].IsAuto() ) {
+			return false;
+		}
+	}
+	if ( parts.size() == 1 ) {
+		if ( nAxis[ 0 ] == 2 ) {
+			style.m_bgPos[ 0 ] = hm_css_len::Pct( 50 );
+			style.m_bgPos[ 1 ] = lens[ 0 ];
+		} else {
+			style.m_bgPos[ 0 ] = lens[ 0 ];
+			style.m_bgPos[ 1 ] = hm_css_len::Pct( 50 );
+		}
+		return true;
+	}
+	if ( nAxis[ 0 ] == 2 && nAxis[ 1 ] == 1 ) {   // "top left": keyword pairs may come in either order
+		style.m_bgPos[ 0 ] = lens[ 1 ];
+		style.m_bgPos[ 1 ] = lens[ 0 ];
+		return true;
+	}
+	if ( nAxis[ 0 ] == 2 || nAxis[ 1 ] == 1 )
+		return false;
+	style.m_bgPos[ 0 ] = lens[ 0 ];
+	style.m_bgPos[ 1 ] = lens[ 1 ];
+	return true;
+}
+
+static bool _ParseBgRepeat( const hm_wxss_string& value, HM_CSS_BG_REPEAT& eRepeat ) {
+	if ( value == _T("repeat") )
+		eRepeat = HM_CSS_BG_TILE;
+	else if ( value == _T("no-repeat") )
+		eRepeat = HM_CSS_BG_TILE_NO;
+	else if ( value == _T("repeat-x") )
+		eRepeat = HM_CSS_BG_TILE_X;
+	else if ( value == _T("repeat-y") )
+		eRepeat = HM_CSS_BG_TILE_Y;
+	else
+		return false;
+	return true;
+}
+
 bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const hm_wxss_string& strValue,
                                            const hm_wxss_ctx& ctx, hm_css_style& style,
                                            std::vector< std::string>* pDiagnostics ) {
@@ -788,27 +914,44 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 	} else if ( name == _T("color") ) {
 		bOk = hm_wxss_parse_color( value, style.m_clrText );
 	} else if ( name == _T("background") || name == _T("background-color") ) {
+		// the shorthand resets the picture and its placement, the color does not
+		const bool bShorthand = ( name == _T("background") );
 		if ( value == _T("transparent") ) {
 			style.m_bBackground = false;
-			if ( name == _T("background") )
+			if ( bShorthand ) {
 				style.m_strBackgroundImage.clear();
-		} else if ( value.size() > 4 && value.compare( 0, 4, _T("url(") ) == 0 ) {
-			style.m_strBackgroundImage = value.substr( 4, value.size() - 5 );
+				_ResetBgFit( style );
+			}
+		} else if ( value.compare( 0, 4, _T("url(") ) == 0 ) {
+			style.m_strBackgroundImage = _UrlPayload( value );
+			_ResetBgFit( style );
+			bOk = !style.m_strBackgroundImage.empty();   // a shorthand with more behind the url: not supported
 		} else {
 			COLORREF clr = 0;
 			bOk = hm_wxss_parse_color( value, clr );
 			if ( bOk ) {
 				style.m_clrBackground = clr;
 				style.m_bBackground = true;
+				if ( bShorthand ) {
+					style.m_strBackgroundImage.clear();
+					_ResetBgFit( style );
+				}
 			}
 		}
 	} else if ( name == _T("background-image") ) {
 		if ( value == _T("none") )
 			style.m_strBackgroundImage.clear();
-		else if ( value.size() > 4 && value.compare( 0, 4, _T("url(") ) == 0 )
-			style.m_strBackgroundImage = value.substr( 4, value.size() - 5 );
-		else
+		else if ( value.compare( 0, 4, _T("url(") ) == 0 ) {
+			style.m_strBackgroundImage = _UrlPayload( value );
+			bOk = !style.m_strBackgroundImage.empty();
+		} else
 			bOk = false;
+	} else if ( name == _T("background-size") ) {
+		bOk = _ParseBgSize( value, ctx, style );
+	} else if ( name == _T("background-position") ) {
+		bOk = _ParseBgPos( value, ctx, style );
+	} else if ( name == _T("background-repeat") ) {
+		bOk = _ParseBgRepeat( value, style.m_eBgRepeat );
 	} else if ( name == _T("border-radius") ) {
 		// 1 - 4 values spread the css way: all; tl / br + tr / bl; tl, tr / bl, br; tl tr br bl
 		std::vector< hm_wxss_string > parts;
@@ -827,8 +970,7 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		bOk = _ParseNumber( value, style.m_dOpacity );
 	} else if ( name == _T("box-shadow") ) {
 		style.m_strBoxShadow = value;   // rendering only ( step 2 )
-	} else if ( name == _T("font-family") || name == _T("background-size") || name == _T("background-repeat")
-	            || name == _T("background-position") || name == _T("transition") || name == _T("animation")
+	} else if ( name == _T("font-family") || name == _T("transition") || name == _T("animation")
 	            || name == _T("transform") || name == _T("-webkit-mask") || name == _T("mask") || name == _T("mask-size")
 	            || name == _T("border") || name == _T("animation-fill-mode") || name == _T("animation-iteration-count") ) {
 		// known, not part of the layout: accepted silently ( kept out of the diagnostics )

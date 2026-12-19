@@ -33,6 +33,31 @@ struct hm_box_radius {
 	}
 };
 
+// how a css background picture fills its box ( background-size / position /
+// repeat ). the lengths are LOGICAL px, or a percentage of the box's width /
+// height ( size ) or of the room the tile leaves ( position ); whoever draws
+// resolves them. STRETCH = no placement asked for: the picture fills the box
+enum HM_BG_SIZE { HM_BG_SIZE_STRETCH = 0, HM_BG_SIZE_AUTO, HM_BG_SIZE_CONTAIN, HM_BG_SIZE_COVER, HM_BG_SIZE_LENGTHS };
+enum HM_BG_REPEAT { HM_BG_TILE = 0, HM_BG_TILE_NO, HM_BG_TILE_X, HM_BG_TILE_Y };
+struct hm_bg_fit {
+	HM_BG_SIZE m_eSize;
+	bool m_bSizePct[ 2 ];      // x / y; else logical px. m_dSize < 0 = auto ( by the picture's proportion )
+	double m_dSize[ 2 ];
+	bool m_bPosPct[ 2 ];
+	double m_dPos[ 2 ];
+	HM_BG_REPEAT m_eRepeat;
+	hm_bg_fit() : m_eSize( HM_BG_SIZE_STRETCH ), m_eRepeat( HM_BG_TILE ) {
+		for ( int i = 0; i < 2; ++i ) {
+			m_bSizePct[ i ] = false;
+			m_dSize[ i ] = -1.0;
+			m_bPosPct[ i ] = true;
+			m_dPos[ i ] = 0.0;
+		}
+	}
+	bool IsStretch() const { return m_eSize == HM_BG_SIZE_STRETCH; }
+	bool IsSizeAuto( int i ) const { return m_dSize[ i ] < 0.0; }
+};
+
 class HMLIB_API hm_ps_drawtool_i {
 public:
 	hm_ps_drawtool_i(){};

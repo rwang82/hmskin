@@ -1280,6 +1280,7 @@ bool hm_wmp_display_loader::_fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor
 			} else if ( showobj.m_eType == hm_wcmp_showobj::PIC ) {
 				hm_rs_uires_pic* pPic = new hm_rs_uires_pic( showobj.m_uRawId );
 				pPic->setRadius( showobj.m_radius );
+				pPic->setBgFit( showobj.m_bgfit );   // a background picture's placement; an <image> stretches
 				pUIRes = pPic;
 			} else {
 				hm_uires_text_data textData;

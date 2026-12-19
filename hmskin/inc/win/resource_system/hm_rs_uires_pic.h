@@ -25,6 +25,10 @@ public:
 	void setRadius( const hm_box_radius& radius ) { m_radius = radius; }
 	const hm_box_radius& getRadius() const { return m_radius; }
 
+	// how the picture fills the box as a css background ( background-size /
+	// position / repeat ); unset = stretched to the box ( json skins, an <image> )
+	void setBgFit( const hm_bg_fit& fit ) { m_bgfit = fit; }
+
 	// 
 public:
 	hm_rs_rawres_pic* getRawResPic();
@@ -40,6 +44,10 @@ protected:
 	bool calcRectR( const RECT& rcRef, RECT& rcOut );
 	bool calcRectC( const RECT& rcRef, RECT& rcOut );
 
+private:
+	// the picture placed and tiled as hm_bg_fit says over rcCanvas ( device px )
+	void _showBackground( HDC hDC, const RECT& rcCanvas, hm_ps_drawtool_i* pDrawTool, hm_rs_rawres_pic* pRawResPic );
+
 public:
 	// specify which part of the picture
 	RECT m_rcSelect;
@@ -49,6 +57,7 @@ public:
 	unsigned int m_ufixT;
 	unsigned int m_ufixR;
 	unsigned int m_ufixB;
+	hm_bg_fit m_bgfit;
 
 private:
 	hm_rs_rawres_pic* m_pRawResPic;

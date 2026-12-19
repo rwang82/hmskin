@@ -15,7 +15,9 @@
 #include "win\frame\hm_layout_obj.h"
 #include "win\paint_system\hm_ps_drawtool_i.h"
 #include "win\resource_system\hm_rs_rawres_base.h"
+#include "win\resource_system\hm_rs_rawres_svg.h"
 #include <set>
+#include <string>
 
 //////////////////////////////////////////////////////////////////////////
 // the page root's decoder = the document
@@ -113,13 +115,34 @@ static hm_wmp_loader_depot& _Depot() {
 
 //////////////////////////////////////////////////////////////////////////
 // resources
-static void _CreatePic( hm_wcmp_doc& doc, const hm_wxss_string& strSrc ) {
+// the raw id of what a url names: an inline svg's text is decoded into
+// pstrSvg ( then the id is the svg's ), a file's path is resolved against the
+// document. 0 = nothing to draw: not on disk, a data binding, or a data: url
+// WeChat does not draw either ( an <image> never shows an svg - measured )
+static unsigned int _PicIdOf( hm_wcmp_doc& doc, const hm_wxss_string& strUrl, std::string* pstrSvg, bool bSvgAllowed ) {
+	std::string strSvg;
+	const HM_WCMP_DATAURI eUri = hm_wcmp_data_uri( strUrl.c_str(), &strSvg );
+	if ( eUri != HM_WCMP_DATAURI_NONE ) {
+		if ( eUri != HM_WCMP_DATAURI_SVG || !bSvgAllowed )
+			return 0;
+		if ( pstrSvg )
+			*pstrSvg = strSvg;
+		return hm_wcmp_svg_id( strSvg );
+	}
+	return hm_wcmp_pic_id( doc.resolvePath( strUrl ).c_str() );   // 0 = not on disk ( data bindings )
+}
+
+static void _CreatePic( hm_wcmp_doc& doc, const hm_wxss_string& strSrc, bool bSvgAllowed ) {
 	if ( strSrc.empty() )
 		return;
-	hm_wxss_string strPath = doc.resolvePath( strSrc );
-	unsigned int uIdPic = hm_wcmp_pic_id( strPath.c_str() );   // 0 = not on disk ( data bindings, data: urls )
-	if ( uIdPic && !RAWPICFACTORY_INSTANCE->getObj( uIdPic ) )
-		RAWPICFACTORY_INSTANCE->createObj< hm_rs_rawres_pic, const TCHAR* >( uIdPic, strPath.c_str() );
+	std::string strSvg;
+	const unsigned int uIdPic = _PicIdOf( doc, strSrc, &strSvg, bSvgAllowed );
+	if ( !uIdPic || RAWPICFACTORY_INSTANCE->getObj( uIdPic ) )
+		return;
+	if ( !strSvg.empty() )
+		RAWPICFACTORY_INSTANCE->createObj< hm_rs_rawres_svg, const std::string& >( uIdPic, strSvg );
+	else
+		RAWPICFACTORY_INSTANCE->createObj< hm_rs_rawres_pic, const TCHAR* >( uIdPic, doc.resolvePath( strSrc ).c_str() );
 }
 
 bool HMLIB_API hm_wcmp_sync_pics( hm_wcmp_doc& doc ) {
@@ -128,9 +151,9 @@ bool HMLIB_API hm_wcmp_sync_pics( hm_wcmp_doc& doc ) {
 		if ( pNode->m_bLoopTpl )
 			continue;   // never rendered: only its clones are
 		if ( !pNode->m_style.m_strBackgroundImage.empty() )
-			_CreatePic( doc, pNode->m_style.m_strBackgroundImage );
+			_CreatePic( doc, pNode->m_style.m_strBackgroundImage, true );
 		if ( pNode->m_strTag == _T( "image" ) )
-			_CreatePic( doc, pNode->m_strSrc );
+			_CreatePic( doc, pNode->m_strSrc, false );
 	}
 	return true;
 }
@@ -237,6 +260,29 @@ HMLIB_API hm_box_radius hm_wcmp_radius_of( const hm_css_style& s ) {
 	return r;
 }
 
+// how the style places its background picture ( hm_rs_uires_pic::setBgFit )
+HMLIB_API hm_bg_fit hm_wcmp_bgfit_of( const hm_css_style& s ) {
+	hm_bg_fit fit;
+	switch ( s.m_eBgSize ) {
+	case HM_CSS_BG_SIZE_AUTO:     fit.m_eSize = HM_BG_SIZE_AUTO; break;
+	case HM_CSS_BG_SIZE_CONTAIN:  fit.m_eSize = HM_BG_SIZE_CONTAIN; break;
+	case HM_CSS_BG_SIZE_COVER:    fit.m_eSize = HM_BG_SIZE_COVER; break;
+	default:                      fit.m_eSize = HM_BG_SIZE_LENGTHS; break;
+	}
+	for ( int i = 0; i < 2; ++i ) {
+		if ( !s.m_bgSize[ i ].IsAuto() ) {
+			fit.m_bSizePct[ i ] = s.m_bgSize[ i ].IsPercent();
+			fit.m_dSize[ i ] = s.m_bgSize[ i ].m_dValue;
+		}
+		if ( !s.m_bgPos[ i ].IsAuto() ) {
+			fit.m_bPosPct[ i ] = s.m_bgPos[ i ].IsPercent();
+			fit.m_dPos[ i ] = s.m_bgPos[ i ].m_dValue;
+		}
+	}
+	fit.m_eRepeat = (HM_BG_REPEAT)s.m_eBgRepeat;   // the same order
+	return fit;
+}
+
 static void _PushShowObj( std::vector< hm_wcmp_showobj >& showobjs, hm_wcmp_showobj::TYPE eType, unsigned int uRawId ) {
 	hm_wcmp_showobj so;
 	so.m_eType = eType;
@@ -255,9 +301,9 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 	const hm_box_radius radius = hm_wcmp_radius_of( s );   // the background's and the picture's corners
 	unsigned int uPicBg = 0, uPic = 0;
 	if ( !s.m_strBackgroundImage.empty() )   // "background: url(..)" alone sets no color flag
-		uPicBg = hm_wcmp_pic_id( doc.resolvePath( s.m_strBackgroundImage ).c_str() );   // 0 = not on disk
+		uPicBg = _PicIdOf( doc, s.m_strBackgroundImage, NULL, true );   // 0 = not on disk
 	if ( pNode->m_strTag == _T( "image" ) && !pNode->m_strSrc.empty() )
-		uPic = hm_wcmp_pic_id( doc.resolvePath( pNode->m_strSrc ).c_str() );
+		uPic = _PicIdOf( doc, pNode->m_strSrc, NULL, false );
 	if ( s.m_bBackground ) {   // css: the colour lies under the picture
 		_PushShowObj( showobjs, hm_wcmp_showobj::COLOR, hm_wcmp_color_id( s.m_clrBackground ) );
 		showobjs.back().m_radius = radius;
@@ -265,6 +311,7 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 	if ( uPicBg ) {
 		_PushShowObj( showobjs, hm_wcmp_showobj::PIC, uPicBg );
 		showobjs.back().m_radius = radius;
+		showobjs.back().m_bgfit = hm_wcmp_bgfit_of( s );
 	}
 	if ( uPic ) {
 		_PushShowObj( showobjs, hm_wcmp_showobj::PIC, uPic );

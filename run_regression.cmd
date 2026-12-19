@@ -112,6 +112,18 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 
+rem the svg background specimens page: inline svg icons placed by
+rem background-size / position / repeat, file pictures under the same rules
+rem ( the step before custom-tab-bar, doc/WCMP.md 8.6 )
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\svgtest\svgtest.wxml > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
 rem the parking page on the devices the host names BEFORE the page has a
 rem window ( step 4: the first frame already follows the device )
 pushd "%OUTDIR%"

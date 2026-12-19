@@ -1,0 +1,8 @@
+{
+  "navTitle": "车位列表",
+  "activeType": 0,
+  "newSpotId": "3",
+  "isLoading": false,
+  "hasMore": false,
+  "parkingList": []
+}

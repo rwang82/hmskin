@@ -6,7 +6,8 @@ rem optional arguments:
 rem a page name under wcmp\pages ( "btntest" ), seconds until the window
 rem closes by itself, and --device ios|android|windows ( step 4: the device
 rem the page believes it runs on - status bar, safe area, the room
-rem WeChat's capsule takes; the capsule itself is never drawn ). the exe is built by run_regression.cmd (
+rem WeChat's capsule takes; the capsule itself is never drawn ), and --sample <file>
+rem ( the page's data instead of <page>.sample.json, e.g. an empty list ). the exe is built by run_regression.cmd (
 rem Release ARM64 ); the events the page fires are echoed on this console.
 setlocal
 set "OUTDIR=%~dp0..\ARM64\Release"

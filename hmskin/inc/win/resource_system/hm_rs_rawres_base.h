@@ -34,14 +34,21 @@ public:
 	const TCHAR* getPicPath() { return m_strPicPath.c_str(); }
 	Gdiplus::Image* getGPImage();
 	void freeGPImage();
-	void fetchSize( SIZE& sizePic );
+	virtual void fetchSize( SIZE& sizePic );
+	// a picture that exists per size ( a rasterized svg ): true = getGPImage()
+	// now is exactly nW x nH device px. a file picture is never that
+	virtual bool prepare( int nW, int nH ) { return false; }
+	// false = the picture has no size of its own a css could use, only its
+	// proportion ( an svg written without width / height )
+	virtual bool hasIntrinsicSize() { return true; }
 
 	// interface of hm_cmn_refcnt
 protected:
 	virtual void doFirstRef( refres_id_type rrId );
 	virtual void doFinalRelase( refres_id_type rrId );
-	
+
 protected:
+	hm_rs_rawres_pic();   // nothing to load from disk: the derived picture prepares itself
 #pragma warning(push)
 #pragma warning(disable:4251)
 	string_type m_strPicPath;

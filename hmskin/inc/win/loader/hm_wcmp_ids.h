@@ -1,6 +1,7 @@
 #ifndef __HM_WCMP_IDS_H__
 #define __HM_WCMP_IDS_H__
 #include <windows.h>
+#include <string>
 #include "hmskin.h"
 
 // id conventions of a page skin. the JSON document names every id; a page
@@ -20,6 +21,19 @@
 #define HM_WCMP_RAWID_FONT_BASE ( 0x03000000u ) // | 24-bit hash of face|px|bold
 #define HM_WCMP_RAWID_COLOR_BASE ( 0x01000000u ) // | COLORREF
 #define HM_WCMP_RAWID_PIC_BASE ( 0x02000000u )   // | 24-bit hash of the path
+#define HM_WCMP_RAWID_SVG_BASE ( 0x04000000u )   // | 24-bit hash of the svg text
+
+// what a url() names: a file ( or a data binding ), or the picture itself -
+// an inline svg, the way a mini-program carries its icons
+enum HM_WCMP_DATAURI {
+	HM_WCMP_DATAURI_NONE = 0,
+	HM_WCMP_DATAURI_SVG,
+	HM_WCMP_DATAURI_UNSUPPORTED    // another data: url ( base64, another media type )
+};
+// decodes an svg data url to utf-8 text ( pstrUtf8 may be NULL: then only
+// the kind is asked ); quotes around the url are tolerated
+HMLIB_API HM_WCMP_DATAURI hm_wcmp_data_uri( const TCHAR* szUrl, std::string* pstrUtf8 );
+HMLIB_API unsigned int hm_wcmp_svg_id( const std::string& strSvgUtf8 );
 
 // an element's keelobj and its surface WMP share the number ( hm_css_node::m_uId )
 inline unsigned int hm_wcmp_surface_id( unsigned int uNodeId ) {
