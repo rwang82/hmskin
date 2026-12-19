@@ -62,10 +62,24 @@ enum HM_CSS_WHITE_SPACE { HM_CSS_WHITE_SPACE_NORMAL = 0, HM_CSS_WHITE_SPACE_NOWR
 enum HM_CSS_TEXT_ALIGN { HM_CSS_TEXT_ALIGN_LEFT = 0, HM_CSS_TEXT_ALIGN_CENTER, HM_CSS_TEXT_ALIGN_RIGHT };
 enum HM_CSS_BG_SIZE { HM_CSS_BG_SIZE_AUTO = 0, HM_CSS_BG_SIZE_CONTAIN, HM_CSS_BG_SIZE_COVER, HM_CSS_BG_SIZE_LENGTHS };
 enum HM_CSS_BG_REPEAT { HM_CSS_BG_TILE = 0, HM_CSS_BG_TILE_NO, HM_CSS_BG_TILE_X, HM_CSS_BG_TILE_Y };
+enum HM_CSS_VISIBILITY { HM_CSS_VISIBILITY_VISIBLE = 0, HM_CSS_VISIBILITY_HIDDEN };
+
+// transform as written: translate( x [, y] ) / translateX / translateY only (
+// step 4-4 ) - lengths, or percentages of the node's own border box ( resolved
+// where the rect is written ); m_x / m_y auto = none. a function the engine
+// cannot apply BEFORE the translate ( rotate, skew, matrix ) would turn its
+// vector: m_bUnsupported = nothing of the declaration applies. one after it
+// ( scale ) is ignored
+struct HMLIB_API hm_css_transform {
+	hm_css_len m_x, m_y;
+	bool m_bUnsupported;
+	hm_css_transform() : m_bUnsupported( false ) {}
+};
 
 // computed style. text properties inherit; everything else resets to the
-// defaults below. visual-only values ( radius / shadow / opacity ) are kept
-// for the renderer of step 2, the layout engine ignores them.
+// defaults below. visual-only values ( radius / the background's placement /
+// opacity / transform / visibility / pointer-events ) are kept for the
+// renderer, the layout engine ignores them.
 struct HMLIB_API hm_css_style {
 	HM_CSS_DISPLAY m_eDisplay;
 	HM_CSS_FLEX_DIR m_eFlexDirection;
@@ -108,6 +122,9 @@ struct HMLIB_API hm_css_style {
 		return false;
 	}
 	double m_dOpacity;
+	hm_css_transform m_transform;
+	HM_CSS_VISIBILITY m_eVisibility;
+	bool m_bNoPointerEvents;               // pointer-events: none
 	hm_wxss_string m_strBoxShadow;
 	hm_wxss_var_map m_mapVars;            // custom properties visible at this node ( own + inherited )
 
@@ -173,6 +190,8 @@ public:
 	bool m_bHidden;                       // wx:if not taken / hidden
 	bool m_bDisabled;                     // a control's disabled attribute
 	bool m_bNoTap;                        // a disabled button / checkbox / radio / switch: the tap ends on it
+	bool m_bNoPaint;                      // css opacity 0 / visibility hidden ( or under such an ancestor ): not painted, the layout kept
+	bool m_bNoHit;                        // css visibility hidden / pointer-events none: no tap lands on it ( what is under it gets it )
 	double m_dLowerThreshold;             // scroll-view: this close to the bottom "scrolltolower" fires ( WeChat: 50 )
 	double m_dUpperThreshold;             // ... to the top "scrolltoupper"
 	hm_wxss_string m_strTypedValue;       // an <input>: what the user typed - it wins over the bound value until that value changes

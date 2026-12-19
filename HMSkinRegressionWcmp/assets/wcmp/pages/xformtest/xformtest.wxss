@@ -1,0 +1,15 @@
+page { background: #202020; }
+.page { position: relative; width: 100%; height: 100%; }
+.dlg { position: fixed; left: 50%; top: 50%; width: 200px; height: 100px; background: #0000ff; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; }
+.dlgbtn { width: 100px; height: 40px; margin: 0; }
+.flow { position: absolute; left: 0; top: 100px; width: 300px; }
+.fa { width: 60px; height: 40px; background: #ff0000; transform: translate(10px, 20rpx); }
+.fb { width: 60px; height: 40px; background: #00ff00; }
+.n1 { position: absolute; left: 100px; top: 200px; width: 80px; height: 80px; background: #444444; transform: translateX(10px); }
+.n2 { width: 40px; height: 40px; background: #ff00ff; transform: translateY(5px); }
+.fade { position: absolute; left: 200px; top: 200px; width: 60px; height: 40px; background: #00ffff; opacity: 0; }
+.fade.on { opacity: 1; }
+.keep { position: absolute; left: 200px; top: 240px; width: 60px; height: 40px; background: #ff8800; }
+.ghost { position: absolute; left: 20px; top: 300px; width: 60px; height: 40px; background: #ffffff; visibility: hidden; }
+.under { position: absolute; left: 20px; top: 400px; width: 200px; height: 50px; background: #00aa00; }
+.cover { position: absolute; left: 20px; top: 400px; width: 200px; height: 50px; background: #ff0000; pointer-events: none; }

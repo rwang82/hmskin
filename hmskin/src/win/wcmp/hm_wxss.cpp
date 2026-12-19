@@ -50,6 +50,9 @@ void hm_css_style::Reset() {
 	m_bgPos[ 0 ] = m_bgPos[ 1 ] = hm_css_len::Pct( 0 );
 	m_eBgRepeat = HM_CSS_BG_TILE;
 	m_dOpacity = 1.0;
+	m_transform = hm_css_transform();
+	m_eVisibility = HM_CSS_VISIBILITY_VISIBLE;
+	m_bNoPointerEvents = false;
 	m_mapVars.clear();
 }
 
@@ -68,6 +71,7 @@ hm_css_node::hm_css_node()
 , m_bHidden( false )
 , m_bDisabled( false )
 , m_bNoTap( false )
+, m_bNoPaint( false ), m_bNoHit( false )
 , m_dLowerThreshold( 0.0 ), m_dUpperThreshold( 0.0 )
 , m_bTyped( false ), m_bPlaceholder( false ), m_nMaxLength( 140 )
 , m_pFrame( NULL )
@@ -736,6 +740,84 @@ static bool _ParseBgRepeat( const hm_wxss_string& value, HM_CSS_BG_REPEAT& eRepe
 	return true;
 }
 
+// transform: the engine applies translate( x [, y] ) / translateX / translateY
+// ( step 4-4 ). a function after the translate ( scale, rotate ... ) is
+// ignored and named in the diagnostics; one before it would turn the vector -
+// then nothing of the declaration applies. false = not applied
+static bool _ParseTransform( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_transform& xf,
+                             std::vector< std::string >* pDiagnostics ) {
+	xf = hm_css_transform();
+	if ( value == _T("none" ) )
+		return true;
+	bool bHaveTranslate = false;
+	size_t i = 0;
+	while ( i < value.size() ) {
+		while ( i < value.size() && _IsSpace( value[ i ] ) )
+			++i;
+		if ( i >= value.size() )
+			break;
+		const size_t nName = i;
+		while ( i < value.size() && _istalpha( (unsigned char)value[ i ] ) )
+			++i;
+		const hm_wxss_string strFn = _Lower( value.substr( nName, i - nName ) );
+		while ( i < value.size() && _IsSpace( value[ i ] ) )
+			++i;
+		if ( strFn.empty() || i >= value.size() || value[ i ] != _T( '(' ) ) {
+			xf.m_bUnsupported = true;
+			return false;
+		}
+		size_t j = i + 1;   // to the matching bracket
+		int nDepth = 1;
+		while ( j < value.size() && nDepth > 0 ) {
+			if ( value[ j ] == _T( '(' ) )
+				++nDepth;
+			else if ( value[ j ] == _T( ')' ) )
+				--nDepth;
+			++j;
+		}
+		if ( nDepth != 0 ) {
+			xf.m_bUnsupported = true;
+			return false;
+		}
+		const hm_wxss_string strArgs = value.substr( i + 1, j - i - 2 );
+		i = j;
+		const bool bX = ( strFn == _T( "translatex" ) ), bY = ( strFn == _T( "translatey" ) );
+		if ( strFn == _T( "translate" ) || bX || bY ) {
+			std::vector< hm_wxss_string > args;
+			_SplitTopLevel( strArgs, _T( ',' ), args );
+			hm_css_len lx, ly;
+			bool bOk = bHaveTranslate == false && !args.empty() && args.size() <= 2 && !( ( bX || bY ) && args.size() > 1 )
+			           && hm_wxss_parse_len( args[ 0 ], ctx, lx ) && lx.IsDefinite();
+			if ( bOk && args.size() > 1 )
+				bOk = hm_wxss_parse_len( args[ 1 ], ctx, ly ) && ly.IsDefinite();
+			if ( !bOk ) {
+				xf.m_bUnsupported = true;
+				return false;
+			}
+			if ( bY ) {
+				xf.m_x = hm_css_len::Px( 0 );
+				xf.m_y = lx;
+			} else if ( bX ) {
+				xf.m_x = lx;
+				xf.m_y = hm_css_len::Px( 0 );
+			} else {
+				xf.m_x = lx;
+				xf.m_y = ( args.size() > 1 ) ? ly : hm_css_len::Px( 0 );
+			}
+			bHaveTranslate = true;
+		} else if ( !bHaveTranslate ) {
+			xf.m_bUnsupported = true;   // before the translate: the vector would turn
+			return false;
+		} else if ( pDiagnostics ) {
+			std::string s = "transform: ";
+			s += _Narrow( strFn );
+			s += "( ... ) ignored ( not done )";
+			pDiagnostics->push_back( s );
+		}
+	}
+	return true;
+}
+
 bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const hm_wxss_string& strValue,
                                            const hm_wxss_ctx& ctx, hm_css_style& style,
                                            std::vector< std::string>* pDiagnostics ) {
@@ -968,10 +1050,26 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		}
 	} else if ( name == _T("opacity") ) {
 		bOk = _ParseNumber( value, style.m_dOpacity );
+	} else if ( name == _T("transform") ) {
+		bOk = _ParseTransform( value, ctx, style.m_transform, pDiagnostics );
+	} else if ( name == _T("visibility") ) {
+		if ( value == _T("visible") )
+			style.m_eVisibility = HM_CSS_VISIBILITY_VISIBLE;
+		else if ( value == _T("hidden") )
+			style.m_eVisibility = HM_CSS_VISIBILITY_HIDDEN;
+		else
+			bOk = false;
+	} else if ( name == _T("pointer-events") ) {
+		if ( value == _T("none") )
+			style.m_bNoPointerEvents = true;
+		else if ( value == _T("auto") )
+			style.m_bNoPointerEvents = false;
+		else
+			bOk = false;
 	} else if ( name == _T("box-shadow") ) {
 		style.m_strBoxShadow = value;   // rendering only ( step 2 )
 	} else if ( name == _T("font-family") || name == _T("transition") || name == _T("animation")
-	            || name == _T("transform") || name == _T("-webkit-mask") || name == _T("mask") || name == _T("mask-size")
+	            || name == _T("-webkit-mask") || name == _T("mask") || name == _T("mask-size")
 	            || name == _T("border") || name == _T("animation-fill-mode") || name == _T("animation-iteration-count") ) {
 		// known, not part of the layout: accepted silently ( kept out of the diagnostics )
 	} else {

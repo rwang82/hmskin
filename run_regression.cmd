@@ -145,6 +145,18 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 
+rem the transform specimen page: translate( -50%, -50 ) centring a dialog, a box
+rem moved inside its flow, nested translates, opacity 0 / visibility hidden /
+rem pointer-events none ( step 4-4, doc/WCMP.md 8.8 )
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\xformtest\xformtest.wxml > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
 rem the parking page on the devices the host names BEFORE the page has a
 rem window ( step 4: the first frame already follows the device )
 pushd "%OUTDIR%"

@@ -68,11 +68,13 @@ static hm_css_node* _HitTest( hm_css_node* pNode, const POINT& pt, const RECT* p
 				::IntersectRect( &rcView, prcClip, &rcView );
 			prcKidClip = &rcView;
 		}
+		// a box that takes no taps ( css ) is still walked into: what it shows
+		// may be hittable, and what lies under it gets the tap otherwise
 		hm_css_node* pHit = _HitTest( pKid, pt, prcKidClip, ppUnclipped );
 		if ( pHit )
 			return pHit;
 	}
-	if ( pNode->m_bTransparent || !pNode->m_pUser )
+	if ( pNode->m_bTransparent || !pNode->m_pUser || pNode->m_bNoHit )
 		return NULL;
 	const RECT& rc = ( ( hm_layout_obj* )pNode->m_pUser )->m_rect;
 	if ( !::PtInRect( &rc, pt ) )
@@ -93,7 +95,7 @@ HMLIB_API hm_css_node* hm_wcmp_hit_test( hm_uiroot* pUIRoot, const POINT& ptClie
 	// hang off the page root's end ), the later ones on top, never clipped
 	for ( size_t i = pDoc->getNodeCount(); i > 0; --i ) {
 		hm_css_node* pFixed = pDoc->getNode( i - 1 );
-		if ( pFixed->m_style.m_ePosition != HM_CSS_POSITION_FIXED || !hm_wcmp_node_shown( pFixed ) )
+		if ( pFixed->m_style.m_ePosition != HM_CSS_POSITION_FIXED || !hm_wcmp_node_shown( pFixed ) || pFixed->m_bNoHit )
 			continue;
 		hm_css_node* pUnclipped = NULL;   // only a hit under this box may report one
 		hm_css_node* pHit = _HitTest( pFixed, ptClient, NULL, &pUnclipped );
@@ -330,6 +332,7 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 		so.m_nInsetR = _PadPx( s.m_padding.m_right );
 		so.m_nInsetB = _PadPx( s.m_padding.m_bottom );
 		so.m_bClip = ( s.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN );
+		so.m_bVCenter = ( pNode->m_strTag == _T( "input" ) );   // a browser's input centers its line ( measured in the devtools )
 		showobjs.push_back( so );
 	}
 }

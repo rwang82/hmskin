@@ -161,6 +161,8 @@ bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_
 	} else {
 		strFormat.SetAlignment( Gdiplus::StringAlignmentNear );
 	}
+	if ( pText->m_eTextFlag & hm_uires_text_data::TEXTFLAG_VCENTER )
+		strFormat.SetLineAlignment( Gdiplus::StringAlignmentCenter );   // an <input>'s line in the middle of its box
 	if ( bExact ) {
 		// DrawString starts the pen this far inside its layout rect, and drops
 		// a last glyph whose layout box no longer fits in it ( measured: the

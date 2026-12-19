@@ -541,6 +541,21 @@ static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _Bi
 		scope.Pop();
 }
 
+// what the cascade says about painting and hitting ( step 4-4 ), derived after
+// it: opacity 0 and visibility hidden paint nothing - of the whole subtree (
+// an unpainted box's keelobj hides its children ); an opacity 0 box still
+// takes taps ( css ), visibility hidden and pointer-events none take none -
+// what is under them gets them. opacity is not inherited in css but nothing
+// under an opacity 0 box is painted: the verdict holds for the subtree (
+// visibility: visible under a hidden ancestor is not honoured: deferred )
+static void _DeriveVisuals( hm_css_node* pNode, bool bNoPaintIn, bool bNoHitIn ) {
+	const bool bHidden = ( pNode->m_style.m_eVisibility == HM_CSS_VISIBILITY_HIDDEN );
+	pNode->m_bNoPaint = bNoPaintIn || bHidden || pNode->m_style.m_dOpacity == 0.0;
+	pNode->m_bNoHit = bNoHitIn || bHidden || pNode->m_style.m_bNoPointerEvents;
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+		_DeriveVisuals( pNode->m_containerChildren[ i ], pNode->m_bNoPaint, pNode->m_bNoHit );
+}
+
 static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,
                       double dblDesignWidth, double dblViewportH, const hm_wcmp_device* pDevice, _BindCtx& ctx ) {
 	hm_wxss_scope scope;
@@ -565,6 +580,7 @@ static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_
 		hm_wxss_compute( *pSheet, pRoot, styleCtx );
 		hm_wxss_compute_states( *pSheet, pRoot, styleCtx );
 	}
+	_DeriveVisuals( pRoot, false, false );
 }
 
 bool HMLIB_API hm_wcmp_bind_tree( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,

@@ -313,7 +313,7 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 		}
 		if ( bFixed )
 			fixedObjs.push_back( pNewKeelObj );
-		pNewKeelObj->setVisible( hm_wcmp_node_shown( pNode ) ? TRUE : FALSE );
+		pNewKeelObj->setVisible( ( hm_wcmp_node_shown( pNode ) && !pNode->m_bNoPaint ) ? TRUE : FALSE );   // css opacity 0 / visibility hidden: not painted, the layout kept
 		// a scroll-view is a viewport ( scroll-y may be bound ); so is any box
 		// that hides its overflow - and then its children stop at its corners too
 		const bool bClip = pNode->m_bScrollY || pNode->m_style.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN

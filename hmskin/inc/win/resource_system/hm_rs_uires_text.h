@@ -19,7 +19,10 @@ public:
 		TEXTFLAG_EXACT_ADVANCE = 0x04,
 		// with EXACT_ADVANCE: the element clips its overflow ( css ), the
 		// district is the clip box
-		TEXTFLAG_CLIP_BOX = 0x08
+		TEXTFLAG_CLIP_BOX = 0x08,
+		// the line sits in the middle of the district's height ( a browser's
+		// <input> does; page skins set it for an input's text )
+		TEXTFLAG_VCENTER = 0x10
 	} ENUMTEXTFALG;
 	typedef enum _ENUMALGINMENT {
 		EALGINMENT_LEFT = 0,

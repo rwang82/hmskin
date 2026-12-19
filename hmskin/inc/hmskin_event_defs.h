@@ -98,6 +98,8 @@ struct hm_page_input {
 	int m_nMaxLength;             // WeChat: 140 by default, -1 = unlimited
 	const TCHAR* m_szInputType;   // L"text" / L"number" / L"digit" / L"idcard" ...
 	const TCHAR* m_szConfirmType; // L"done" / L"search" / L"next" / L"go" / L"send"
+	double m_dFontSize;          // logical px: the input's font, for the host's own text
+	COLORREF m_clrBack;          // the colour the page paints under the input: its own background, else the nearest ancestor's
 };
 
 #endif //__HMSKIN_EVENT_DEFS_H__

@@ -335,6 +335,13 @@ void hm_wmp_page::_PostInput( hm_css_node* pInput, bool bFocus ) {
 	pEvent->m_strInputType = pInput->m_strInputType;
 	pEvent->m_strConfirmType = pInput->m_strConfirmType;
 	pEvent->m_input.m_nMaxLength = pInput->m_nMaxLength;
+	pEvent->m_input.m_dFontSize = pInput->m_style.m_dFontSize;
+	for ( const hm_css_node* p = pInput; p; p = p->m_pParent ) {   // what shows under the input
+		if ( p->m_style.m_bBackground ) {
+			pEvent->m_input.m_clrBack = p->m_style.m_clrBackground;
+			break;
+		}
+	}
 	if ( pInput->m_pUser )
 		pEvent->m_input.m_rc = ( ( hm_layout_obj* )pInput->m_pUser )->m_rect;
 	pEvent->_SyncInput();

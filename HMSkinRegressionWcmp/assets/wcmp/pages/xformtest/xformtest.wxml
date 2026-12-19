@@ -1,0 +1,14 @@
+<!--xformtest.wxml - transform: translate and the not-painted / not-hit switches ( step 4-4, doc/WCMP.md 8.8 ): a centered fixed dialog, a translated box in the flow, nested translates, an opacity 0 box a class turns on, a hidden box, a cover that takes no taps-->
+<view class="page">
+  <view class="dlg"><button class="dlgbtn" bindtap="onDlg">ok</button></view>
+  <view class="flow">
+    <view class="fa"/>
+    <view class="fb"/>
+  </view>
+  <view class="n1"><view class="n2"/></view>
+  <view class="fade {{shown ? 'on' : ''}}" bindtap="onFade"/>
+  <view class="keep"/>
+  <view class="ghost" bindtap="onGhost"/>
+  <view class="under" bindtap="onUnder"/>
+  <view class="cover" bindtap="onCover"/>
+</view>

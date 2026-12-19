@@ -260,12 +260,15 @@ static int _CssScalePx( double dblLogical ) {
 // out in the grandparent's content box, i.e. at the origin it is given
 // dblViewX / dblViewY: the viewport's origin on the canvas - a fixed box sits
 // against it ( its position already is in viewport coordinates )
+// dblShiftX / dblShiftY: the transforms of the ancestors, translate added to
+// translate - the node's own joins them here ( css: a transform moves what
+// the author sees, layout stays; percentages are of the node's own border box )
 static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOriginY, double dblViewX, double dblViewY,
-                           bool bHidden, hm_layout_obj* pOutObj ) {
+                           bool bHidden, hm_layout_obj* pOutObj, double dblShiftX = 0.0, double dblShiftY = 0.0 ) {
 	const bool bNone = bHidden || pNode->m_bHidden;
 	if ( pNode->m_bTransparent ) {
 		for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
-			_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, dblViewX, dblViewY, bNone, pOutObj );
+			_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, dblViewX, dblViewY, bNone, pOutObj, dblShiftX, dblShiftY );
 		return;
 	}
 	// a fixed box is placed against the viewport: no ancestor's offset, no
@@ -274,15 +277,22 @@ static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOrig
 		dblOriginX = dblViewX;
 		dblOriginY = dblViewY;
 	}
+	const hm_css_transform& xf = pNode->m_style.m_transform;
+	if ( !xf.m_bUnsupported ) {
+		if ( xf.m_x.IsDefinite() )
+			dblShiftX += xf.m_x.IsPercent() ? pNode->m_dW * xf.m_x.m_dValue / 100.0 : xf.m_x.m_dValue;
+		if ( xf.m_y.IsDefinite() )
+			dblShiftY += xf.m_y.IsPercent() ? pNode->m_dH * xf.m_y.m_dValue / 100.0 : xf.m_y.m_dValue;
+	}
 	RECT rc;
 	if ( bNone ) {
-		rc.left = rc.right = _CssScalePx( dblOriginX );
-		rc.top = rc.bottom = _CssScalePx( dblOriginY );
+		rc.left = rc.right = _CssScalePx( dblOriginX + dblShiftX );
+		rc.top = rc.bottom = _CssScalePx( dblOriginY + dblShiftY );
 	} else {
-		rc.left = _CssScalePx( dblOriginX + pNode->m_dX );
-		rc.top = _CssScalePx( dblOriginY + pNode->m_dY );
-		rc.right = _CssScalePx( dblOriginX + pNode->m_dX + pNode->m_dW );
-		rc.bottom = _CssScalePx( dblOriginY + pNode->m_dY + pNode->m_dH );
+		rc.left = _CssScalePx( dblOriginX + dblShiftX + pNode->m_dX );
+		rc.top = _CssScalePx( dblOriginY + dblShiftY + pNode->m_dY );
+		rc.right = _CssScalePx( dblOriginX + dblShiftX + pNode->m_dX + pNode->m_dW );
+		rc.bottom = _CssScalePx( dblOriginY + dblShiftY + pNode->m_dY + pNode->m_dH );
 	}
 	hm_layout_obj* pLayoutObj = ( hm_layout_obj* )pNode->m_pUser;
 	if ( pLayoutObj && pLayoutObj != pOutObj )
@@ -302,7 +312,7 @@ static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOrig
 		}
 	}
 	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
-		_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, dblViewX, dblViewY, bNone, pOutObj );
+		_CssApplyTree( pNode->m_containerChildren[ i ], dblOriginX, dblOriginY, dblViewX, dblViewY, bNone, pOutObj, dblShiftX, dblShiftY );
 }
 
 hm_layoutdecoder_css::hm_layoutdecoder_css( out_obj_ptr_type pOutObj )
@@ -351,10 +361,18 @@ void hm_layoutdecoder_css::decoderLayout()
 		return;
 	//
 	RECT rcRoot;
-	rcRoot.left = rcViewport.left;
-	rcRoot.top = rcViewport.top;
-	rcRoot.right = rcViewport.left + _CssScalePx( pRoot->m_dW );
-	rcRoot.bottom = rcViewport.top + _CssScalePx( pRoot->m_dH );
+	double dblShiftX = 0.0, dblShiftY = 0.0;   // the page root's own transform, like any node's
+	if ( !pRoot->m_style.m_transform.m_bUnsupported ) {
+		const hm_css_transform& xf = pRoot->m_style.m_transform;
+		if ( xf.m_x.IsDefinite() )
+			dblShiftX = xf.m_x.IsPercent() ? pRoot->m_dW * xf.m_x.m_dValue / 100.0 : xf.m_x.m_dValue;
+		if ( xf.m_y.IsDefinite() )
+			dblShiftY = xf.m_y.IsPercent() ? pRoot->m_dH * xf.m_y.m_dValue / 100.0 : xf.m_y.m_dValue;
+	}
+	rcRoot.left = rcViewport.left + _CssScalePx( dblShiftX );
+	rcRoot.top = rcViewport.top + _CssScalePx( dblShiftY );
+	rcRoot.right = rcViewport.left + _CssScalePx( dblShiftX + pRoot->m_dW );
+	rcRoot.bottom = rcViewport.top + _CssScalePx( dblShiftY + pRoot->m_dH );
 	setOutObjRect( rcRoot );
 	_CssApplyTree( pRoot, rcViewport.left, rcViewport.top, rcViewport.left, rcViewport.top, false, m_pOutObj );
 }

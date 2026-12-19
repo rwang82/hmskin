@@ -85,6 +85,8 @@ public:
 			m_aryInputType.push_back( pInput->m_szInputType ? pInput->m_szInputType : L"(null)" );
 			m_aryInputConfirm.push_back( pInput->m_szConfirmType ? pInput->m_szConfirmType : L"(null)" );
 			m_aryInputMaxLen.push_back( pInput->m_nMaxLength );
+			m_aryInputFont.push_back( pInput->m_dFontSize );
+			m_aryInputBack.push_back( pInput->m_clrBack );
 			if ( m_bVerbose )
 				printf( "hmskin: input %ls ( rect %ld,%ld %ldx%ld, value '%ls', maxlength %d )\n", m_aryInputFocus.back().c_str(),
 				        pInput->m_rc.left, pInput->m_rc.top, pInput->m_rc.right - pInput->m_rc.left, pInput->m_rc.bottom - pInput->m_rc.top,
@@ -101,6 +103,8 @@ public:
 	std::vector< RECT > m_aryInputRects;
 	std::vector< std::wstring > m_aryInputValue, m_aryInputPlaceholder, m_aryInputType, m_aryInputConfirm;
 	std::vector< int > m_aryInputMaxLen;
+	std::vector< double > m_aryInputFont;           // the input's font, logical px
+	std::vector< COLORREF > m_aryInputBack;         // the colour the page paints under it
 	std::wstring m_strLastType, m_strLastDetail;
 	bool m_bVerbose;   // the preview host echoes the events on its console
 	hm_uiroot* m_pRoot;
@@ -535,17 +539,6 @@ static unsigned int _checksum( HWND hWnd, hm_keel_obj* pKeelObj ) {
 // tools\show_wcmp.cmd on the VM desktop ). a page skin is its own session,
 // so this exe doubles as the host; seconds > 0 closes the window again (
 // lets the gate run the same path headless ).
-static LRESULT CALLBACK _host_wnd_proc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
-	if ( uMsg == WM_TIMER ) {
-		::DestroyWindow( hWnd );
-		return 0;
-	}
-	if ( uMsg == WM_DESTROY ) {
-		::PostQuitMessage( 0 );
-		return 0;
-	}
-	return ::DefWindowProc( hWnd, uMsg, wParam, lParam );
-}
 
 // what a host answers to parking's onTypeChange - the page script's part ( in
 // parking.ts: activeType, an emptied list, then the backend's list of the type ).
@@ -572,7 +565,8 @@ static bool _filter_answer( const hm_js_value& sample, int nType, hm_wxss_string
 // is hm_page_input_confirm. the engine draws nothing of it: typing is the host's
 class preview_listener : public regression_listener {
 public:
-	preview_listener() : m_hWndEdit( NULL ), m_hWndPage( NULL ), m_hInst( NULL ), m_pfnEditProc( NULL ), m_nActiveType( 0 ) {}
+	preview_listener() : m_hWndEdit( NULL ), m_hWndPage( NULL ), m_hInst( NULL ), m_pfnEditProc( NULL ), m_nActiveType( 0 ),
+	                      m_hFont( NULL ), m_nFontPx( 0 ), m_brBack( NULL ), m_clrBack( CLR_INVALID ) {}
 	// the page's sample data ( "<page>.sample.json" ): what the host answers
 	// for a filter's list is taken from it
 	void setSample( const TCHAR* szJson ) {
@@ -649,24 +643,74 @@ public:
 			return;
 		}
 		if ( !m_hWndEdit ) {
-			m_hWndEdit = ::CreateWindowEx( 0, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 0, 0, 0, 0, m_hWndPage, NULL, m_hInst, NULL );
+			// multiline only for EM_SETRECT: the line sits in the middle of the box, where the page's own text sits
+			m_hWndEdit = ::CreateWindowEx( 0, L"EDIT", L"", WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL, 0, 0, 0, 0, m_hWndPage, NULL, m_hInst, NULL );
 			::SetWindowLongPtr( m_hWndEdit, GWLP_USERDATA, (LONG_PTR)this );
 			m_pfnEditProc = (WNDPROC)::SetWindowLongPtr( m_hWndEdit, GWLP_WNDPROC, (LONG_PTR)_EditProc );
-			::SendMessage( m_hWndEdit, WM_SETFONT, (WPARAM)::GetStockObject( DEFAULT_GUI_FONT ), TRUE );
+		}
+		// the page's font: the input's size at the engine's scale
+		const int nPx = (int)( pInput->m_dFontSize * hm_layout_scale() + 0.5 );
+		if ( nPx != m_nFontPx ) {
+			if ( m_hFont )
+				::DeleteObject( m_hFont );
+			m_hFont = ::CreateFontW( -nPx, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, L"Microsoft YaHei UI" );
+			m_nFontPx = nPx;
+			::SendMessage( m_hWndEdit, WM_SETFONT, (WPARAM)m_hFont, FALSE );
+		}
+		if ( m_clrBack != pInput->m_clrBack ) {   // what the page paints under the input
+			m_clrBack = pInput->m_clrBack;
+			if ( m_brBack )
+				::DeleteObject( m_brBack );
+			m_brBack = ::CreateSolidBrush( m_clrBack );
 		}
 		::SendMessage( m_hWndEdit, EM_SETLIMITTEXT, (WPARAM)( pInput->m_nMaxLength < 0 ? 0 : pInput->m_nMaxLength ), 0 );
 		::SetWindowText( m_hWndEdit, pInput->m_szValue );
-		::SetWindowPos( m_hWndEdit, HWND_TOP, pInput->m_rc.left, pInput->m_rc.top,
-		                pInput->m_rc.right - pInput->m_rc.left, pInput->m_rc.bottom - pInput->m_rc.top, SWP_SHOWWINDOW );
+		const int nW = pInput->m_rc.right - pInput->m_rc.left, nH = pInput->m_rc.bottom - pInput->m_rc.top;
+		::SetWindowPos( m_hWndEdit, HWND_TOP, pInput->m_rc.left, pInput->m_rc.top, nW, nH, SWP_SHOWWINDOW );
+		{
+			HDC hDC = ::GetDC( m_hWndEdit );
+			HGDIOBJ hOld = ::SelectObject( hDC, m_hFont ? m_hFont : ::GetStockObject( DEFAULT_GUI_FONT ) );
+			TEXTMETRIC tm;
+			::GetTextMetrics( hDC, &tm );
+			::SelectObject( hDC, hOld );
+			::ReleaseDC( m_hWndEdit, hDC );
+			RECT rcFmt = { 0, ( nH - tm.tmHeight ) / 2, nW, ( nH - tm.tmHeight ) / 2 + tm.tmHeight };
+			::SendMessage( m_hWndEdit, EM_SETRECT, 0, (LPARAM)&rcFmt );
+		}
+		::InvalidateRect( m_hWndEdit, NULL, TRUE );
 		::SetFocus( m_hWndEdit );
 		printf( "hmskin: type in the box ( Enter = confirm, click elsewhere = blur )\n" );
 	}
 	HWND m_hWndEdit, m_hWndPage;
 	HINSTANCE m_hInst;
 	WNDPROC m_pfnEditProc;
+	HFONT m_hFont;
+	int m_nFontPx;                 // the font's size in device px
+	HBRUSH m_brBack;
+	COLORREF m_clrBack;           // WM_CTLCOLOREDIT: the editor paints the page's colour under the input
 	hm_js_value m_sample;         // the sample's parkingList
 	int m_nActiveType;            // the filter the page shows now
 };
+
+static LRESULT CALLBACK _host_wnd_proc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
+	if ( uMsg == WM_CTLCOLOREDIT ) {   // the editor over the page's input paints the page's colour
+		preview_listener* pSelf = (preview_listener*)::GetWindowLongPtr( hWnd, GWLP_USERDATA );
+		if ( pSelf && (HWND)lParam == pSelf->m_hWndEdit && pSelf->m_brBack ) {
+			::SetBkColor( (HDC)wParam, pSelf->m_clrBack );
+			::SetTextColor( (HDC)wParam, RGB( 0x33, 0x33, 0x33 ) );
+			return (LRESULT)pSelf->m_brBack;
+		}
+	}
+	if ( uMsg == WM_TIMER ) {
+		::DestroyWindow( hWnd );
+		return 0;
+	}
+	if ( uMsg == WM_DESTROY ) {
+		::PostQuitMessage( 0 );
+		return 0;
+	}
+	return ::DefWindowProc( hWnd, uMsg, wParam, lParam );
+}
 
 // the devices the gate and the preview host can put a page on ( step 4 ).
 // "ios" and "devtools" are what the devtools reported for its iPhone 12 / 13
@@ -744,6 +788,7 @@ static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wcha
 		return 1;
 	}
 	hm_wndpropid_connect( pRoot, hWnd, 258 );
+	::SetWindowLongPtr( hWnd, GWLP_USERDATA, (LONG_PTR)&listener );   // for WM_CTLCOLOREDIT
 	listener.m_pRoot = pRoot;
 	listener.m_hWndPage = hWnd;
 	listener.m_hInst = hInst;
@@ -1513,6 +1558,66 @@ int wmain( int argc, wchar_t** argv ) {
 		       && fitDef.m_eSize == HM_BG_SIZE_AUTO && fitDef.m_eRepeat == HM_BG_TILE && hm_bg_fit().IsStretch(),
 		       "svgcase the style's placement as the renderer takes it: cover, at the left, 10px down, repeat-x; an unstyled background picture is auto / repeat, a picture of a json skin stretches" );
 	}
+	// ---- transform: translate ( step 4-4 ): the parser keeps the translate of a
+	// function list it can apply and refuses one it cannot; visibility and
+	// pointer-events; the paint / hit verdicts the document derives from the
+	// cascade. the numbers are those measured in the devtools ----
+	{
+		printf( "xformcase: begin\n" );
+		hm_css_style st;
+		hm_wxss_ctx ctx;
+		ctx.m_dDesignWidth = 375.0;
+		ctx.m_dViewportH = 667.0;
+		std::vector< std::string > diags, diagsNone;
+		const bool bPct = hm_wxss_apply_declaration( L"transform", L"translate(-50%, -50%)", ctx, st, &diagsNone )
+		                  && st.m_transform.m_x.IsPercent() && st.m_transform.m_x.m_dValue == -50.0
+		                  && st.m_transform.m_y.IsPercent() && st.m_transform.m_y.m_dValue == -50.0 && !st.m_transform.m_bUnsupported;
+		const bool bPx = hm_wxss_apply_declaration( L"transform", L"translate(10px)", ctx, st, &diagsNone )
+		                 && st.m_transform.m_x.IsPx() && st.m_transform.m_x.m_dValue == 10.0 && st.m_transform.m_y.IsPx() && st.m_transform.m_y.m_dValue == 0.0;
+		const bool bY = hm_wxss_apply_declaration( L"transform", L"translateY(5px)", ctx, st, &diagsNone )
+		                && st.m_transform.m_x.IsPx() && st.m_transform.m_x.m_dValue == 0.0 && st.m_transform.m_y.m_dValue == 5.0;
+		const bool bX = hm_wxss_apply_declaration( L"transform", L"translateX( 10px )", ctx, st, &diagsNone )
+		                && st.m_transform.m_x.m_dValue == 10.0 && st.m_transform.m_y.m_dValue == 0.0;
+		const bool bRpx = hm_wxss_apply_declaration( L"transform", L"translate(20rpx)", ctx, st, &diagsNone ) && st.m_transform.m_x.m_dValue == 10.0;
+		const bool bNone = hm_wxss_apply_declaration( L"transform", L"none", ctx, st, &diagsNone ) && st.m_transform.m_x.IsAuto() && st.m_transform.m_y.IsAuto();
+		CHECK( bPct && bPx && bY && bX && bRpx && bNone && diagsNone.empty(),
+		       "xformcase translate( x [, y] ) / translateX / translateY: lengths ( rpx as at 375 ) or percentages of the own box, a missing second value 0, none = nothing" );
+		const bool bScale = hm_wxss_apply_declaration( L"transform", L"translate(-50%, -50%) scale(1)", ctx, st, &diags )
+		                    && st.m_transform.m_x.m_dValue == -50.0 && !st.m_transform.m_bUnsupported && diags.size() == 1;
+		diags.clear();
+		hm_css_style stBad;
+		const bool bRot = !hm_wxss_apply_declaration( L"transform", L"rotate(45deg) translate(10px)", ctx, stBad, &diags ) && stBad.m_transform.m_bUnsupported;
+		const bool bTwo = !hm_wxss_apply_declaration( L"transform", L"translate(10px) translate(5px)", ctx, stBad, &diags ) && stBad.m_transform.m_bUnsupported;
+		const bool bFoo = !hm_wxss_apply_declaration( L"transform", L"translate(foo)", ctx, stBad, &diags ) && stBad.m_transform.m_bUnsupported && diags.size() == 3;
+		CHECK( bScale, "xformcase a function after the translate ( scale ) is ignored and named once in the diagnostics; the translate stays" );
+		CHECK( bRot && bTwo && bFoo, "xformcase a function before the translate, a second translate or a bad value: nothing of the declaration applies ( unsupported ), each skipped" );
+		hm_css_style stVis;
+		const bool bVis = hm_wxss_apply_declaration( L"visibility", L"hidden", ctx, stVis, &diagsNone ) && stVis.m_eVisibility == HM_CSS_VISIBILITY_HIDDEN
+		                  && hm_wxss_apply_declaration( L"visibility", L"visible", ctx, stVis, &diagsNone ) && stVis.m_eVisibility == HM_CSS_VISIBILITY_VISIBLE
+		                  && !hm_wxss_apply_declaration( L"visibility", L"collapse", ctx, stVis, NULL );
+		const bool bPe = hm_wxss_apply_declaration( L"pointer-events", L"none", ctx, stVis, &diagsNone ) && stVis.m_bNoPointerEvents
+		                 && hm_wxss_apply_declaration( L"pointer-events", L"auto", ctx, stVis, &diagsNone ) && !stVis.m_bNoPointerEvents
+		                 && !hm_wxss_apply_declaration( L"pointer-events", L"x", ctx, stVis, NULL );
+		const hm_css_style stDef;
+		CHECK( bVis && bPe && stDef.m_transform.m_x.IsAuto() && !stDef.m_transform.m_bUnsupported && stDef.m_eVisibility == HM_CSS_VISIBILITY_VISIBLE
+		       && !stDef.m_bNoPointerEvents && stDef.m_dOpacity == 1.0,
+		       "xformcase visibility hidden / visible, pointer-events none / auto ( other values skipped ); a fresh style has no transform, is visible, takes taps" );
+		// the verdicts: a tree bound with a sheet runs the cascade and the derivation
+		hm_wxss_sheet sheet;
+		hm_css_node root;
+		hm_wxss_parse( L".hid { visibility: hidden; } .pe { pointer-events: none; } .op { opacity: 0; }", sheet );
+		hm_wxml_parse( L"<view class=\"hid\"><view class=\"c1\"/></view><view class=\"pe\"><view class=\"c2\"/></view>"
+		               L"<view class=\"op\"><view class=\"c3\"/></view><view class=\"plain\"/>", &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
+		hm_css_node *pHid = _find_cls( &root, L"hid" ), *pC1 = _find_cls( &root, L"c1" ), *pPe = _find_cls( &root, L"pe" ), *pC2 = _find_cls( &root, L"c2" ),
+		          *pOp = _find_cls( &root, L"op" ), *pC3 = _find_cls( &root, L"c3" ), *pPlain = _find_cls( &root, L"plain" );
+		CHECK( pHid && pC1 && pPe && pC2 && pOp && pC3 && pPlain
+		       && pHid->m_bNoPaint && pHid->m_bNoHit && pC1->m_bNoPaint && pC1->m_bNoHit
+		       && !pPe->m_bNoPaint && pPe->m_bNoHit && !pC2->m_bNoPaint && pC2->m_bNoHit
+		       && pOp->m_bNoPaint && !pOp->m_bNoHit && pC3->m_bNoPaint && !pC3->m_bNoHit
+		       && !pPlain->m_bNoPaint && !pPlain->m_bNoHit,
+		       "xformcase visibility hidden: the box and its subtree are not painted and take no taps; pointer-events none: not hit, painted; opacity 0: not painted, still hit ( css ); nothing of the three on a plain box" );
+	}
 	// ---- position: fixed ( step 4-2b ): the viewport is its containing block,
 	// it is laid out in viewport coordinates, and it is neither in the flow nor
 	// in a scroll container's content extent ----
@@ -1852,6 +1957,7 @@ int wmain( int argc, wchar_t** argv ) {
 	}
 	const bool bBtnPage = ( _tcsstr( szPage, _T( "btntest" ) ) != NULL );
 	const bool bTabPage = ( _tcsstr( szPage, _T( "tabtest" ) ) != NULL );
+	const bool bXformPage = ( _tcsstr( szPage, _T( "xformtest" ) ) != NULL );
 	regression_listener listener;
 	hm_startup_param param( (HINSTANCE)::GetModuleHandle( NULL ), &listener, 144 );
 	hm_uiroot* pRoot = NULL;
@@ -2430,6 +2536,55 @@ int wmain( int argc, wchar_t** argv ) {
 			       && _pixel_at( hWnd, pKeelObjRoot, rc.left + _px( 13.5 ), rc.top + _px( 13.5 ), clr ) && clr == clrRed,
 			       "svgcase after the window narrowed the rpx box is smaller and its icon rasterized for the new size; the px box is as it was" );
 		}
+	} else if ( bXformPage ) {
+		// ---- transform: translate through the loader chain ( step 4-4 ): the
+		// centered dialog, a box moved inside its flow ( the layout untouched ),
+		// nested translates; opacity 0 painted not but hit, visibility hidden
+		// neither, a pointer-events none cover passing the tap on ----
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		const COLORREF clrPage = RGB( 0x20, 0x20, 0x20 ), clrRed = RGB( 0xff, 0x00, 0x00 ), clrCyan = RGB( 0x00, 0xff, 0xff );
+		COLORREF clr = 0;
+		CHECK( _qr( pRoot, _T( "dlg" ), 0, 88.0, 284.0, 200.0, 100.0 ) && _qr( pRoot, _T( "dlgbtn" ), 0, 138.0, 314.0, 100.0, 40.0 ),
+		       "xformpage a fixed dialog at left / top 50% with translate( -50%, -50% ) is centred in the viewport, its button centred in it ( measured in the devtools )" );
+		CHECK( _qr( pRoot, _T( "fa" ), 0, 10.0, 110.0, 60.0, 40.0 ) && _qr( pRoot, _T( "fb" ), 0, 0.0, 140.0, 60.0, 40.0 )
+		       && _pixel_at( hWnd, pKeelObjRoot, _px( 2 ), _px( 102 ), clr ) && clr == clrPage
+		       && _pixel_at( hWnd, pKeelObjRoot, _px( 16 ), _px( 116 ), clr ) && clr == clrRed,
+		       "xformpage translate( 10px, 20rpx ) in the flow moves the box ( 20rpx = 10 at 376 ) and leaves the next sibling where the layout put it; the box's old place shows the page" );
+		CHECK( _qr( pRoot, _T( "n1" ), 0, 110.0, 200.0, 80.0, 80.0 ) && _qr( pRoot, _T( "n2" ), 0, 110.0, 205.0, 40.0, 40.0 ),
+		       "xformpage nested translates add up: the inner box sits at the outer one's shift plus its own" );
+		{
+			RECT rcFade, rcKeep, rcGhost, rcUnder, rcCover;
+			const bool bRects = _qro( pRoot, _T( "fade" ), 0, 200.0, 200.0, 60.0, 40.0, rcFade ) && _qro( pRoot, _T( "keep" ), 0, 200.0, 240.0, 60.0, 40.0, rcKeep )
+			                    && _qro( pRoot, _T( "ghost" ), 0, 20.0, 300.0, 60.0, 40.0, rcGhost ) && _qro( pRoot, _T( "under" ), 0, 20.0, 400.0, 200.0, 50.0, rcUnder )
+			                    && _qro( pRoot, _T( "cover" ), 0, 20.0, 400.0, 200.0, 50.0, rcCover );
+			const bool bPixels = bRects && _pixel_at( hWnd, pKeelObjRoot, _px( 230 ), _px( 220 ), clr ) && clr == clrPage   // opacity 0: not painted
+			                     && _pixel_at( hWnd, pKeelObjRoot, _px( 50 ), _px( 320 ), clr ) && clr == clrPage       // visibility hidden: not painted
+			                     && _pixel_at( hWnd, pKeelObjRoot, _px( 120 ), _px( 425 ), clr ) && clr == clrRed;       // the cover paints
+			CHECK( bPixels, "xformpage opacity 0 and visibility hidden boxes keep their rects and paint nothing ( the page shows ); a pointer-events none cover paints as any box" );
+			const int nBefore = listener.m_nPageEvent;
+			_click_pt( hWnd, _center( rcFade ) );
+			_click_pt( hWnd, _center( rcGhost ) );
+			_click_pt( hWnd, _center( rcCover ) );
+			const bool bEvents = listener.m_nPageEvent == nBefore + 2 && listener.m_aryHandlers[ nBefore ] == L"onFade" && listener.m_aryHandlers[ nBefore + 1 ] == L"onUnder";
+			CHECK( bEvents, "xformpage taps: the opacity 0 box reports its handler ( css: it takes taps ), the hidden box nothing, the cover passes the tap to the bar under it" );
+			// a class turns the opacity on: painted at the next render, the layout around it still
+			const bool bSet = hm_page_set_data( pRoot, L"{ \"shown\": true }" );
+			_pump( hWnd );
+			const bool bOn = bSet && _qro( pRoot, _T( "fade" ), 0, 200.0, 200.0, 60.0, 40.0, rcFade ) && _qro( pRoot, _T( "keep" ), 0, 200.0, 240.0, 60.0, 40.0, rcKeep )
+			                 && _pixel_at( hWnd, pKeelObjRoot, _px( 230 ), _px( 220 ), clr ) && clr == clrCyan;
+			CHECK( bOn, "xformpage opacity 0 turned to 1 by a bound class ( setData ): painted after the re-render, the neighbour where it was" );
+		}
+		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_xformtest.png" ) ), "xformpage page painted to wcmp_xformtest.png" );
+		// the window changes size: the centred dialog follows ( percentages of the viewport and of its own box )
+		::MoveWindow( hWnd, 100, 100, 450, 900, FALSE );   // 300 x 600 logical
+		::GetClientRect( hWnd, &rcClient );
+		::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
+		_pump( hWnd );
+		CHECK( _qr( pRoot, _T( "dlg" ), 0, 50.0, 250.0, 200.0, 100.0 ), "xformpage the dialog stays centred when the window narrows" );
+		::MoveWindow( hWnd, 100, 100, 564, 1002, FALSE );
+		::GetClientRect( hWnd, &rcClient );
+		::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
+		_pump( hWnd );
 	} else if ( bTabPage ) {
 	// ---- the custom tab bar through the loader chain ( step 4-3 ): app.json
 	// lists this page under tabBar.custom, so the engine instantiated
@@ -3013,15 +3168,27 @@ int wmain( int argc, wchar_t** argv ) {
 	{
 		RECT rcInput;
 		const bool bRect = hm_wcmp_query_rect( pRoot, _T( "search-input" ), 0, &rcInput );
+		// the placeholder's line sits in the middle of the input's box ( a browser's input does; measured in the devtools )
+		{
+			hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+			const COLORREF clrPlaceholder = RGB( 0x80, 0x80, 0x80 );
+			RECT rcTop = rcInput, rcBottom = rcInput;
+			rcTop.bottom = rcInput.top + ( rcInput.bottom - rcInput.top ) / 2;
+			rcBottom.top = rcTop.bottom;
+			const int nInkTop = _count_near( hWnd, pKeelObjRoot, rcTop, clrPlaceholder, 6 ), nInkBottom = _count_near( hWnd, pKeelObjRoot, rcBottom, clrPlaceholder, 6 );
+			CHECK( bRect && nInkTop > 0 && nInkBottom > 0 && 2 * nInkBottom >= nInkTop && 2 * nInkTop >= nInkBottom,
+			       "pagedata the placeholder's line sits in the middle of the search input's box, as a browser's input centers its text" );
+		}
 		const size_t nFocus = listener.m_aryInputFocus.size();
 		const int nBefore = listener.m_nPageEvent;
 		_click_pt( hWnd, _center( rcInput ) );
 		CHECK( bRect && listener.m_aryInputFocus.size() == nFocus + 1 && listener.m_aryInputFocus.back() == L"focus"
 		       && ::EqualRect( &listener.m_aryInputRects.back(), &rcInput ) && listener.m_aryInputMaxLen.back() == 7
+		       && listener.m_aryInputFont.back() == 14.0 && listener.m_aryInputBack.back() == RGB( 0xf5, 0xf5, 0xf5 )   // 28rpx at 376; the capsule under it
 		       && listener.m_aryInputType.back() == L"text" && listener.m_aryInputConfirm.back() == L"search"
 		       && listener.m_aryInputPlaceholder.back() == L"\u641c\u7d22" && listener.m_aryInputValue.back().empty()
 		       && listener.m_nPageEvent == nBefore,
-		       "pagedata a tap on the search box tells the host focus ( the rect, the placeholder, maxlength, the types ); the input has no tap handler" );
+		       "pagedata a tap on the search box tells the host focus ( the rect, the placeholder, maxlength, the types, the font size, the colour under it ); the input has no tap handler" );
 		bool bText = hm_page_input_text( pRoot, L"abc" );
 		bool bShown = hm_wcmp_query_node( pRoot, _T( "search-input" ), 0, &info ) && wcscmp( szText, L"abc" ) == 0;
 		_pump( hWnd );

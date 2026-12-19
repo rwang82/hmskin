@@ -1288,8 +1288,12 @@ bool hm_wmp_display_loader::_fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor
 				textData.m_idRawResFont = showobj.m_uFontId;
 				textData.m_idRawResColor = showobj.m_uColorId;
 				textData.setAlignment( showobj.m_nAlignment );
-				textData.m_eTextFlag = showobj.m_bClip ? ( hm_uires_text_data::ENUMTEXTFALG )( hm_uires_text_data::TEXTFLAG_EXACT_ADVANCE | hm_uires_text_data::TEXTFLAG_CLIP_BOX )
-				                                       : hm_uires_text_data::TEXTFLAG_EXACT_ADVANCE;   // the district is the text's measured box
+				int nFlags = hm_uires_text_data::TEXTFLAG_EXACT_ADVANCE;   // the district is the text's measured box
+				if ( showobj.m_bClip )
+					nFlags |= hm_uires_text_data::TEXTFLAG_CLIP_BOX;
+				if ( showobj.m_bVCenter )
+					nFlags |= hm_uires_text_data::TEXTFLAG_VCENTER;
+				textData.m_eTextFlag = ( hm_uires_text_data::ENUMTEXTFALG )nFlags;
 				pUIRes = new hm_rs_uires_text( textData );
 			}
 			// a padded element's text sits in its content box
