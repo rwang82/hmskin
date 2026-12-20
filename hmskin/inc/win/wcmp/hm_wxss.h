@@ -134,6 +134,18 @@ struct HMLIB_API hm_css_style {
 
 class hm_js_value;
 
+// a stretch of a text in one face. the primary face lacks a character ( an
+// emoji ), a fallback face has it: the text is split where the face changes
+// and every run is measured and drawn with its own face ( css font fallback,
+// as a browser does ); the text's advance is the sum of its runs
+struct HMLIB_API hm_css_textrun {
+	size_t m_nFrom, m_nLen;       // the run's range in the node's text ( UTF-16 units )
+	hm_wxss_string m_strFace;      // the face that has the glyphs
+	double m_dX, m_dW;             // logical px: where the run starts from the text's left, and its own advance
+	double m_dH;                   // logical px: the run's line height in its face ( a colour emoji is rasterized in this box )
+	hm_css_textrun() : m_nFrom( 0 ), m_nLen( 0 ), m_dX( 0.0 ), m_dW( 0.0 ), m_dH( 0.0 ) {}
+};
+
 // an event listener written on an element: bind / catch / mut-bind /
 // capture-bind / capture-catch. one per event and phase, as WeChat keeps them
 // ( hm_wcmp_doc evaluates the name on every bind )
@@ -187,6 +199,8 @@ public:
 	hm_wxss_string m_strPlaceholder;      // input placeholder
 	hm_wxss_string m_strDataset;          // the data-* attributes evaluated, as JSON ( what an event carries )
 	std::vector< hm_css_handler > m_containerHandlers;   // the event listeners, their names bound
+	std::vector< hm_css_textrun > m_textruns;         // the text's runs, one face each ( empty: the primary face has every glyph - the one-font path ), rebuilt by every bind
+	double m_dTextW;                                 // the text's advance in logical px ( the runs' sum; 0 when it has none )
 	bool m_bHidden;                       // wx:if not taken / hidden
 	bool m_bDisabled;                     // a control's disabled attribute
 	bool m_bNoTap;                        // a disabled button / checkbox / radio / switch: the tap ends on it

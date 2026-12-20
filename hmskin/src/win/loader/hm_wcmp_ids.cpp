@@ -98,3 +98,12 @@ static unsigned int _Hash24A( const char* s ) {
 unsigned int hm_wcmp_svg_id( const std::string& strSvgUtf8 ) {
 	return HM_WCMP_RAWID_SVG_BASE | _Hash24A( strSvgUtf8.c_str() );
 }
+
+unsigned int hm_wcmp_emoji_id( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr ) {
+	std::basic_string< TCHAR > strKey( szFace ? szFace : _T( "" ) );
+	TCHAR szNum[ 40 ];
+	_stprintf_s( szNum, 40, _T( "|%u|%06X|" ), uDevicePx, (unsigned int)( clr & 0x00FFFFFF ) );
+	strKey += szNum;
+	strKey += szText ? szText : _T( "" );
+	return HM_WCMP_RAWID_EMOJI_BASE | _Hash24( strKey.c_str() );
+}

@@ -16,6 +16,8 @@
 #include "win\paint_system\hm_ps_drawtool_i.h"
 #include "win\resource_system\hm_rs_rawres_base.h"
 #include "win\resource_system\hm_rs_rawres_svg.h"
+#include "win\resource_system\hm_rs_rawres_emoji.h"
+#include "win\wcmp\hm_emoji_raster.h"
 #include <set>
 #include <string>
 
@@ -147,7 +149,42 @@ static void _CreatePic( hm_wcmp_doc& doc, const hm_wxss_string& strSrc, bool bSv
 		RAWPICFACTORY_INSTANCE->createObj< hm_rs_rawres_pic, const TCHAR* >( uIdPic, doc.resolvePath( strSrc ).c_str() );
 }
 
+// a colour emoji's picture ( hm_rs_rawres_emoji ) is booked by the text run that
+// shows it, in the wmp loader's pass; the used-set is cleared here, the pass
+// before, and _PruneEmojis lets the unused go at the end of a re-render ( the
+// fonts' rule )
+static std::set< unsigned int > s_setEmojiBooked;
+static std::set< unsigned int > s_setEmojiUsed;
+
+static void _CreateEmoji( unsigned int uId, const hm_wxss_string& strText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr, int nW, int nH ) {
+	s_setEmojiUsed.insert( uId );
+	if ( RAWPICFACTORY_INSTANCE->getObj( uId ) )
+		return;
+	hm_emoji_param param;
+	param.m_strText = strText;
+	param.m_strFace = szFace ? szFace : _T( "" );
+	param.m_uDevicePx = uDevicePx;
+	param.m_clr = clr;
+	hm_rs_rawres_emoji* pEmoji = RAWPICFACTORY_INSTANCE->createObj< hm_rs_rawres_emoji, const hm_emoji_param& >( uId, param );
+	if ( pEmoji )
+		pEmoji->prepare( nW, nH );   // rasterized here, in the render - not left to the first paint
+	s_setEmojiBooked.insert( uId );
+}
+
+static void _PruneEmojis() {
+	std::set< unsigned int >::iterator it = s_setEmojiBooked.begin();
+	while ( it != s_setEmojiBooked.end() ) {
+		if ( s_setEmojiUsed.count( *it ) ) {
+			++it;
+			continue;
+		}
+		RAWPICFACTORY_INSTANCE->destroyObj( *it );
+		it = s_setEmojiBooked.erase( it );
+	}
+}
+
 bool HMLIB_API hm_wcmp_sync_pics( hm_wcmp_doc& doc ) {
+	s_setEmojiUsed.clear();
 	for ( size_t i = 0; i < doc.getNodeCount(); ++i ) {
 		hm_css_node* pNode = doc.getNode( i );
 		if ( pNode->m_bLoopTpl )
@@ -217,6 +254,11 @@ bool HMLIB_API hm_wcmp_sync_fonts( hm_wcmp_doc& doc ) {
 		_CreateFont( pNode->m_style, szFace );
 		for ( size_t k = 0; k < pNode->m_stateStyles.size(); ++k )
 			_CreateFont( pNode->m_stateStyles[ k ], szFace );
+		for ( size_t r = 0; r < pNode->m_textruns.size(); ++r ) {   // the runs' faces ( the primary one is already booked )
+			_CreateFont( pNode->m_style, pNode->m_textruns[ r ].m_strFace.c_str() );
+			for ( size_t k = 0; k < pNode->m_stateStyles.size(); ++k )
+				_CreateFont( pNode->m_stateStyles[ k ], pNode->m_textruns[ r ].m_strFace.c_str() );
+		}
 	}
 	return true;
 }
@@ -333,6 +375,28 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 		so.m_nInsetB = _PadPx( s.m_padding.m_bottom );
 		so.m_bClip = ( s.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN );
 		so.m_bVCenter = ( pNode->m_strTag == _T( "input" ) );   // a browser's input centers its line ( measured in the devtools )
+		so.m_dTextW = pNode->m_dTextW;
+		const COLORREF clrText = pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText;
+		const double dblScale = hm_layout_scale();
+		for ( size_t r = 0; r < pNode->m_textruns.size(); ++r ) {   // the runs, each drawn in its own face's font
+			const hm_css_textrun& nodeRun = pNode->m_textruns[ r ];
+			hm_wcmp_textrun run;
+			run.m_nFrom = nodeRun.m_nFrom;
+			run.m_nLen = nodeRun.m_nLen;
+			run.m_uFontId = hm_wcmp_font_id( nodeRun.m_strFace.c_str(), hm_wcmp_font_px( s.m_dFontSize ), s.m_nFontWeight >= 600 );
+			run.m_dX = nodeRun.m_dX;
+			run.m_dW = nodeRun.m_dW;
+			run.m_dH = nodeRun.m_dH;
+			// a colour font's run ( an emoji ) is drawn as the picture of its glyphs, in this layer's colour
+			if ( hm_emoji_face_is_color( nodeRun.m_strFace.c_str() ) ) {
+				const unsigned int uPx = hm_wcmp_font_px( s.m_dFontSize );
+				const hm_wxss_string strRun = pNode->m_strText.substr( nodeRun.m_nFrom, nodeRun.m_nLen );
+				run.m_uPicId = hm_wcmp_emoji_id( strRun.c_str(), nodeRun.m_strFace.c_str(), uPx, clrText );
+				_CreateEmoji( run.m_uPicId, strRun, nodeRun.m_strFace.c_str(), uPx, clrText,
+				              (int)( nodeRun.m_dW * dblScale + 0.5 ), (int)( nodeRun.m_dH * dblScale + 0.5 ) );
+			}
+			so.m_runs.push_back( run );
+		}
 		showobjs.push_back( so );
 	}
 }
@@ -451,7 +515,8 @@ bool HMLIB_API hm_wcmp_render( hm_uiroot* pUIRoot ) {
 	coordinate_system_hwnd* pCoordSys = pUIRoot->m_pCoordSysFactory ? pUIRoot->m_pCoordSysFactory->getObj( HM_WCMP_CSID ) : NULL;
 	if ( pCoordSys && pCoordSys->getHWnd() )
 		::InvalidateRect( pCoordSys->getHWnd(), NULL, FALSE );
-	// last: by now the text layers have let the fonts of the previous sizes go
+	// last: by now the text layers have let the fonts and the emoji pictures of the previous sizes go
 	_PruneFonts();
+	_PruneEmojis();
 	return true;
 }

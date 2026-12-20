@@ -5,7 +5,10 @@
 #include "win\frame\hm_perf_stats.h"
 #include "win\resource_system\hm_rs_uires_text.h"
 #include "win\paint_system\hm_ps_roundrect.h"
+#include "hmskin.h"   // hm_layout_scale
+#include "win\wcmp\hm_emoji_raster.h"   // a colour emoji run's picture and its baseline
 #include <stdexcept>
+#include <math.h>
 #include <AtlConv.h>
 //
 hm_ps_drawtool_gdiplus::hm_ps_drawtool_gdiplus() {}
@@ -131,8 +134,75 @@ void hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_p
 	pRawResPic->freeGPImage();
 }
 //
+// a colour emoji run: the rasterized picture of its glyphs ( hm_rs_rawres_emoji )
+// where the run's pen is, its glyphs on the text's baseline - the faces differ in
+// their ascent ( measured: GDI+ and DirectWrite agree on one face's baseline ),
+// hm_emoji_baseline_dy says by how much. false = no picture: the run is drawn
+// as monochrome text instead
+static bool _drawRunPic( HDC hDC, const RECT& rcCanvas, const hm_uires_text_data* pText, const hm_uires_text_data::hm_uires_text_run& run,
+                         double dblX0, double dblScale, hm_rs_rawres_font* pRawResFont ) {
+	hm_rs_rawres_pic* pPic = RAWPICFACTORY_INSTANCE->getObj( run.m_idRawResPic );
+	const int nW = (int)( run.m_dW * dblScale + 0.5 ), nH = (int)( run.m_dH * dblScale + 0.5 );
+	if ( !pPic || nW < 1 || nH < 1 )
+		return false;
+	if ( !pPic->prepare( nW, nH ) )
+		return false;   // no Direct2D here, or the raster failed
+	int nY = rcCanvas.top;
+	if ( pText->m_eAlginment == hm_uires_text_data::EALGINMENT_VCENTER || ( pText->m_eTextFlag & hm_uires_text_data::TEXTFLAG_VCENTER ) )
+		nY += ( ( rcCanvas.bottom - rcCanvas.top ) - nH ) / 2;   // the line in the middle of the box, as the text's is
+	hm_rs_rawres_font* pRunFont = RAWFONTFACTORY_INSTANCE->getObj( run.m_idRawResFont );
+	double dDy = 0.0;
+	if ( pRunFont && hm_emoji_baseline_dy( pRawResFont->getFontParam().m_strFaceName.c_str(), pRunFont->getFontParam().m_strFaceName.c_str(),
+	                                       pRunFont->getFontParam().m_uSize, dDy ) )
+		nY += (int)floor( dDy + 0.5 );
+	const int nX = (int)( dblX0 + run.m_dX * dblScale + 0.5 );
+	const RECT rcPic = { nX, nY, nX + nW, nY + nH }, rcPart = { 0, 0, nW, nH };
+	if ( pText->m_eTextFlag & hm_uires_text_data::TEXTFLAG_CLIP_BOX ) {
+		// the element clips its overflow ( the text path's clip ): a pixel of room for the antialiased fringe
+		if ( !::SaveDC( hDC ) )
+			return true;
+		::IntersectClipRect( hDC, rcCanvas.left - 1, rcCanvas.top, rcCanvas.right + 1, rcCanvas.bottom );
+		hm_ps_drawtool_gdiplus::getInstance()->draw( hDC, rcPic, pPic, rcPart );
+		::RestoreDC( hDC, -1 );
+	} else {
+		hm_ps_drawtool_gdiplus::getInstance()->draw( hDC, rcPic, pPic, rcPart );
+	}
+	return true;
+}
+
 bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_data* pText, hm_rs_rawres_font* pRawResFont, hm_rs_rawres_color* pRawResColor, bool bMultiLine ) {
 	if ( !pText || !pRawResFont || !pRawResColor ) return false;
+	if ( !pText->m_runs.empty() ) {   // css font fallback: a run per face, each where the runs place it
+		const double dblScale = hm_layout_scale();
+		const double dblW = pText->m_dTextW * dblScale;
+		double dblX0 = rcCanvas.left;   // the whole text aligned in the district as one
+		if ( pText->m_eAlginment == hm_uires_text_data::EALGINMENT_VCENTER )
+			dblX0 += ( ( rcCanvas.right - rcCanvas.left ) - dblW ) * 0.5;
+		else if ( pText->m_eAlginment == hm_uires_text_data::EALGINMENT_RIGHT )
+			dblX0 = rcCanvas.right - dblW;
+		for ( size_t i = 0; i < pText->m_runs.size(); ++i ) {
+			const hm_uires_text_data::hm_uires_text_run& run = pText->m_runs[ i ];
+			if ( run.m_nFrom + run.m_nLen > pText->m_tstrData.size() )
+				continue;   // a run of a text this layer no longer shows ( setText clears the runs; this is the belt )
+			if ( run.m_idRawResPic && _drawRunPic( hDC, rcCanvas, pText, run, dblX0, dblScale, pRawResFont ) )
+				continue;   // a colour emoji: the picture of its glyphs where the run's pen is
+			hm_rs_rawres_font* pRunFont = RAWFONTFACTORY_INSTANCE->getObj( run.m_idRawResFont );
+			if ( !pRunFont )
+				pRunFont = pRawResFont;   // not booked: the primary face draws it ( a box ), as before
+			hm_uires_text_data part( *pText );
+			part.m_runs.clear();
+			part.m_tstrData = pText->m_tstrData.substr( run.m_nFrom, run.m_nLen );
+			part.m_idRawResFont = run.m_idRawResFont;
+			part.m_nAlignment = 0;
+			part.m_eAlginment = hm_uires_text_data::EALGINMENT_LEFT;
+			if ( pText->m_eAlginment == hm_uires_text_data::EALGINMENT_VCENTER )
+				part.m_eTextFlag = (hm_uires_text_data::ENUMTEXTFALG)( part.m_eTextFlag | hm_uires_text_data::TEXTFLAG_VCENTER );   // the line stays centred in the height
+			// the run's district: from its pen to the text's end ( under CLIP_BOX the clip runs on - a glyph may overhang )
+			RECT rcRun = { (LONG)( dblX0 + run.m_dX * dblScale + 0.5 ), rcCanvas.top, (LONG)( dblX0 + dblW + 0.5 ), rcCanvas.bottom };
+			draw( hDC, rcRun, &part, pRunFont, pRawResColor, false );
+		}
+		return true;
+	}
 	hm_perf_text_guard perf( HM_PERF_TOOL_GP, (unsigned int)pText->m_tstrData.size(),
 	                         pText->m_tstrData.c_str() );
 	TCHAR* pTextData = NULL;

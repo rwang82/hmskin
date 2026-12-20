@@ -27,6 +27,8 @@
 #include "win\wcmp\hm_wxss.h"
 #include "win\wcmp\hm_wxml.h"
 #include "win\wcmp\hm_css_layout.h"
+#include "win\wcmp\hm_emoji_raster.h"
+#include "win\loader\hm_wcmp_ids.h"
 #include "win\wcmp\hm_wxss_expr.h"
 #include "win\wcmp\hm_wcmp_doc.h"
 #include "win\wcmp\hm_svg_raster.h"
@@ -518,6 +520,56 @@ static int _count_near( HWND hWnd, hm_keel_obj* pKeelObj, const RECT& rc, COLORR
 		}
 	}
 	return n;
+}
+
+// the box of the pixels inside rc that differ from clrBg ( text found )
+static bool _ink_box( HWND hWnd, hm_keel_obj* pKeelObj, const RECT& rc, COLORREF clrBg, RECT& rcOut, int nTol = 24 ) {
+	_Dib dib( hWnd, pKeelObj );
+	if ( !dib.m_bOk )
+		return false;
+	bool bAny = false;
+	for ( int y = max( rc.top, 0 ); y < min( rc.bottom, dib.m_cy ); ++y ) {
+		for ( int x = max( rc.left, 0 ); x < min( rc.right, dib.m_cx ); ++x ) {
+			COLORREF clr = dib.At( x, y );
+			if ( abs( (int)GetRValue( clr ) - (int)GetRValue( clrBg ) ) <= nTol && abs( (int)GetGValue( clr ) - (int)GetGValue( clrBg ) ) <= nTol
+			     && abs( (int)GetBValue( clr ) - (int)GetBValue( clrBg ) ) <= nTol )
+				continue;
+			if ( !bAny ) {
+				rcOut.left = rcOut.right = x;
+				rcOut.top = rcOut.bottom = y + 1;
+				bAny = true;
+				continue;
+			}
+			if ( x < rcOut.left ) rcOut.left = x;
+			if ( x + 1 > rcOut.right ) rcOut.right = x + 1;
+			if ( y < rcOut.top ) rcOut.top = y;
+			if ( y + 1 > rcOut.bottom ) rcOut.bottom = y + 1;
+		}
+	}
+	return bAny;
+}
+
+// the pixels of a box that are clearly of one hue: red ( a pin, a heart - the
+// colour font's own colours ), green ( a check mark in the css colour ), and
+// saturated of any hue ( a line of emoji )
+static void _count_hues( HWND hWnd, hm_keel_obj* pKeelObj, const RECT& rc, int& nRed, int& nGreen, int& nSat ) {
+	nRed = nGreen = nSat = 0;
+	_Dib dib( hWnd, pKeelObj );
+	if ( !dib.m_bOk )
+		return;
+	for ( int y = max( rc.top, 0 ); y < min( rc.bottom, dib.m_cy ); ++y ) {
+		for ( int x = max( rc.left, 0 ); x < min( rc.right, dib.m_cx ); ++x ) {
+			const COLORREF clr = dib.At( x, y );
+			const int r = GetRValue( clr ), g = GetGValue( clr ), b = GetBValue( clr );
+			const int mx = max( r, max( g, b ) ), mn = min( r, min( g, b ) );
+			if ( mx - mn > 60 )
+				++nSat;
+			if ( r > g + 40 && r > b + 40 )
+				++nRed;
+			if ( g > r + 40 && g > b + 20 )
+				++nGreen;
+		}
+	}
 }
 
 // a checksum of everything the page paints
@@ -1618,6 +1670,63 @@ int wmain( int argc, wchar_t** argv ) {
 		       && !pPlain->m_bNoPaint && !pPlain->m_bNoHit,
 		       "xformcase visibility hidden: the box and its subtree are not painted and take no taps; pointer-events none: not hit, painted; opacity 0: not painted, still hit ( css ); nothing of the three on a plain box" );
 	}
+	// ---- font fallback ( step 7.6 ): a character the primary face lacks is measured
+	// and drawn with a fallback face, as a browser does ( measured on the VM: YaHei
+	// lacks every emoji, Segoe UI Emoji has them all ) ----
+	{
+		printf( "fontcase: begin\n" );
+		// ---- colour emoji ( step 7.7 ): the colour font is asked, its glyph rasterized through Direct2D, the picture keyed
+		{
+			printf( "emojicase: begin\n" );
+			std::vector< unsigned char > ary;
+			const bool bR = hm_emoji_rasterize( L"\U0001F4CD", L"Segoe UI Emoji", 21, RGB( 0x33, 0x33, 0x33 ), ary, 29, 28 );
+			int nColour = 0, nInk = 0;
+			for ( size_t k = 0; k + 3 < ary.size(); k += 4 ) {
+				if ( ary[ k + 3 ] < 128 )
+					continue;
+				++nInk;
+				const int mx = max( ary[ k ], max( ary[ k + 1 ], ary[ k + 2 ] ) ), mn = min( ary[ k ], min( ary[ k + 1 ], ary[ k + 2 ] ) );
+				if ( mx - mn > 24 )
+					++nColour;
+			}
+			// a monochrome glyph of the colour font takes the brush colour: the check mark in green
+			std::vector< unsigned char > aryCheck;
+			const bool bRCheck = hm_emoji_rasterize( L"\u2713", L"Segoe UI Emoji", 21, RGB( 0x07, 0xc1, 0x60 ), aryCheck, 18, 28 );
+			int nGreen = 0;
+			for ( size_t k = 0; k + 3 < aryCheck.size(); k += 4 ) {
+				if ( aryCheck[ k + 3 ] < 128 )
+					continue;
+				if ( aryCheck[ k + 1 ] > aryCheck[ k ] + 40 && aryCheck[ k + 1 ] > aryCheck[ k + 2 ] + 20 )
+					++nGreen;
+			}
+			const unsigned int uId1 = hm_wcmp_emoji_id( L"\U0001F4CD", L"Segoe UI Emoji", 21, RGB( 0, 0, 0 ) );
+			const bool bFaces = hm_emoji_face_is_color( L"Segoe UI Emoji" ) && !hm_emoji_face_is_color( L"Segoe UI Symbol" )
+			                    && !hm_emoji_face_is_color( L"Microsoft YaHei UI" );
+			const bool bIds = uId1 == hm_wcmp_emoji_id( L"\U0001F4CD", L"Segoe UI Emoji", 21, RGB( 0, 0, 0 ) )
+			                  && uId1 != hm_wcmp_emoji_id( L"\U0001F4CD", L"Segoe UI Emoji", 22, RGB( 0, 0, 0 ) )
+			                  && uId1 != hm_wcmp_emoji_id( L"\U0001F4CD", L"Segoe UI Emoji", 21, RGB( 0, 0, 1 ) )
+			                  && ( uId1 & 0xFF000000 ) == HM_WCMP_RAWID_EMOJI_BASE;
+			CHECK( bFaces && bIds && bR && nInk > 50 && nColour >= 40 && bRCheck && nGreen >= 10,
+			       "emojicase Segoe UI Emoji is a colour font, Segoe UI Symbol and YaHei are not; the pin rasterized through Direct2D is coloured, a check mark of the same face takes the brush colour; the picture's id follows the text, the size and the colour" );
+		}
+		hm_css_text_metrics_i* pMetrics = hm_css_shared_metrics();
+		const bool bGlyph = pMetrics && !pMetrics->HasGlyph( 12.0, 400, 0x1F4CD, L"Microsoft YaHei UI" )
+		                     && pMetrics->HasGlyph( 12.0, 400, 0x1F4CD, L"Segoe UI Emoji" )
+		                     && pMetrics->HasGlyph( 12.0, 400, (unsigned int)'A', L"Microsoft YaHei UI" );
+		hm_wxss_sheet sheet;
+		hm_css_node root;
+		hm_wxss_parse( L".a { font-size: 12px; } .b { font-size: 12px; }", sheet );
+		hm_wxml_parse( L"<view class=\"a\">\U0001F4CD Somewhere</view><view class=\"b\">AB</view>", &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
+		hm_css_node* pA = _find_cls( &root, L"a" ), *pB = _find_cls( &root, L"b" );
+		const bool bRuns = pA && pB && pA->m_textruns.size() == 2 && pA->m_textruns[ 0 ].m_nFrom == 0 && pA->m_textruns[ 0 ].m_nLen == 2
+		                   && pA->m_textruns[ 0 ].m_strFace == L"Segoe UI Emoji" && pA->m_textruns[ 0 ].m_dX == 0.0
+		                   && pA->m_textruns[ 1 ].m_nFrom == 2 && pA->m_textruns[ 1 ].m_nLen == 10 && pA->m_textruns[ 1 ].m_strFace == L"Microsoft YaHei UI"
+		                   && fabs( pA->m_textruns[ 1 ].m_dX - pA->m_textruns[ 0 ].m_dW ) < 0.01 && pB->m_textruns.empty();
+		const double dW = pMetrics ? pMetrics->Measure( L"\U0001F4CD Somewhere", 12.0, 400, -1.0, L"Microsoft YaHei UI" ).m_dW : 0.0;
+		CHECK( bGlyph && bRuns && pA && fabs( pA->m_dTextW - dW ) < 0.6,
+		       "fontcase YaHei lacks the pin and Segoe UI Emoji has it: the text is split into a run in that face and a run in the primary face, each on the heels of the last, the runs' advance is the layout\'s measure of the whole text; a text the face covers has no runs" );
+	}
 	// ---- position: fixed ( step 4-2b ): the viewport is its containing block,
 	// it is laid out in viewport coordinates, and it is neither in the flow nor
 	// in a scroll container's content extent ----
@@ -1958,6 +2067,7 @@ int wmain( int argc, wchar_t** argv ) {
 	const bool bBtnPage = ( _tcsstr( szPage, _T( "btntest" ) ) != NULL );
 	const bool bTabPage = ( _tcsstr( szPage, _T( "tabtest" ) ) != NULL );
 	const bool bXformPage = ( _tcsstr( szPage, _T( "xformtest" ) ) != NULL );
+	const bool bFontPage = ( _tcsstr( szPage, _T( "fonttest" ) ) != NULL );
 	regression_listener listener;
 	hm_startup_param param( (HINSTANCE)::GetModuleHandle( NULL ), &listener, 144 );
 	hm_uiroot* pRoot = NULL;
@@ -2585,6 +2695,75 @@ int wmain( int argc, wchar_t** argv ) {
 		::GetClientRect( hWnd, &rcClient );
 		::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
 		_pump( hWnd );
+	} else if ( bFontPage ) {
+		// ---- font fallback through the loader chain ( step 7.6 ): the pin the primary
+		// face lacks is drawn with Segoe UI Emoji, alone and inside text, at every
+		// alignment; its box is the advance the layout measured ----
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		const COLORREF clrWhite = RGB( 0xff, 0xff, 0xff );
+		hm_css_text_metrics_i* pMetrics = hm_css_shared_metrics();
+		const double dPx = _rpx( 24.0, W ), dPx28 = _rpx( 28.0, W );
+		const double dPinW = pMetrics ? pMetrics->Measure( L"\U0001F4CD", dPx, 400, -1.0, L"Microsoft YaHei UI" ).m_dW : 0.0;
+		const double dMixW = pMetrics ? pMetrics->Measure( L"A\U0001F4CDB", dPx28, 400, -1.0, L"Microsoft YaHei UI" ).m_dW : 0.0;
+		const double dRightW = pMetrics ? pMetrics->Measure( L"\U0001F4CDB", dPx28, 400, -1.0, L"Microsoft YaHei UI" ).m_dW : 0.0;
+		RECT rcLoc, rcMix, rcCenter, rcRight, rcMany, rcInk;
+		const bool bRects = hm_wcmp_query_rect( pRoot, _T( "loc" ), 0, &rcLoc ) && hm_wcmp_query_rect( pRoot, _T( "mix" ), 0, &rcMix )
+		                 && hm_wcmp_query_rect( pRoot, _T( "center" ), 0, &rcCenter ) && hm_wcmp_query_rect( pRoot, _T( "right" ), 0, &rcRight )
+		                 && hm_wcmp_query_rect( pRoot, _T( "many" ), 0, &rcMany );
+		// the pin alone: a box as wide as its advance, ink as tall as the font ( the tofu box YaHei would draw is a quarter shorter ) and no sliver
+		const bool bPin = bRects && _ink_box( hWnd, pKeelObjRoot, rcLoc, clrWhite, rcInk )
+		                && abs( (int)( rcLoc.right - rcLoc.left ) - _px( dPinW ) ) <= 2 && ( rcInk.bottom - rcInk.top ) * 10 >= _px( dPx ) * 9
+		                && ( rcInk.right - rcInk.left ) * 10 >= _px( dPx ) * 5;
+		CHECK( bPin, "fontpage the emoji the primary face lacks is drawn with the fallback face: a pin as tall as the font ( no tofu box ), its text box as wide as the measured advance" );
+		// inside text, left / centred / right: the whole text aligned as one, the pen on its left edge
+		RECT rcInkMix = { 0, 0, 0, 0 }, rcInkCenter = { 0, 0, 0, 0 };
+		const int rcRightW = _px( dRightW );
+		const bool bMix = bRects && _ink_box( hWnd, pKeelObjRoot, rcMix, clrWhite, rcInkMix )
+		              && abs( (int)( rcMix.right - rcMix.left ) - _px( dMixW ) ) <= 2 && abs( (int)rcInkMix.left - (int)rcMix.left ) <= 2
+		              && abs( (int)rcInkMix.right - (int)rcMix.right ) <= 3;
+		const bool bCenter = bRects && _ink_box( hWnd, pKeelObjRoot, rcCenter, clrWhite, rcInkCenter )
+		                && abs( (int)rcInkCenter.left - (int)( rcCenter.left + ( ( rcCenter.right - rcCenter.left ) - _px( dMixW ) ) / 2 ) ) <= 2;
+		const bool bRightInk = bRects && _ink_box( hWnd, pKeelObjRoot, rcRight, clrWhite, rcInk );
+		// the pin's ink starts a few px inside its advance ( its side bearing ): the ink lies within the text's box and fills most of it
+		const bool bRight = bRightInk && rcInk.left >= rcRight.right - rcRightW - 2 && abs( (int)rcInk.right - (int)rcRight.right ) <= 2
+		               && ( rcInk.right - rcInk.left ) * 10 >= rcRightW * 6;
+		printf( "      mix box %ld..%ld ink %ld..%ld ( %d px wide ); center box %ld..%ld ink %ld..%ld; right box %ld..%ld ink %ld..%ld ( %d px wide )\n",
+		        rcMix.left, rcMix.right, rcInkMix.left, rcInkMix.right, _px( dMixW ), rcCenter.left, rcCenter.right, rcInkCenter.left, rcInkCenter.right,
+		        rcRight.left, rcRight.right, rcInk.left, rcInk.right, rcRightW );
+		CHECK( bMix && bCenter && bRight, "fontpage the pin inside text: the text box is the measured advance, the ink starts on the box\'s left edge, centred and right-aligned text sits where its alignment puts it" );
+		const bool bMany = bRects && _ink_box( hWnd, pKeelObjRoot, rcMany, clrWhite, rcInk ) && ( rcInk.right - rcInk.left ) * 10 >= _px( _rpx( 32.0, W ) ) * 90;
+		CHECK( bMany, "fontpage the community page\'s emoji line is drawn, every one of them" );
+		// in colour: the font's own colours for the colour glyphs, the css colour for a monochrome one of the same face
+		int nRed = 0, nGreen = 0, nSat = 0;
+		RECT rcCheck;
+		_count_hues( hWnd, pKeelObjRoot, rcLoc, nRed, nGreen, nSat );
+		const int nRedPin = nRed;
+		_count_hues( hWnd, pKeelObjRoot, rcMix, nRed, nGreen, nSat );
+		const int nRedMix = nRed;
+		_count_hues( hWnd, pKeelObjRoot, rcMany, nRed, nGreen, nSat );
+		const int nSatMany = nSat;
+		const bool bCheckRect = hm_wcmp_query_rect( pRoot, _T( "check" ), 0, &rcCheck );
+		int nRedCheck = 0, nGreenCheck = 0;
+		if ( bCheckRect )
+			_count_hues( hWnd, pKeelObjRoot, rcCheck, nRedCheck, nGreenCheck, nSat );
+		CHECK( nRedPin >= 30 && nRedMix >= 20, "fontpage the pin is drawn in the colour font\'s own colour ( red ), alone and inside text" );
+		CHECK( nSatMany >= 100, "fontpage the community page\'s emoji line is in colour" );
+		CHECK( bCheckRect && nGreenCheck >= 10 && nRedCheck == 0,
+		       "fontpage a check mark of the colour font ( a monochrome glyph ) takes the css colour: green, nothing of the font\'s red" );
+		// a placeholder that holds the pin ( a run in the fallback face ): typing replaces the
+		// text, the layer must draw the typed text and nothing of the old runs ( they would
+		// reach past the new text )
+		RECT rcInp, rcInkInp = { 0, 0, 0, 0 };
+		const bool bInpRect = hm_wcmp_query_rect( pRoot, _T( "inp" ), 0, &rcInp );
+		if ( bInpRect )
+			_click_pt( hWnd, _center( rcInp ) );
+		const bool bTyped = hm_page_input_text( pRoot, L"abc" );
+		const bool bInkInp = bInpRect && _ink_box( hWnd, pKeelObjRoot, rcInp, RGB( 0xf5, 0xf5, 0xf5 ), rcInkInp );   // paints the layer: a stale run would throw here
+		printf( "      input box (%ld, %ld)-(%ld, %ld), ink (%ld, %ld)-(%ld, %ld), typed %d, limit %d\n", rcInp.left, rcInp.top, rcInp.right, rcInp.bottom,
+		        rcInkInp.left, rcInkInp.top, rcInkInp.right, rcInkInp.bottom, (int)bTyped, _px( 60.0 ) );
+		CHECK( bTyped && bInkInp && rcInkInp.left >= rcInp.left && rcInkInp.right - rcInkInp.left <= _px( 60.0 ) && rcInkInp.bottom - rcInkInp.top >= _px( 10.0 ),
+		       "fontpage an input whose placeholder holds the pin: typing shows the typed text ( three letters wide ), the placeholder\'s runs are gone" );
+		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_fonttest.png" ) ), "fontpage page painted to wcmp_fonttest.png" );
 	} else if ( bTabPage ) {
 	// ---- the custom tab bar through the loader chain ( step 4-3 ): app.json
 	// lists this page under tabBar.custom, so the engine instantiated
@@ -3203,23 +3382,31 @@ int wmain( int argc, wchar_t** argv ) {
 			_pump( hWnd );
 			CHECK( bNoTap && _count_events( listener, nBeforeSlop, L"tap" ) == 1,
 			       "pagedata the tap slop: 15 logical px of movement before the release is no tap, 5px still is ( WeChat: 10 )" );
-			// a flick: three quick steps and the release at once - the list coasts on, then rests at the bottom
+			// a flick: eight steps and the release at once - the list coasts on, then rests at the bottom.
+			// the steps stop 30 device px short of the bottom ( where the over-drag above
+			// left the first card ): the release reads the speed off the samples, and a slow
+			// host ( a Sleep( 15 ) of four clock ticks, the first run of a fresh exe ) must
+			// still see the coast arrive - the slowest fling there is covers 60 device px
+			const int nStep = ( nTop0 - rcCard0e.top - 30 ) / 8, nFlick = nStep * 8;
 			::Sleep( 250 );
 			for ( int i = 0; i < 12; ++i )
 				_wheel( hWnd, ptList, WHEEL_DELTA );
 			_pump( hWnd );
 			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y ) );
-			for ( int i = 1; i <= 8; ++i ) {   // 320 device px in eight steps a pause apart: well over 1.6 px per ms, the speed that reaches the bottom
+			const DWORD dwT0 = ::GetTickCount();
+			for ( int i = 1; i <= 8; ++i ) {
 				::Sleep( 15 );
-				::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y - 40 * i ) );
+				::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptD.x, ptD.y - nStep * i ) );
 			}
-			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptD.x, ptD.y - 320 ) );
+			const DWORD dwDragMs = ::GetTickCount() - dwT0;
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptD.x, ptD.y - nFlick ) );
 			_pump( hWnd );
-			const bool bAtRelease = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ) && rcCard0d.top == nTop0 - 320;
+			const bool bAtRelease = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ) && abs( (int)rcCard0d.top - ( nTop0 - nFlick ) ) <= 1;   // the drag in logical px, the rects per edge: a pixel
+			const LONG nTopRel = rcCard0d.top;
 			::Sleep( 120 );
 			_pump( hWnd );
-			const bool bCoasting = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ) && rcCard0d.top < nTop0 - 320;
-			RECT rcLastF;
+			const bool bCoasting = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ) && rcCard0d.top < nTop0 - nFlick;
+			const LONG nTop120 = rcCard0d.top;
 			int nStill = 0;   // a fling advances one timer message per pump: pump until the position holds
 			for ( LONG nPrev = rcCard0d.top; nStill < 3 && hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ); ) {
 				::Sleep( 20 );
@@ -3228,10 +3415,14 @@ int wmain( int argc, wchar_t** argv ) {
 				nStill = ( rcCard0d.top == nPrev ) ? nStill + 1 : 0;
 				nPrev = rcCard0d.top;
 			}
-			const bool bRested = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 7, &rcLastF ) && rcLastF.bottom <= rcArea.bottom + 1;
+			// at the bottom: where the over-drag above left the first card ( the list clamps there )
+			const bool bRested = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard0d ) && rcCard0d.top == rcCard0e.top;
 			const int nScrollsF = listener.m_nPageEvent;
 			::Sleep( 300 );
 			_pump( hWnd );
+			printf( "      flick: card top %ld -> at release %ld ( want %d ), after 120ms %ld, final %ld ( the bottom: %ld ); drag %d px in %lu ms, speed ~ %.2f logical px/ms; events %d -> %d\n",
+			        nTop0, nTopRel, nTop0 - nFlick, nTop120, rcCard0d.top, rcCard0e.top, nFlick, dwDragMs,
+			        dwDragMs ? ( (double)nFlick / 1.5 ) / (double)dwDragMs : 0.0, nScrollsF, listener.m_nPageEvent );
 			CHECK( bAtRelease && bCoasting && bRested && listener.m_nPageEvent == nScrollsF,
 			       "pagedata a flick: at the release the content is where the pointer left it, 120ms later it moved on by itself, and it rests at the bottom ( no event after it )" );
 			// a press stops a coasting list

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "win\wcmp\hm_wcmp_doc.h"
 #include "win\wcmp\hm_wxml.h"
+#include "win\wcmp\hm_css_layout.h"
 #include "win\loader\hm_wcmp_ids.h"
 #include <algorithm>
 
@@ -556,6 +557,93 @@ static void _DeriveVisuals( hm_css_node* pNode, bool bNoPaintIn, bool bNoHitIn )
 		_DeriveVisuals( pNode->m_containerChildren[ i ], pNode->m_bNoPaint, pNode->m_bNoHit );
 }
 
+// fallback faces for a character the primary face lacks ( css font fallback ).
+// measured on the engine's VM: Segoe UI Emoji has every emoji and symbol the
+// north-star program writes in text, Segoe UI Symbol all but the newest; GDI+
+// draws them monochrome ( a browser shows colour - deferred )
+static const TCHAR* s_aryFallbackFaces[] = { _T( "Segoe UI Emoji" ), _T( "Segoe UI Symbol" ) };
+
+// the code point at i and its length in UTF-16 units ( a surrogate pair is one )
+static unsigned int _CodeAt( const hm_wxss_string& s, size_t i, size_t& nLen ) {
+	const unsigned int u = (unsigned int)s[ i ];
+	if ( u >= 0xD800 && u <= 0xDBFF && i + 1 < s.size() ) {
+		const unsigned int v = (unsigned int)s[ i + 1 ];
+		if ( v >= 0xDC00 && v <= 0xDFFF ) {
+			nLen = 2;
+			return 0x10000 + ( ( u - 0xD800 ) << 10 ) + ( v - 0xDC00 );
+		}
+	}
+	nLen = 1;
+	return u;
+}
+
+// which face draws the code point: the primary one if it has the glyph, else
+// the first fallback face that has, else the primary ( a box, as before )
+static const TCHAR* _FaceFor( hm_css_text_metrics_i* pMetrics, const TCHAR* szFace, double dblPx, int nWeight, unsigned int uCodePoint ) {
+	if ( pMetrics->HasGlyph( dblPx, nWeight, uCodePoint, szFace ) )
+		return szFace;
+	for ( size_t f = 0; f < sizeof( s_aryFallbackFaces ) / sizeof( s_aryFallbackFaces[ 0 ] ); ++f ) {
+		if ( pMetrics->HasGlyph( dblPx, nWeight, uCodePoint, s_aryFallbackFaces[ f ] ) )
+			return s_aryFallbackFaces[ f ];
+	}
+	return szFace;
+}
+
+// the text's runs: stretches of one face each, every run measured with its own
+// face ( DirectWrite advances, as the layout measured the whole text ); the
+// whole text is the runs, so the painter draws run by run. nothing when the
+// primary face has every glyph ( the one-font path )
+static void _DeriveTextRuns( hm_css_node* pNode, hm_css_text_metrics_i* pMetrics ) {
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+		_DeriveTextRuns( pNode->m_containerChildren[ i ], pMetrics );
+	pNode->m_textruns.clear();
+	pNode->m_dTextW = 0.0;
+	const hm_wxss_string& s = pNode->m_strText;
+	if ( s.empty() || !( pNode->IsTextLeaf() || pNode->m_strTag == _T( "input" ) ) )
+		return;
+	const TCHAR* szFace = hm_css_resolve_font_family( pNode->m_style.m_strFontFamily );
+	const double dblPx = pNode->m_style.m_dFontSize;
+	const int nWeight = pNode->m_style.m_nFontWeight;
+	bool bAny = false;
+	for ( size_t i = 0; i < s.size(); ) {
+		size_t nLen = 1;
+		const unsigned int u = _CodeAt( s, i, nLen );
+		if ( _FaceFor( pMetrics, szFace, dblPx, nWeight, u ) != szFace ) {
+			bAny = true;
+			break;
+		}
+		i += nLen;
+	}
+	if ( !bAny )
+		return;
+	size_t nFrom = 0, nFaceLen = 1;
+	const TCHAR* szRunFace = _FaceFor( pMetrics, szFace, dblPx, nWeight, _CodeAt( s, 0, nFaceLen ) );
+	double dX = 0.0;
+	for ( size_t i = nFaceLen; i <= s.size(); ) {
+		size_t nLen = 1;
+		const TCHAR* szFaceHere = ( i < s.size() ) ? _FaceFor( pMetrics, szFace, dblPx, nWeight, _CodeAt( s, i, nLen ) ) : NULL;
+		if ( szFaceHere != szRunFace ) {
+			// the run [ nFrom, i ) in szRunFace
+			hm_css_textrun run;
+			run.m_nFrom = nFrom;
+			run.m_nLen = i - nFrom;
+			run.m_strFace = szRunFace;
+			run.m_dX = dX;
+			const hm_css_text_size size = pMetrics->Measure( s.substr( nFrom, i - nFrom ).c_str(), dblPx, nWeight, -1.0, szRunFace );
+			run.m_dW = size.m_dW;
+			run.m_dH = size.m_dH;
+			pNode->m_textruns.push_back( run );
+			dX += run.m_dW;
+			nFrom = i;
+			szRunFace = szFaceHere;
+		}
+		if ( i >= s.size() )
+			break;
+		i += nLen;
+	}
+	pNode->m_dTextW = dX;
+}
+
 static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,
                       double dblDesignWidth, double dblViewportH, const hm_wcmp_device* pDevice, _BindCtx& ctx ) {
 	hm_wxss_scope scope;
@@ -581,6 +669,8 @@ static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_
 		hm_wxss_compute_states( *pSheet, pRoot, styleCtx );
 	}
 	_DeriveVisuals( pRoot, false, false );
+	if ( pSheet )
+		_DeriveTextRuns( pRoot, hm_css_shared_metrics() );   // the faces come from the cascade
 }
 
 bool HMLIB_API hm_wcmp_bind_tree( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,

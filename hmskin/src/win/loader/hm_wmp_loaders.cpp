@@ -1288,6 +1288,18 @@ bool hm_wmp_display_loader::_fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor
 				textData.m_idRawResFont = showobj.m_uFontId;
 				textData.m_idRawResColor = showobj.m_uColorId;
 				textData.setAlignment( showobj.m_nAlignment );
+				for ( size_t r = 0; r < showobj.m_runs.size(); ++r ) {   // css font fallback: the runs and their faces' fonts
+					hm_uires_text_data::hm_uires_text_run run;
+					run.m_nFrom = showobj.m_runs[ r ].m_nFrom;
+					run.m_nLen = showobj.m_runs[ r ].m_nLen;
+					run.m_idRawResFont = showobj.m_runs[ r ].m_uFontId;
+					run.m_idRawResPic = showobj.m_runs[ r ].m_uPicId;
+					run.m_dX = showobj.m_runs[ r ].m_dX;
+					run.m_dW = showobj.m_runs[ r ].m_dW;
+					run.m_dH = showobj.m_runs[ r ].m_dH;
+					textData.m_runs.push_back( run );
+				}
+				textData.m_dTextW = showobj.m_dTextW;
 				int nFlags = hm_uires_text_data::TEXTFLAG_EXACT_ADVANCE;   // the district is the text's measured box
 				if ( showobj.m_bClip )
 					nFlags |= hm_uires_text_data::TEXTFLAG_CLIP_BOX;

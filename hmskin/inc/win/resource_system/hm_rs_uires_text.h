@@ -5,6 +5,7 @@
 #include "win\hm_export_defs.h"
 #include "tchar.h"
 #include <string>
+#include <vector>
 
 struct HMLIB_API hm_uires_text_data {
 public:
@@ -37,15 +38,29 @@ public:
 	void setAlignment( int nAlignment );
 
 public:
+	// a stretch of the text in one face ( css font fallback, page skins ):
+	// drawn with its own raw font starting m_dX logical px from the text's
+	// left, m_dW its advance; empty = one face for the whole text
+	struct hm_uires_text_run {
+		size_t m_nFrom, m_nLen;
+		hm_rs_rawres_font_factory::obj_id_type m_idRawResFont;
+		hm_rawres_pic_factory::obj_id_type m_idRawResPic;   // a colour emoji: the picture drawn in place of the text ( 0 = text )
+		double m_dX, m_dW, m_dH;                            // logical px: where the run starts, its advance, its line height ( the picture's box )
+		hm_uires_text_run() : m_nFrom( 0 ), m_nLen( 0 ), m_idRawResFont( 0 ), m_idRawResPic( 0 ), m_dX( 0.0 ), m_dW( 0.0 ), m_dH( 0.0 ) {}
+	};
+
+public:
 #pragma warning(push)
 #pragma warning(disable:4251)
 	tstring_type m_tstrData;
+	std::vector< hm_uires_text_run > m_runs;   // the runs, one face each ( css font fallback; empty: one face )
 #pragma warning(pop)
 	hm_rs_rawres_font_factory::obj_id_type m_idRawResFont;
 	hm_rs_rawres_color_factory::obj_id_type m_idRawResColor;
 	ENUMTEXTFALG m_eTextFlag;
 	ENUMALGINMENT m_eAlginment;
 	int m_nAlignment;
+	double m_dTextW;                            // the whole text's advance in logical px ( the runs' sum )
 };
 
 class HMLIB_API hm_rs_uires_text: public hm_rs_uires_i{

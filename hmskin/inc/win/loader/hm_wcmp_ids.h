@@ -22,6 +22,7 @@
 #define HM_WCMP_RAWID_COLOR_BASE ( 0x01000000u ) // | COLORREF
 #define HM_WCMP_RAWID_PIC_BASE ( 0x02000000u )   // | 24-bit hash of the path
 #define HM_WCMP_RAWID_SVG_BASE ( 0x04000000u )   // | 24-bit hash of the svg text
+#define HM_WCMP_RAWID_EMOJI_BASE ( 0x05000000u )  // | 24-bit hash of face|px|colour|text ( a colour emoji picture )
 
 // what a url() names: a file ( or a data binding ), or the picture itself -
 // an inline svg, the way a mini-program carries its icons
@@ -34,6 +35,10 @@ enum HM_WCMP_DATAURI {
 // the kind is asked ); quotes around the url are tolerated
 HMLIB_API HM_WCMP_DATAURI hm_wcmp_data_uri( const TCHAR* szUrl, std::string* pstrUtf8 );
 HMLIB_API unsigned int hm_wcmp_svg_id( const std::string& strSvgUtf8 );
+
+// a colour emoji's picture: the run's text in a colour face at a device px,
+// its monochrome glyphs in clr ( a COLR glyph takes the font's own colour )
+HMLIB_API unsigned int hm_wcmp_emoji_id( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr );
 
 // an element's keelobj and its surface WMP share the number ( hm_css_node::m_uId )
 inline unsigned int hm_wcmp_surface_id( unsigned int uNodeId ) {

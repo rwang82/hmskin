@@ -21,6 +21,9 @@ public:
 	// szFace: an installed family ( hm_css_resolve_font_family ); dblMaxW < 0 =
 	// unconstrained, otherwise the width is capped at it
 	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace ) = 0;
+	// has the face a glyph for the code point ( css font fallback asks this of the
+	// primary face ); the fake and the GDI+ metrics answer yes: nothing is split
+	virtual bool HasGlyph( double dblFontPx, int nWeight, unsigned int uCodePoint, const TCHAR* szFace ) { return true; }
 };
 
 // ASCII ( and space ) 0.5 x font, everything else 1.0 x font.
@@ -48,9 +51,15 @@ public:
 	hm_css_metrics_dwrite();
 	virtual ~hm_css_metrics_dwrite();
 	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace );
+	virtual bool HasGlyph( double dblFontPx, int nWeight, unsigned int uCodePoint, const TCHAR* szFace );
 private:
 	void* m_pImpl;   // the factory and the format cache ( keeps dwrite.h out of this header )
 };
+
+// a DirectWrite metrics anyone may ask ( the document splits text into runs
+// with it, outside the loader chain ); never destroyed - its COM objects must
+// not be released during static destruction
+HMLIB_API hm_css_text_metrics_i* hm_css_shared_metrics();
 
 // the face of a text whose font-family names nothing usable
 HMLIB_API const TCHAR* hm_css_default_font_family();

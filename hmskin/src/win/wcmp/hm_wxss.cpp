@@ -79,7 +79,7 @@ hm_css_node::hm_css_node()
 , m_dX( 0.0 ), m_dY( 0.0 ), m_dW( 0.0 ), m_dH( 0.0 )
 , m_dContentW( 0.0 ), m_dContentH( 0.0 )
 , m_dViewportH( 0.0 ), m_dScrollTop( 0.0 )
-, m_pUser( NULL ) {
+, m_pUser( NULL ), m_dTextW( 0.0 ) {
 }
 
 hm_css_node::~hm_css_node() {

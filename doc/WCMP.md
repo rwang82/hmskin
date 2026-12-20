@@ -10,10 +10,10 @@
 | ① | **WXSS 解析 + CSS 布局引擎**（纯计算，无头数值回归） | **完成**（`wcmp/hm_wxss.*`、`wcmp/hm_css_layout.*`，`csslayoutcase` 32 条，门禁 108/0） |
 | ①' | **适配层 spike**：`hm_layoutdecoder_css` 把 flex 结果写进 keelobj 的 layout obj，证明能接进现有绘制链 | **完成**（`hm_layout_obj::applyRect`、`hm_css_node::m_pUser`、`hm_layoutdecoder_css`；spike 回归 `cssspikecase` 在 ② 改走 loader 链后已删除，见 §3） |
 | ② | `hm_manifest_wcmp`：WXML 解析 → css 树 → keelobj/WMP 构建（取代 `hm_manifest_xml` 空壳） | **完成，已提交 8b4bdf3**（见 §4；数据绑定部分自 ③ 起由 §7 取代） |
-| ③ | 模板与列表：wx:for / wx:if + 数据上下文（setData），事件（处理函数名 + dataset，微信模型；查询 API 的命名随事件模型一起定，B12），列表控件（msgout 泛化），scroll-view 运行时；**其后：组件样式隔离（styleIsolation，B8/B9）**；`<button>` 的四态外观已提前完成（2026-12-08），剩下 `loading` / `open-type` / hover 时间参数随数据绑定一起 | **完成，已提交 9bab6f4**：③-1 静态绑定 → ③-2 `wx:for` → ③-3 事件 → ③-4 滚动 + 输入 → ③-5 样式隔离 + 文字按步进（各步的依据、落地与门禁见 §7.1 ~ §7.6；事件 / 隔离 / 文字的语义以**开发者工具实测**为准）；列表控件（msgout 泛化）、`loading` / `open-type` / hover 时间参数仍未做 |
-| ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；预览宿主届时从回归 exe 拆成独立工程（B13） | **进行中**：④-1 设备档案 + 导航栏走对分支 + `env()` 完成（2026-12-13；胶囊**不画**，只留它的位置；语义照**开发者工具实测**；门禁 108 + 106 + 82 + 68 + 101 + 101，见 §8.1）→ **圆角 `border-radius`**（插在中间的一步：④-1 验收时用户提出；完成 2026-12-13，语义照**开发者工具实测**；门禁 108 + 107 + 83 + 69 + 73 + 102 + 102，见 §8.2）→ **④-2a 视口单位 + 拉伸重渲染**（完成 2026-12-13；`position: fixed` 按用户决定拆到下一步；门禁 108 + 117 + 87 + 73 + 77 + 112 + 112，见 §8.3；④-1 + 圆角 + ④-2a 一个提交 dd8bd1c）→ **④-2b `position: fixed`**（完成 2026-12-13；依据是**开发者工具实测**；门禁 108 + 118 + 88 + 74 + 78 + 73 + 113 + 113，见 §8.4；已提交 1be6f5d）→ **④-2c rpx 取整**（完成 2026-12-13；依据是**开发者工具实测**；门禁 108 + 122 + 92 + 78 + 82 + 77 + 117 + 117，见 §8.5；已提交 fc5de7b）→ **SVG 背景图**（插在 ④-3 之前的一步：2026-12-18 复核代码发现 tab-bar 的图标全是内联 SVG、引擎一个都画不了；完成 2026-12-19，依据是**开发者工具实测**；门禁 108 + 131 + 101 + 87 + 91 + 86 + 96 + 126 + 126，见 §8.6）→ **④-3 custom-tab-bar**（完成 2026-12-19，待验收提交；依据是**开发者工具实测**；门禁 108 + 132 + 102 + 87 + 91 + 86 + 96 + 90 + 92 + 127 + 127，见 §8.7）→ **transform: translate + 三个开关**（完成 2026-12-19，待验收提交；弹窗居中；依据是**开发者工具实测**；门禁 108 + 138 + 107 + 92 + 96 + 91 + 101 + 95 + 97 + 93 + 133 + 133，见 §8.8；同日补输入框文字居中，见 §7.5） |
+| ③ | 模板与列表：wx:for / wx:if + 数据上下文（setData），事件（处理函数名 + dataset，微信模型；查询 API 的命名随事件模型一起定，B12），列表控件（msgout 泛化），scroll-view 运行时；**其后：组件样式隔离（styleIsolation，B8/B9）**；`<button>` 的四态外观已提前完成（2026-12-08），剩下 `loading` / `open-type` / hover 时间参数随数据绑定一起 | **完成，已提交 9bab6f4**：③-1 静态绑定 → ③-2 `wx:for` → ③-3 事件 → ③-4 滚动 + 输入 → ③-5 样式隔离 + 文字按步进（各步的依据、落地与门禁见 §7.1 ~ §7.6；事件 / 隔离 / 文字的语义以**开发者工具实测**为准）→ **③-5b 字体回退与 emoji**（2026-12-20：车位卡片的 📍 是方框；先 spike 再定，按字形切成字体不同的几截，见 §7.7）→ **③-5c 彩色 emoji**（2026-12-20：DC render target + 彩色字体标志把 Segoe UI Emoji 的字形光栅成透明图片，经 GDI+ 画在文字的基线上，见 §7.8）；列表控件（msgout 泛化）、`loading` / `open-type` / hover 时间参数仍未做 |
+| ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；预览宿主届时从回归 exe 拆成独立工程（B13） | **进行中**：④-1 设备档案 + 导航栏走对分支 + `env()` 完成（2026-12-13；胶囊**不画**，只留它的位置；语义照**开发者工具实测**；门禁 108 + 106 + 82 + 68 + 101 + 101，见 §8.1）→ **圆角 `border-radius`**（插在中间的一步：④-1 验收时用户提出；完成 2026-12-13，语义照**开发者工具实测**；门禁 108 + 107 + 83 + 69 + 73 + 102 + 102，见 §8.2）→ **④-2a 视口单位 + 拉伸重渲染**（完成 2026-12-13；`position: fixed` 按用户决定拆到下一步；门禁 108 + 117 + 87 + 73 + 77 + 112 + 112，见 §8.3；④-1 + 圆角 + ④-2a 一个提交 dd8bd1c）→ **④-2b `position: fixed`**（完成 2026-12-13；依据是**开发者工具实测**；门禁 108 + 118 + 88 + 74 + 78 + 73 + 113 + 113，见 §8.4；已提交 1be6f5d）→ **④-2c rpx 取整**（完成 2026-12-13；依据是**开发者工具实测**；门禁 108 + 122 + 92 + 78 + 82 + 77 + 117 + 117，见 §8.5；已提交 fc5de7b）→ **SVG 背景图**（插在 ④-3 之前的一步：2026-12-18 复核代码发现 tab-bar 的图标全是内联 SVG、引擎一个都画不了；完成 2026-12-19，依据是**开发者工具实测**；门禁 108 + 131 + 101 + 87 + 91 + 86 + 96 + 126 + 126，见 §8.6）→ **④-3 custom-tab-bar**（完成 2026-12-19，已提交 `b893526`；依据是**开发者工具实测**；门禁 108 + 132 + 102 + 87 + 91 + 86 + 96 + 90 + 92 + 127 + 127，见 §8.7）→ **transform: translate + 三个开关**（完成 2026-12-19，已提交 `03f222c`；弹窗居中；依据是**开发者工具实测**；门禁 108 + 138 + 107 + 92 + 96 + 91 + 101 + 95 + 97 + 93 + 133 + 133，见 §8.8；同日补输入框文字居中，见 §7.5）→ **拖动滚动 + 惯性**（2026-12-19，已提交 `f9edcf7`；见 §7.5） |
 
-**当前状态（2026-12-19）**：① ~ ④-3 custom-tab-bar 已提交推送（最新 `b893526`）；transform: translate + 三个开关做完、门禁绿、待用户验收提交。scale / rotate / 半透明 / 动画记延后（用户 2026-12-19 定：适合现在做的做，留到后面更合适的留到后面）。④ 的各步各有依据 / 落地 / 门禁 / 没做四段，见 §8.1 ~ §8.8。
+**当前状态（2026-12-20）**：① ~ ④-4 transform + 拖动滚动 / 惯性已提交推送（最新 `f9edcf7`）；字体回退（§7.7，单色版用户已验收）+ 彩色 emoji（§7.8）做完、门禁绿、待用户验收提交（一个提交）。scale / rotate / 半透明 / 动画记延后（用户 2026-12-19 定：适合现在做的做，留到后面更合适的留到后面）。④ 的各步各有依据 / 落地 / 门禁 / 没做四段，见 §8.1 ~ §8.8。
 
 执行约定（用户要求）：**先证实接口能按现有框架落地，再铺功能细节**——所以 ①' spike 优先于扩展布局功能。spike 已证实：flex 结果可以原样走现有 keelobj / layout obj / DRAWSELF 链，框架只加了 3 个小接口（下节）。
 
@@ -338,11 +338,60 @@ struct hm_page_event { const TCHAR* m_szType /*tap/input/confirm/scrolltolower*/
 - 文字层带 `hm_posdecoder_offset`，内缩元素的内边距（px 值）：**文字排在内容盒里**（以前带 padding 的元素文字压在左内边距上；`.parking-type` 的「出租」现在从内容边起笔）。
 - JSON 皮肤的文字不带这个标志，走原路，外观不变（主回归 108 条钉着）。
 
-**已知差（延后清单）**：GDI+ 按整像素步进画，数字 / 拉丁串每字比量出的（分数步进）宽约 0.2~0.3 设备 px——纯中文逐字相同，短串 ≤ 1px，11 位数字的电话号宽 3px（浏览器是分数步进，要完全一致得改用 DirectWrite 画）。字体回退仍由 GDI+ 做：缺字形时选的回退字体可能与微信不同，彩色 emoji 不支持。
+**已知差（延后清单）**：GDI+ 按整像素步进画，数字 / 拉丁串每字比量出的（分数步进）宽约 0.2~0.3 设备 px——纯中文逐字相同，短串 ≤ 1px，11 位数字的电话号宽 3px（浏览器是分数步进，要完全一致得改用 DirectWrite 画）。字体回退 2026-12-20 起由引擎按字形切截（§7.7：Segoe UI Emoji 单色画）；彩色 emoji 仍不支持。
 
 **门禁**：`stylecase`（纯计算：三种隔离、嵌套组件、slot 内容、`:host`、标签选择器、内置样式不被门控、循环克隆、`page-isolated`）；`isotest` 页（三个组件经 loader 链真实加载，逐块颜色断言）；`textcase`（引擎自己的绘制工具画进 DIB：量出的宽度就是画出来的宽度——笔位在盒子左边、右对齐 / 居中相对同一个盒子、刚好等宽的盒子不丢字且同行、`overflow: hidden` 的元素在边上裁、不带标志的 JSON 文字仍带 GDI+ 内边距；量：中文一字一 em、行尾空格不加宽）；parking 页收紧——`filter-item` 容差 16 → 1（两个中文字 + 内边距 = 104rpx，搜索框紧随其后）、类型标签的两字落在内边距之间、`price-unit` 一字 = 字体的设备 px。Release 108/0 + 97/0 + 78/0 + 65/0；Debug（断言开）三条路径 + 预览宿主干净。
 
-**没做 / 没测**：`externalClasses`、`virtualHost`、`~class` / `^class`、ID 选择器、`>` 子元素选择器；行高 `normal` 与微信对齐（模拟器 PingFang 1.4em，YaHei UI 1.27em）；`hover-class` 写在 isolated 组件内部的 `<view>` 上（我们本就只处理 `<button>` 的状态）；emoji / 缺字形的回退与微信逐个对照。
+**没做 / 没测**：`externalClasses`、`virtualHost`、`~class` / `^class`、ID 选择器、`>` 子元素选择器；行高 `normal` 与微信对齐（模拟器 PingFang 1.4em，YaHei UI 1.27em）；`hover-class` 写在 isolated 组件内部的 `<view>` 上（我们本就只处理 `<button>` 的状态）；emoji / 缺字形的回退——2026-12-20 起做了，见 §7.7。
+
+
+### 7.7 字体回退与 emoji（2026-12-20；③-5 的补充，用户同意「先 spike 再定」）
+
+**起因**：车位卡片地点前的 📍（U+1F4CD，`<text class="location-icon">📍</text>`）在预览里是方框——引擎只用一种字体（雅黑 UI）走 GDI+ `DrawString`，雅黑没有这个字形、GDI+ 不做字体回退。微信是 Chromium，缺字形回退到系统 emoji 字体。lllclient 的文字里这类字符共 17 个：📍 ×2、✅ ❌、✓ ×3、❤ 🙏，community 页的 🌼 🏀 🏦 👑 📚 📦 🧹；另有 ▲ ▼ ●（雅黑有）。
+
+**S0 spike（VM 实测，`tools/spike_fontfallback.cpp`，用完已删）**：
+- 三个族都装着：Microsoft YaHei UI、Segoe UI Emoji、Segoe UI Symbol。`IDWriteFont::HasCharacter` 表：雅黑只有 ▲ ▼ ●（和拉丁字母），那 14 个 emoji / 符号一个都没有；**Segoe UI Emoji 全有**（含 ✓ ❤ 和 VS16）；Segoe UI Symbol 除 🧹（U+1F9F9）和 VS16 外都有。→ 回退表 `{ Segoe UI Emoji, Segoe UI Symbol }` 够覆盖全部。
+- GDI+ 画 📍（21px）：雅黑 = 方框（107 px，bbox 13×16）；**Segoe UI Emoji = 单色空心图钉**（112 px，14×22，清楚可认）；Segoe UI Symbol = 单色实心图钉（137 px，20×19）。
+- DirectWrite（D2D 后端的 `DCRenderTarget` + `DrawTextLayout`）画 📍：和 GDI+ Emoji 一样的单色图钉（117 px），**0 个彩色像素**——DCRenderTarget 不出彩色彩色字体；用雅黑请求时 DirectWrite 自己的系统回退也落到同一张图钉。**决定：全部走 GDI+ 单色（Emoji 族优先），D2D 路径不碰**；彩色要 D3D / WIC 设备上下文那条路，记延后。
+- 垂直：同一顶边起笔，GDI+ 雅黑的 "A" 墨迹 y 6..21，图钉（GDI+ Emoji）y 4..25——图钉比大写字母高、中心低约 1px；GDI+ 量的行高 29.3（雅黑）vs 30.6（Emoji），DirectWrite 两者都 27.9。行盒居中公式 `( 主行高 − 截行高 ) / 2` 的修正 < 1px，**不做垂直偏移**，目测验收。
+- 笔位：GDI+ Emoji 的墨迹 x 11..24，DirectWrite 7..20——差 4 ≈ `( 21 + 2 ) / 6 = 3.8`，即 ③-5 的内缩公式对 Emoji 族同样成立，`EXACT_ADVANCE` 的修正照搬。
+- 坑：`InstalledFontCollection` 的 `FontFamily` 对象必须死在 `GdiplusShutdown` 之前（作用域块），否则退出时 AV；GDI+ 默认 ClearType 的彩色边会被「彩色像素」统计误判，spike 要设 `TextRenderingHintAntiAlias`。
+
+**落地**：
+- **问字形**：`hm_css_text_metrics_i::HasGlyph( px, weight, codePoint, face )`——DirectWrite 实现：系统字体集合 → 族 → `GetFirstMatchingFont( weight )` → `IDWriteFont::HasCharacter`，`IDWriteFont` 按（族，粗细）缓存；接口默认实现返回 true（没有 DirectWrite 就不切，照旧）。bind 的手头没有解码器的 metrics，所以加了共享实例 `hm_css_shared_metrics()`（`new` 出来不释放）。
+- **切截**：`_DeriveTextRuns`（`hm_wcmp_doc.cpp`，级联之后、`_DeriveVisuals` 旁边，每次 bind 一趟）：对文字叶子和 `<input>` 按 UTF-16 码点走一遍（代理对合成一个码点）——主字体有 → 主；没有 → 回退表里第一个有它的族；都没有 → 主（照旧方框）。连续同字体的码点合成一截 `hm_css_textrun { m_nFrom, m_nLen, m_strFace, m_dX, m_dW }`：`m_dW` = `Measure( 截文本, 截字体 )`（DirectWrite 步进），`m_dX` = 前面各截之和；节点 `m_dTextW` = 全部之和（≈ `Measure( 整段, 主字体 )`——DirectWrite 的系统回退让整段的量宽本来就对，以前只是画不出）。主字体覆盖全部 → 不留截（老路）。**整段文字 = 全部截**（第一版只留回退截、绘制路径画了截就不画别的 → "A📍B" 只剩 📍）。
+- **登记 / 带进绘制**：`hm_wcmp_sync_fonts` 给每截的字体 `_CreateFont`（同一套登记 / 修剪）；`_PushSurface` 把截带进 `hm_wcmp_showobj::m_runs`（`hm_wcmp_font_id( 截字体, px, bold )`）→ `hm_uires_text_data::m_runs`（JSON 皮肤为空）。
+- **画**：`hm_ps_drawtool_gdiplus::draw( text )` 见到截：按对齐算整段的起点（左 = 盒左；中 = 盒左 + ( 盒宽 − 文字宽 ) / 2；右 = 盒右 − 文字宽，文字宽 = `m_dTextW × 比例`），逐截以**自己的字体**、`EXACT_ADVANCE` 的内缩、左对齐画在 `起点 + m_dX × 比例`（递归调用自己；截的矩形从它的笔位到文字末尾，`CLIP_BOX` 照裁；居中的整段保留行在高度居中）。没有截 = 老路原样。
+
+**门禁**：`fontcase`（纯计算：雅黑没有 📍、Emoji 有、雅黑有 A；"📍 Somewhere" 切成 Emoji 截 [0,2) + 雅黑截 [2,12)，后者的 `m_dX` = 前者的 `m_dW`；"AB" 不留截；截宽之和 ≈ 整段的量宽）；`fonttest` 页（`wcmp\pages\fonttest`：单独的 📍——盒宽 = 量宽、墨迹高度 ≥ 0.9 字号（豆腐块矮四分之一）；"A📍B" 左 / 中 / 右——盒宽 = 量宽、墨迹从盒左起、居中 / 右对齐落在对齐处（图钉的墨迹比步进窄几 px，只断言落在文字盒内）；community 页的 emoji 行）→ `wcmp_fonttest.png`；`tools\show_wcmp_font.cmd` 预览。Release 门禁 108 + 144 + 108 + 93 + 97 + 92 + 102 + 96 + 98 + 94 + 90 + 139 + 139 + `--show` 全绿；Debug 变体十四条路径干净。顺带把 parking 页的 flick 用例改成「拖到底前 30 设备 px 再甩」——刚构建完的 exe 第一跑很慢（Defender 扫描，`Sleep(15)` 实际 ~50ms）、速度低到滑行到不了底，现在任何速度的滑行都够到，到位断言 ±1px（拖动按逻辑 px 累加、矩形逐边取整会差 1）
+
+**没做 / 延后**：~~彩色 emoji~~（同日做了，见 §7.8）；非 Windows 宿主的 emoji 字体（Mac 的 Apple Color Emoji 等——回退表按平台定，现在只列 Windows 的）；`font-family` 栈里点名但没安装的族的逐个回退（现在只取第一个已安装的）；`FE0F` 变体选择符的精细处理（当普通码点问字形，没有就丢；和前面的码点同一截，DirectWrite 认）；~~行内 emoji 与文字的基线精确对齐~~（§7.8 按 ascent 差算了）；三个字体都没有的字符（照旧方框）。
+
+**顺带修的一个隐患（提交前，Plan 子代理审彩色那步时抓到）**：`hm_rs_uires_text::setText`（输入框打字路径）换文字不清截——占位文字带 📍 时一打字，旧截的 `[ m_nFrom, m_nLen )` 超出新文字，`substr` 抛 `std::out_of_range`（WM_PAINT 里无人接）。现在 `setText` 清 `m_runs` / `m_dTextW`，GDI+ 的截循环对越界的截跳过；`fonttest` 页有一条「占位带图钉的输入框打字后画的是打进去的字」钉着。
+
+### 7.8 彩色 emoji（2026-12-20；③-5c，用户验收单色版时问「能不能拷彩色图片来画」→ 选了「引擎自己光栅系统彩色字体」）
+
+**起因与选择**：单色版的 emoji 是黑色轮廓。两条路：A 引擎把系统彩色字体（Segoe UI Emoji，COLR 格式，颜色在字体文件里）光栅成透明图片、经 GDI+ 画；B 拷一套 PNG（Twemoji / Noto）按码点查表。用户选 A：样子 = Windows 原生 = 微信在 Windows 上的样子，没有外部资源和署名问题（微软的 emoji 图片不能拷，但运行时用装着的字体渲染和任何程序一样正当）；B 记成宿主可选项（延后清单）。
+
+**S0 spike（VM 实测，无头 ssh 会话，`tools/spike_coloremoji.cpp`，用完已删）**：
+- **决定性：`ID2D1DCRenderTarget` + `D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT` 就出彩色彩色 emoji**——§7.7 的 spike 说「DCRenderTarget 不出彩色」是没带这个标志。图钉 131 个彩色像素、❤ 297、✅ 395、🌼 222、🧹 100、🙏 251；✓ 和 A 是单色字形（0 彩色，符合预期）；不带标志全部 0。
+- 画到**透明 DIB** 上 alpha 被写出来（alpha 字节数 = 墨迹像素数）→ 光栅结果就是一张透明图片，经 GDI+ `Bitmap( w, h, stride, 32bppARGB, bits )` + `DrawImage` 叠到白底上颜色完好；DIB 的字节序（B G R A，D2D 写预乘）正好是 GDI+ 32bppARGB 的，只需原地去预乘。
+- DirectWrite 自己的系统回退 + 标志：`"A📍B"` 以雅黑请求，图钉照样彩色。
+- **耗时**：DC render target 往返（BindDC + DrawTextLayout + EndDraw）首次 3.3ms、之后 ~1.1ms，与格子大小无关 → **必须按（文字、字体、设备 px、颜色）缓存成图片**；缓存后 GDI+ 合成 0.008ms/张；`CreateTextFormat` + `CreateTextLayout` 0.005ms。
+- DPI 显式 96 → 1 DIP = 1 设备 px（引擎坐标已是设备 px，和 D2D 后端一致）。WARP 的 D3D11 + D2D device context 无头能建（17ms）但像素回读两条路都失败——**用不着它**，也没有 D3D 依赖。
+- **基线（第二个 spike，`tools/spike_baseline.cpp`）**：同一字体 GDI+ 和 DirectWrite 的基线**完全一致**（雅黑 "A" 10~64px 各档墨迹底边逐一相同）；差在 emoji 族的 ascent（Segoe UI Emoji 2210/2048 vs 雅黑 2080/2048）→ 彩色图钉的基线比旁边文字低 `( 2210 − 2080 ) / 2048 × px`：21px 时 1.3px、64px 时 4px；实测 −1/−1/−1/−1/−1/−2/−2/−2/−2/−2/−2/−3/−3/−4 与公式吻合 → **按 ascent 差算 dy，不写死 1px**。
+- 坑：`CPU_READ` 的 `ID2D1Bitmap1` 不能 `CreateBitmap( size, NULL, 0, … )`；`small` 是 rpcndr.h 的宏；`IDWriteFontFace2` 要 `<dwrite_2.h>`；spike 的 exe 用 `> file` 重定向才看得到输出。
+
+**落地**：
+- **模块 `wcmp/hm_emoji_raster.*`**（引擎里唯一知道 D2D 在后面的地方）：`hm_emoji_face_is_color( face )`（`IDWriteFontFace2::IsColorFont`，按族缓存：Emoji true，Symbol / 雅黑 false）、`hm_emoji_baseline_dy( 主字体, emoji 字体, 设备 px )`（两族 ascent 之差）、`hm_emoji_rasterize( 文字, 字体, 设备 px, 颜色, → 直通 alpha 的 BGRA, w, h )`。内部一个首次用 `new`、永不销毁的静态对象（同 `hm_css_shared_metrics` 的约定：COM 不能在静态析构里释放）：自己一份单线程 `ID2D1Factory` + `IDWriteFactory` + 一个 DC render target（BGRA 预乘、dpi 96，画刷随它重建）+ 一块复用的 32bpp DIB（变大时先 `SelectObject` 换出旧位图）。每次：memset 0 → `BindDC` 整块 → `BeginDraw` / `Clear( 透明 )` / `DrawTextLayout( (0,0), layout, brush, ENABLE_COLOR_FONT )` / `EndDraw` → 拷字节 → 原地去预乘；`D2DERR_RECREATE_TARGET` 重建一次；没有 D2D / 任何失败 → false。**不碰 D2D 后端**（页面皮肤固定 GDI+，两份工厂互不影响）。
+- **资源 `hm_rs_rawres_emoji : public hm_rs_rawres_pic`**（照 `hm_rs_rawres_svg`）：参数（文字、族、设备 px、颜色）；构造 `_addRefCount( REFRES_IMAGE_GP )` 让位图活过每次 draw 的 get / free；`prepare( w, h )` 按尺寸光栅一份（字节 + GDI+ Bitmap 同生同死，换尺寸先建新的再删旧的）；析构自己 `_DropRaster()`（基类析构里的 `doFinalRelase` 虚不到子类）。**emoji id 永远不做成 PIC showobj**（`getGPImage` 对 NULL 抛异常、`hm_rs_uires_pic` 缓存裸指针）：它只在文字层的截循环里按 id 取、`prepare` 后画。
+- **id 与登记**：`hm_wcmp_emoji_id( text, face, devicePx, clr )` = `0x05000000 | hash24( face|px|clr|text )`；`_PushSurface` 对族是彩色字体的截算 id → 工厂里没有就建并**立刻** `prepare( 自然尺寸 = 截的 advance × 行高 )`（光栅在渲染 / 加载期做，不留给第一帧）→ 截带 `m_uPicId` + `m_dH`（截自己字体的行高，`_DeriveTextRuns` 顺手量）→ `hm_wcmp_textrun` → `hm_uires_text_run`。`s_setEmojiUsed` 在 `hm_wcmp_sync_pics`（链序里 wmp loader 之前）清、`_PruneEmojis()` 在 `hm_wcmp_render` 末尾和 `_PruneFonts()` 并排（窗口变宽后旧字号的图片释放；首次加载不剪——同字体）。
+- **画**（`hm_ps_drawtool_gdiplus.cpp` 的截循环 `_drawRunPic`）：截带 pic id → `getObj` → `prepare( round( m_dW × 比例 ), round( m_dH × 比例 ) )` → 用 drawtool 自己的 `draw( hDC, rc, pPic, rcPart )` 画在 ( `dblX0 + m_dX × 比例`, `top + dy` )（VCENTER / 居中时 y 先居中再加 dy；`CLIP_BOX` 用 GDI 区域裁剪，同文字路）；失败 → 照旧画文字（单色，昨天的样子）。彩色字体里的**单色字形**（✓）走同一张光栅，画刷色 = CSS `color`——所以缓存键带颜色。
+- JSON 皮肤的文字没有截，外观不变。
+
+**门禁**：`emojicase`（纯计算：Emoji 是彩色字体、Symbol / 雅黑不是；图钉光栅出彩色像素、同字体的 ✓ 取画刷色（绿）；id 同参相等、px / 颜色不同则不同、基址 `0x05000000`）；`fonttest` 页：图钉偏红像素 ≥ 30（单独） / ≥ 20（"A📍B" 里）；emoji 行饱和像素 ≥ 100；新增 `✓ done`（`color: #07c160`）偏绿 ≥ 10、偏红 0；占位带图钉的输入框打字后画的是打进去的字。Release 门禁 108 + 145 + 109 + 94 + 98 + 93 + 103 + 97 + 99 + 95 + 95 + 140 + 140 + `--show` 全绿；Debug 变体十四条路径干净。
+
+**没做 / 延后**：主字体本身是彩色字体（`font-family` 直接写 Segoe UI Emoji → 没有截，走单字体路，不出彩）；打进输入框的 emoji 到下一次 bind 才切截（微信的 input 事件后宿主 setData 会重渲染）；非 Windows 宿主的彩色字体（Apple Color Emoji 是 sbix 位图、Noto 是 CBDT——`IsColorFont` 同样能问，光栅器同一套）；宿主自带的表情图集（路 B：按码点查表画 PNG，给非 Windows 宿主或「换一套表情」用）；彩色字形与文字基线在 VCENTER 下的半像素差（dy 只按 ascent 差算，行盒居中各算各的，≤ 1px）。
 
 
 ## 8. 第四步 ④：设备、视口、页面配置（进行中，设计获用户批准 2026-12-13）

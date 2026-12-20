@@ -12,6 +12,17 @@ namespace Json {
 class hm_wndmsgprocessor_i;
 class hm_uiroot;
 //
+// a text run in one face ( css font fallback ): its range in the layer's text,
+// the raw font booked for that face, where it starts ( logical px ), and - a
+// colour emoji - the picture drawn in its place
+struct hm_wcmp_textrun {
+	size_t m_nFrom, m_nLen;
+	unsigned int m_uFontId;
+	unsigned int m_uPicId;              // a colour emoji: its rasterized picture ( 0 = drawn as text )
+	double m_dX, m_dW, m_dH;            // logical px: where the run starts, its advance, its line height
+	hm_wcmp_textrun() : m_nFrom( 0 ), m_nLen( 0 ), m_uFontId( 0 ), m_uPicId( 0 ), m_dX( 0.0 ), m_dW( 0.0 ), m_dH( 0.0 ) {}
+};
+
 // one visual layer of a page-skin WMP ( no position decoder; a text layer
 // may name an inset: it is laid out in the element's content box )
 struct hm_wcmp_showobj {
@@ -20,6 +31,8 @@ struct hm_wcmp_showobj {
 	hm_wxss_string m_strText;            // TEXT
 	unsigned int m_uFontId, m_uColorId;  // TEXT
 	int m_nAlignment;                    // TEXT: 0 left / 1 center / 2 right
+	std::vector< hm_wcmp_textrun > m_runs;   // TEXT: the runs, one face each ( empty: one face for the whole text )
+	double m_dTextW;                         // TEXT: the whole text's advance, logical px ( the runs' sum )
 	int m_nInsetL, m_nInsetT, m_nInsetR, m_nInsetB;   // TEXT: device px, all 0 = the district is the text's box
 	bool m_bClip;                                    // TEXT: the element clips its overflow ( css )
 	bool m_bVCenter;                                 // TEXT: the line in the middle of the box's height ( an <input>, as a browser does )

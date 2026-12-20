@@ -10,7 +10,8 @@ hm_uires_text_data::hm_uires_text_data()
 , m_idRawResColor( 4 )
 , m_nAlignment( 0 )
 , m_eAlginment( EALGINMENT_LEFT )
-, m_eTextFlag( TEXTFLAG_SINGLELINE ) {
+, m_eTextFlag( TEXTFLAG_SINGLELINE )
+, m_dTextW( 0.0 ) {
 }
 //
 hm_uires_text_data::~hm_uires_text_data() {
@@ -111,6 +112,9 @@ void hm_rs_uires_text::setColorId( unsigned int uColorId ) {
 
 void hm_rs_uires_text::setText( const tstring_type& tstrText ) {
 	m_data.m_tstrData = tstrText;
+	// the runs were the old text's ( css font fallback ): the document splits the new one at its next bind
+	m_data.m_runs.clear();
+	m_data.m_dTextW = 0.0;
 	// observer broadcast: pixel caches ( and future consumers, e.g.
 	// re-layout on length change ) react without the caller knowing
 	Notify( HM_EVENT_UIRES_CONTENTCHANGED );
