@@ -12,4 +12,9 @@
   </view>
   <button class="rbtn">OK</button>
   <button class="rbtn2">OK</button>
+  <view class="aw"><view class="a50"/></view>
+  <view class="ared"><view class="a50"/></view>
+  <view class="awh"><view class="ahex8"/></view>
+  <view class="awh2"><view class="around"/></view>
+  <view class="astrip"><text class="atext">Aa</text><text class="aclear">CLEAR</text></view>
 </view>

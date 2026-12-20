@@ -42,8 +42,10 @@ void hm_css_style::Reset() {
 	m_nFontWeight = 400;
 	m_strFontFamily.clear();
 	m_dLineHeight = 0.0;
-	m_clrText = RGB( 0, 0, 0 );
-	m_clrBackground = RGB( 0, 0, 0 );
+	m_clrText = hm_css_color( RGB( 0, 0, 0 ) );
+	m_clrBackground = hm_css_color( RGB( 0, 0, 0 ) );
+	m_bTextColorSet = false;
+	m_bBgColorSet = false;
 	m_bBackground = false;
 	m_eBgSize = HM_CSS_BG_SIZE_AUTO;
 	m_bgSize[ 0 ] = m_bgSize[ 1 ] = hm_css_len::Auto();
@@ -539,43 +541,69 @@ static int _HexDigit( TCHAR c ) {
 	return -1;
 }
 
-bool HMLIB_API hm_wxss_parse_color( const hm_wxss_string& strValue, COLORREF& clr ) {
+// 0..1 ( or a percentage ) -> 0..255, the way an 8-bit compositing chain rounds it
+static unsigned char _Alpha255( const hm_wxss_string& v ) {
+	hm_wxss_string s = v;
+	_Trim( s );
+	double d = 0.0;
+	bool bPct = false;
+	if ( !s.empty() && s[ s.size() - 1 ] == _T('%') ) {
+		s.erase( s.size() - 1 );
+		bPct = true;
+	}
+	if ( !_ParseNumber( s, d ) || d < 0.0 )
+		return 255;
+	if ( bPct )
+		d /= 100.0;
+	if ( d > 1.0 )
+		d = 1.0;
+	return (unsigned char)( d * 255.0 + 0.5 );
+}
+
+bool HMLIB_API hm_wxss_parse_color( const hm_wxss_string& strValue, COLORREF& clr, unsigned char* pAlpha ) {
 	hm_wxss_string v = strValue;
 	_Trim( v );
 	if ( v.empty() || v[ 0 ] == _T('#') ) {
-		if ( v.size() == 4 ) {
-			int r = _HexDigit( v[ 1 ] ), g = _HexDigit( v[ 2 ] ), b = _HexDigit( v[ 3 ] );
-			if ( r < 0 || g < 0 || b < 0 )
-				return false;
-			clr = RGB( r * 17, g * 17, b * 17 );
-			return true;
-		}
-		if ( v.size() == 7 ) {
-			int r = ( _HexDigit( v[ 1 ] ) << 4 ) | _HexDigit( v[ 2 ] );
-			int g = ( _HexDigit( v[ 3 ] ) << 4 ) | _HexDigit( v[ 4 ] );
-			int b = ( _HexDigit( v[ 5 ] ) << 4 ) | _HexDigit( v[ 6 ] );
-			if ( r < 0 || g < 0 || b < 0 )
-				return false;
-			clr = RGB( r, g, b );
+		// #rgb, #rgba, #rrggbb, #rrggbbaa: css color 4 - the 8-digit form measured in the devtools
+		const size_t nDigits = v.size() - 1;
+		if ( nDigits == 3 || nDigits == 4 || nDigits == 6 || nDigits == 8 ) {
+			const int nPer = ( nDigits <= 4 ) ? 1 : 2;
+			int ary[ 4 ] = { 0, 0, 0, 0 };
+			for ( size_t k = 0; k < nDigits; ++k ) {
+				const int d = _HexDigit( v[ 1 + k ] );
+				if ( d < 0 )
+					return false;
+				ary[ k / nPer ] = ( nPer == 1 ) ? d * 17 : ( ( ary[ k / nPer ] << 4 ) | d );
+			}
+			clr = RGB( ary[ 0 ], ary[ 1 ], ary[ 2 ] );
+			if ( pAlpha )
+				*pAlpha = ( nDigits == 4 || nDigits == 8 ) ? (unsigned char)ary[ 3 ] : 255;
 			return true;
 		}
 		return false;
 	}
 	if ( v.compare( 0, 4, _T("rgb(") ) == 0 || v.compare( 0, 5, _T("rgba(") ) == 0 ) {
 		size_t off = ( v[ 3 ] == _T('(') ) ? 4 : 5;
+		hm_wxss_string inner = v.substr( off );
+		if ( !inner.empty() && inner[ inner.size() - 1 ] == _T(')') )
+			inner.erase( inner.size() - 1 );   // the closing bracket is not part of the fourth number
 		std::vector< hm_wxss_string > parts;
-		_SplitTopLevel( v.substr( off ), _T(','), parts );
+		_SplitTopLevel( inner, _T(','), parts );
 		if ( parts.size() < 3 )
 			return false;
 		double r = 0, g = 0, b = 0;
 		if ( !_ParseNumber( parts[ 0 ], r ) || !_ParseNumber( parts[ 1 ], g ) || !_ParseNumber( parts[ 2 ], b ) )
 			return false;
 		clr = RGB( (int)r, (int)g, (int)b );
+		if ( pAlpha )
+			*pAlpha = ( off == 5 && parts.size() >= 4 ) ? _Alpha255( parts[ 3 ] ) : 255;   // rgba's fourth number is the transparency
 		return true;
 	}
 	for ( int i = 0; s_aryNamedColors[ i ].m_szName; ++i ) {
 		if ( v == s_aryNamedColors[ i ].m_szName ) {
 			clr = s_aryNamedColors[ i ].m_clr;
+			if ( pAlpha && v == _T("transparent") )
+				*pAlpha = 0;
 			return true;
 		}
 	}
@@ -994,7 +1022,11 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 			}
 		}
 	} else if ( name == _T("color") ) {
-		bOk = hm_wxss_parse_color( value, style.m_clrText );
+		COLORREF clr = 0;
+		unsigned char a = 255;
+		bOk = hm_wxss_parse_color( value, clr, &a );
+		if ( bOk )
+			style.m_clrText = hm_css_color( clr, a );
 	} else if ( name == _T("background") || name == _T("background-color") ) {
 		// the shorthand resets the picture and its placement, the color does not
 		const bool bShorthand = ( name == _T("background") );
@@ -1010,9 +1042,10 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 			bOk = !style.m_strBackgroundImage.empty();   // a shorthand with more behind the url: not supported
 		} else {
 			COLORREF clr = 0;
-			bOk = hm_wxss_parse_color( value, clr );
+			unsigned char a = 255;
+			bOk = hm_wxss_parse_color( value, clr, &a );
 			if ( bOk ) {
-				style.m_clrBackground = clr;
+				style.m_clrBackground = hm_css_color( clr, a );
 				style.m_bBackground = true;
 				if ( bShorthand ) {
 					style.m_strBackgroundImage.clear();
@@ -1225,6 +1258,7 @@ bool HMLIB_API hm_wxss_parse( const TCHAR* szText, hm_wxss_sheet& sheet, const h
 			}
 		}
 		_ParseDeclarations( body, rule.m_containerDecls );
+		rule.m_bBuiltin = origin.m_bAlways;   // the builtin component styles: not the author's word
 		if ( !rule.m_containerSelectors.empty() && !rule.m_containerDecls.empty() )
 			sheet.m_containerRules.push_back( rule );
 		pos = i + 1;
@@ -1287,15 +1321,21 @@ static void _ComputeNode( const hm_wxss_sheet& sheet, hm_css_node* pNode, const 
 	hm_wxss_ctx ctx = ctxIn;
 	// pass 1: collect custom properties ( they may be referenced earlier in the same rule set )
 	std::vector< hm_wxss_declaration > decls;
+	std::vector< bool > declAuthor;   // from the page's / a component's rules or the inline style, not the builtin styles
 	for ( size_t i = 0; i < matches.size(); ++i ) {
 		const hm_wxss_rule& rule = *matches[ i ].m_pRule;
-		for ( size_t k = 0; k < rule.m_containerDecls.size(); ++k )
+		for ( size_t k = 0; k < rule.m_containerDecls.size(); ++k ) {
 			decls.push_back( rule.m_containerDecls[ k ] );
+			declAuthor.push_back( !rule.m_bBuiltin );
+		}
 	}
 	std::vector< hm_wxss_declaration > inlineDecls;
 	if ( !pNode->m_strStyle.empty() )
 		_ParseDeclarations( pNode->m_strStyle, inlineDecls );
-	decls.insert( decls.end(), inlineDecls.begin(), inlineDecls.end() );
+	for ( size_t k = 0; k < inlineDecls.size(); ++k ) {
+		decls.push_back( inlineDecls[ k ] );
+		declAuthor.push_back( true );
+	}
 	for ( size_t i = 0; i < decls.size(); ++i ) {
 		hm_wxss_string name = _Lower( decls[ i ].m_strName );
 		if ( name.size() > 2 && name[ 0 ] == _T('-') && name[ 1 ] == _T('-') ) {
@@ -1305,9 +1345,18 @@ static void _ComputeNode( const hm_wxss_sheet& sheet, hm_css_node* pNode, const 
 		}
 	}
 	ctx.m_pVars = &style.m_mapVars;
-	// pass 2: apply
-	for ( size_t i = 0; i < decls.size(); ++i )
+	// pass 2: apply; what the author declared for color / background is remembered - WeChat's
+	// default pressed look gives way to it ( measured: a styled button does not change pressed )
+	for ( size_t i = 0; i < decls.size(); ++i ) {
 		hm_wxss_apply_declaration( decls[ i ].m_strName, decls[ i ].m_strValue, ctx, style, &diags );
+		if ( declAuthor[ i ] ) {
+			const hm_wxss_string name = _Lower( decls[ i ].m_strName );
+			if ( name == _T("color") )
+				style.m_bTextColorSet = true;
+			else if ( name == _T("background") || name == _T("background-color") )
+				style.m_bBgColorSet = true;
+		}
+	}
 	_ApplyDefaults( pNode, style );
 	pNode->m_style = style;
 
@@ -1337,14 +1386,18 @@ static hm_wxss_string _NodeAttr( const hm_css_node* pNode, const TCHAR* szName )
 	return ( it == pNode->m_mapAttrs.end() ) ? hm_wxss_string() : it->second;
 }
 
-// WeChat's default pressed look when hover-class names a class nobody
-// styled: the base library writes it as rgba over the look - flattened
-// here ( the engine's colors are opaque ): 10% black over the background,
-// 60% black over that for the text
-static COLORREF _OverBlack( COLORREF clr, double dBlack ) {
-	return RGB( (BYTE)( GetRValue( clr ) * ( 1.0 - dBlack ) + 0.5 ),
-	            (BYTE)( GetGValue( clr ) * ( 1.0 - dBlack ) + 0.5 ),
-	            (BYTE)( GetBValue( clr ) * ( 1.0 - dBlack ) + 0.5 ) );
+// WeChat's default pressed look where the author declared nothing ( measured in
+// the devtools ): the base library's button-hover rule - 10% black over the
+// background, the text rgba( 0, 0, 0, .6 ) - beats its own default look but
+// loses to whatever the author declared for the element ( same specificity,
+// the page's sheet comes later ): a styled button does not change pressed.
+// the background is flattened over the element's own look ( the rule paints
+// over the base library's inner layer, not over the page ); the text keeps
+// its transparency and paints over whatever the pressed look is
+static hm_css_color _OverBlack( const hm_css_color& clr, double dBlack ) {
+	return hm_css_color( RGB( (BYTE)( GetRValue( clr.m_clr ) * ( 1.0 - dBlack ) + 0.5 ),
+	                          (BYTE)( GetGValue( clr.m_clr ) * ( 1.0 - dBlack ) + 0.5 ),
+	                          (BYTE)( GetBValue( clr.m_clr ) * ( 1.0 - dBlack ) + 0.5 ) ), clr.m_a );
 }
 
 static void _ComputeStates( const hm_wxss_sheet& sheet, hm_css_node* pNode, const hm_wxss_ctx& ctx ) {
@@ -1362,9 +1415,10 @@ static void _ComputeStates( const hm_wxss_sheet& sheet, hm_css_node* pNode, cons
 			;   // the author styled the pressed look
 		} else {
 			sPressed = s;
-			if ( s.m_bBackground )
+			if ( !s.m_bBgColorSet && s.m_bBackground )
 				sPressed.m_clrBackground = _OverBlack( s.m_clrBackground, 0.1 );
-			sPressed.m_clrText = _OverBlack( s.m_bBackground ? sPressed.m_clrBackground : RGB( 255, 255, 255 ), 0.6 );
+			if ( !s.m_bTextColorSet )
+				sPressed.m_clrText = hm_css_color( RGB( 0, 0, 0 ), 153 );   // rgba( 0, 0, 0, .6 )
 		}
 		if ( !hm_wxss_compute_with( sheet, pNode, _T( HM_WXSS_BTN_DISABLED_CLS ), ctx, sDisabled ) )
 			sDisabled = s;

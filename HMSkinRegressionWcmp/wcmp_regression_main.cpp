@@ -28,7 +28,6 @@
 #include "win\wcmp\hm_wxml.h"
 #include "win\wcmp\hm_css_layout.h"
 #include "win\wcmp\hm_emoji_raster.h"
-#include "win\loader\hm_wcmp_ids.h"
 #include "win\wcmp\hm_wxss_expr.h"
 #include "win\wcmp\hm_wcmp_doc.h"
 #include "win\wcmp\hm_svg_raster.h"
@@ -1679,7 +1678,7 @@ int wmain( int argc, wchar_t** argv ) {
 		{
 			printf( "emojicase: begin\n" );
 			std::vector< unsigned char > ary;
-			const bool bR = hm_emoji_rasterize( L"\U0001F4CD", L"Segoe UI Emoji", 21, RGB( 0x33, 0x33, 0x33 ), ary, 29, 28 );
+			const bool bR = hm_emoji_rasterize( L"\U0001F4CD", L"Segoe UI Emoji", 21, RGB( 0x33, 0x33, 0x33 ), 255, ary, 29, 28 );
 			int nColour = 0, nInk = 0;
 			for ( size_t k = 0; k + 3 < ary.size(); k += 4 ) {
 				if ( ary[ k + 3 ] < 128 )
@@ -1691,7 +1690,7 @@ int wmain( int argc, wchar_t** argv ) {
 			}
 			// a monochrome glyph of the colour font takes the brush colour: the check mark in green
 			std::vector< unsigned char > aryCheck;
-			const bool bRCheck = hm_emoji_rasterize( L"\u2713", L"Segoe UI Emoji", 21, RGB( 0x07, 0xc1, 0x60 ), aryCheck, 18, 28 );
+			const bool bRCheck = hm_emoji_rasterize( L"\u2713", L"Segoe UI Emoji", 21, RGB( 0x07, 0xc1, 0x60 ), 255, aryCheck, 18, 28 );
 			int nGreen = 0;
 			for ( size_t k = 0; k + 3 < aryCheck.size(); k += 4 ) {
 				if ( aryCheck[ k + 3 ] < 128 )
@@ -1726,6 +1725,53 @@ int wmain( int argc, wchar_t** argv ) {
 		const double dW = pMetrics ? pMetrics->Measure( L"\U0001F4CD Somewhere", 12.0, 400, -1.0, L"Microsoft YaHei UI" ).m_dW : 0.0;
 		CHECK( bGlyph && bRuns && pA && fabs( pA->m_dTextW - dW ) < 0.6,
 		       "fontcase YaHei lacks the pin and Segoe UI Emoji has it: the text is split into a run in that face and a run in the primary face, each on the heels of the last, the runs' advance is the layout\'s measure of the whole text; a text the face covers has no runs" );
+	}
+	// ---- a colour with its alpha ( css rgba, an 8-digit hex, transparent ): parsed, kept through the cascade,
+	// booked under its own id; WeChat's default pressed look gives way to what the author declared ( measured )
+	{
+		printf( "colorcase: begin\n" );
+		COLORREF clr = 0;
+		unsigned char a = 255;
+		const bool bParse = hm_wxss_parse_color( L"rgba(0, 0, 0, 0.5)", clr, &a ) && clr == RGB( 0, 0, 0 ) && a == 128
+		                    && hm_wxss_parse_color( L"rgba(7,193,96,.1)", clr, &a ) && clr == RGB( 7, 193, 96 ) && a == 26
+		                    && hm_wxss_parse_color( L"#00000080", clr, &a ) && clr == RGB( 0, 0, 0 ) && a == 0x80
+		                    && hm_wxss_parse_color( L"#0000", clr, &a ) && clr == RGB( 0, 0, 0 ) && a == 0
+		                    && hm_wxss_parse_color( L"transparent", clr, &a ) && clr == RGB( 0, 0, 0 ) && a == 0
+		                    && hm_wxss_parse_color( L"rgba(0, 0, 0, 50%)", clr, &a ) && a == 128
+		                    && hm_wxss_parse_color( L"#ff0000", clr, &a ) && clr == RGB( 255, 0, 0 ) && a == 255
+		                    && hm_wxss_parse_color( L"transparent", clr ) && clr == RGB( 0, 0, 0 );
+		hm_wxss_sheet sheet;
+		hm_css_node root;
+		hm_wxss_parse( L".a { background: rgba(0,0,0,0.5); color: #ff000080; } .b { background-color: rgba(255,255,255,0.2); }"
+		               L" .c { color: rgba(0,0,0,0.5) } .w { color: #ffffff } .g { background-color: #07c160; color: #ffffff; }", sheet );
+		hm_wxml_parse( L"<view class=\"a\"><view class=\"b\"/><view class=\"c\"/></view>"
+		               L"<button class=\"d\"/><button class=\"w\"/><button class=\"g\"/>", &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
+		hm_css_node *pA = _find_cls( &root, L"a" ), *pB = _find_cls( &root, L"b" ), *pC = _find_cls( &root, L"c" ),
+		          *pD = _find_cls( &root, L"d" ), *pW = _find_cls( &root, L"w" ), *pG = _find_cls( &root, L"g" );
+		const bool bStyle = pA && pB && pC && pD && pW && pG
+		                    && pA->m_style.m_bBackground && pA->m_style.m_clrBackground == hm_css_color( RGB( 0, 0, 0 ), 128 )
+		                    && pA->m_style.m_clrText == hm_css_color( RGB( 255, 0, 0 ), 0x80 ) && pA->m_style.m_bBgColorSet && pA->m_style.m_bTextColorSet
+		                    && pB->m_style.m_clrBackground.m_a == 51 && pB->m_style.m_bBgColorSet && !pB->m_style.m_bTextColorSet && pB->m_style.m_clrText == hm_css_color( RGB( 255, 0, 0 ), 0x80 )
+		                    && pC->m_style.m_clrText.m_a == 128 && pC->m_style.m_bTextColorSet && pA->m_style.m_clrText == RGB( 255, 0, 0 );   // == compares the rgb, the alpha rides along
+		// ( the sheet of a pure case has no builtin styles: a button without an author background has none here - the
+		//   10%-black-over-#f8f8f8 of the default look is checked in pixels on the rdtest page )
+		const bool bStates = pD && pW && pG && pD->m_stateStyles.size() == 2 && pW->m_stateStyles.size() == 2 && pG->m_stateStyles.size() == 2
+		                     && !pD->m_stateStyles[ 0 ].m_bBackground && pD->m_stateStyles[ 0 ].m_clrText == hm_css_color( RGB( 0, 0, 0 ), 153 )   // the default text: rgba(0,0,0,.6)
+		                     && pW->m_stateStyles[ 0 ].m_clrText == hm_css_color( RGB( 255, 255, 255 ) ) && !pW->m_stateStyles[ 0 ].m_bBackground   // the author's color stays
+		                     && pG->m_stateStyles[ 0 ].m_clrText == hm_css_color( RGB( 255, 255, 255 ) ) && pG->m_stateStyles[ 0 ].m_bBackground && pG->m_stateStyles[ 0 ].m_clrBackground == hm_css_color( RGB( 0x07, 0xc1, 0x60 ) )   // a styled button keeps its look
+		                     && pD->m_style.m_clrText == RGB( 0, 0, 0 );
+		const unsigned int uOpaque = hm_wcmp_color_id( RGB( 0, 0, 0 ) ), uHalf = hm_wcmp_color_id( RGB( 0, 0, 0 ), 128 );
+		const bool bIds = uOpaque == 0x01000000 && ( uHalf & 0xFF000000 ) == HM_WCMP_RAWID_COLORA_BASE && uHalf != uOpaque
+		                  && hm_wcmp_color_id( hm_css_color( RGB( 0, 0, 0 ), 128 ) ) == uHalf && hm_wcmp_color_id( hm_css_color( RGB( 0, 0, 0 ) ) ) == uOpaque
+		                  && hm_wcmp_color_id( RGB( 0, 0, 0 ), 129 ) != uHalf;
+		if ( pA && pB && pC )
+			printf( "      .a bg %06X/%d text %06X/%d ( declared %d/%d ); .b bg alpha %d; .c text alpha %d\n", (unsigned)pA->m_style.m_clrBackground.m_clr, (int)pA->m_style.m_clrBackground.m_a,
+			        (unsigned)pA->m_style.m_clrText.m_clr, (int)pA->m_style.m_clrText.m_a, (int)pA->m_style.m_bBgColorSet, (int)pA->m_style.m_bTextColorSet,
+			        (int)pB->m_style.m_clrBackground.m_a, (int)pC->m_style.m_clrText.m_a );
+		CHECK( bParse && bStyle, "colorcase rgba / an 8-digit hex / transparent / a percentage parse with their alpha and the cascade keeps it: background, color ( inherited with its alpha ), the author's declarations are remembered" );
+		CHECK( bStates, "colorcase the default pressed look ( 10% black over #f8f8f8, the text rgba(0,0,0,.6) ) applies only where the author declared nothing: a styled button keeps its look ( WeChat, measured )" );
+		CHECK( bIds, "colorcase an opaque colour keeps its id, a translucent one is hashed under its own base and follows its alpha" );
 	}
 	// ---- position: fixed ( step 4-2b ): the viewport is its containing block,
 	// it is laid out in viewport coordinates, and it is neither in the flow nor
@@ -2213,7 +2259,7 @@ int wmain( int argc, wchar_t** argv ) {
 		// cuts off shows the page, a point inside shows the fill
 		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
 		const COLORREF clrPage = RGB( 0x20, 0x20, 0x20 );
-		COLORREF clr = 0;
+		COLORREF clr = 0, clr2 = 0, clr3 = 0, clr4 = 0, clr5 = 0, clr6 = 0;
 		// the capsule ( 200 x 40, radius 32 > half the height: shrunk to 20 )
 		CHECK( hm_wcmp_query_rect( pRoot, _T( "cap" ), 0, &rc ) && _pixel_at( hWnd, pKeelObjRoot, rc.left, rc.top, clr ) && clr == clrPage
 		       && _pixel_at( hWnd, pKeelObjRoot, rc.right - 1, rc.bottom - 1, clr ) && clr == clrPage
@@ -2271,11 +2317,78 @@ int wmain( int argc, wchar_t** argv ) {
 			bool bCorners = bRect && _pixel_at( hWnd, pKeelObjRoot, rcBtn.left, rcBtn.top, clr ) && clr == clrPage
 			                && _pixel_at( hWnd, pKeelObjRoot, rcBtn.left + _px( 8 ), rcBtn.top + 1, clr ) && clr == RGB( 0x00, 0xaa, 0x00 );
 			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptMid.x, ptMid.y ) );
+			// the author styled the button: WeChat's default pressed look gives way to it ( measured ) - the look does not change
 			bool bPressed = _pixel_at( hWnd, pKeelObjRoot, rcBtn.left, rcBtn.top, clr ) && clr == clrPage
-			                && _pixel_at( hWnd, pKeelObjRoot, rcBtn.left + _px( 8 ), rcBtn.top + 1, clr ) && clr == RGB( 0x00, 0x99, 0x00 );
+			                && _pixel_at( hWnd, pKeelObjRoot, rcBtn.left + _px( 8 ), rcBtn.top + 1, clr ) && clr == RGB( 0x00, 0xaa, 0x00 );
 			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptMid.x, ptMid.y ) );
 			_pump( hWnd );
-			CHECK( bCorners && bPressed, "rdcase a <button> is rounded, in its pressed look too" );
+			CHECK( bCorners && bPressed, "rdcase a <button> is rounded; a button the author styled keeps its look pressed ( WeChat, measured )" );
+		}
+		{
+			// the default pressed look ( measured ): a button the author left alone goes 10% black over its #f8f8f8
+			RECT rcBtn2;
+			POINT ptMid2 = { 0, 0 };
+			const bool bRect2 = hm_wcmp_query_rect( pRoot, _T( "rbtn2" ), 0, &rcBtn2 );
+			if ( bRect2 ) {
+				ptMid2.x = ( rcBtn2.left + rcBtn2.right ) / 2;
+				ptMid2.y = ( rcBtn2.top + rcBtn2.bottom ) / 2;
+			}
+			const bool bIdle = bRect2 && _pixel_at( hWnd, pKeelObjRoot, rcBtn2.left + _px( 8 ), rcBtn2.top + 1, clr ) && clr == RGB( 0xf8, 0xf8, 0xf8 );
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptMid2.x, ptMid2.y ) );
+			const bool bPressed2 = _pixel_at( hWnd, pKeelObjRoot, rcBtn2.left + _px( 8 ), rcBtn2.top + 1, clr ) && clr == RGB( 223, 223, 223 );
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptMid2.x, ptMid2.y ) );
+			_pump( hWnd );
+			CHECK( bIdle && bPressed2, "rdcase a button the author left alone: #f8f8f8 idle, 10% black over it pressed ( the base library's look, measured )" );
+		}
+		// the rounded background picture's edge is antialiased: a picture larger than its rounded
+		// box used to be cut by a GDI region ( stair-steps over the antialiased colour under it )
+		{
+			RECT rcBg;
+			int nPartialBlue = 0;
+			const bool bBgRect = hm_wcmp_query_rect( pRoot, _T( "bgimg" ), 0, &rcBg );
+			_Dib dib( hWnd, pKeelObjRoot );
+			if ( bBgRect && dib.m_bOk ) {
+				for ( int y = max( rcBg.top - 2, 0 ); y < min( rcBg.bottom + 2, dib.m_cy ); ++y ) {
+					for ( int x = max( rcBg.left - 2, 0 ); x < min( rcBg.right + 2, dib.m_cx ); ++x ) {
+						const COLORREF c = dib.At( x, y );
+						// the picture is pure blue, the page and the yellow have no blue: a partial blue is a blend along the edge
+						if ( GetBValue( c ) > 40 && GetBValue( c ) < 250 && GetRValue( c ) < 64 && GetGValue( c ) < 64 )
+							++nPartialBlue;
+					}
+				}
+			}
+			CHECK( bBgRect && nPartialBlue >= 20, "rdcase a rounded background picture has an antialiased edge ( a picture larger than its box is one tile, rounded by the drawtool )" );
+		}
+		// ---- a colour with its alpha ( css rgba, an 8-digit hex, transparent ): painted over what lies below, per channel
+		{
+			RECT rcW, rcR, rcH, rcRound, rcStrip, rcClear;
+			const bool bRects = hm_wcmp_query_rect( pRoot, _T( "aw" ), 0, &rcW ) && hm_wcmp_query_rect( pRoot, _T( "ared" ), 0, &rcR )
+			                    && hm_wcmp_query_rect( pRoot, _T( "ahex8" ), 0, &rcH ) && hm_wcmp_query_rect( pRoot, _T( "around" ), 0, &rcRound )
+			                    && hm_wcmp_query_rect( pRoot, _T( "astrip" ), 0, &rcStrip ) && hm_wcmp_query_rect( pRoot, _T( "aclear" ), 0, &rcClear );
+			const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, rcW.left + _px( 50 ), rcW.top + _px( 50 ), clr )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcR.left + _px( 50 ), rcR.top + _px( 50 ), clr2 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcH.left + _px( 50 ), rcH.top + _px( 50 ), clr3 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcRound.left + _px( 40 ), rcRound.top + _px( 20 ), clr4 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcW.left + _px( 50 ), rcW.bottom - _px( 3 ), clr5 )   // the white under the half-black
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcR.left + _px( 50 ), rcR.bottom - _px( 3 ), clr6 );  // the red under it
+			const int nGrey = ( GetRValue( clr ) + GetGValue( clr ) + GetBValue( clr ) ) / 3;
+			const bool bBlends = bPx && abs( nGrey - 128 ) <= 6 && abs( nGrey - (int)GetRValue( clr ) ) <= 2 && abs( nGrey - (int)GetGValue( clr ) ) <= 2
+			                     && abs( (int)GetRValue( clr2 ) - 128 ) <= 6 && GetGValue( clr2 ) <= 6 && GetBValue( clr2 ) <= 6
+			                     && abs( ( ( GetRValue( clr3 ) + GetGValue( clr3 ) + GetBValue( clr3 ) ) / 3 ) - 128 ) <= 6
+			                     && abs( (int)GetRValue( clr4 ) - 255 ) <= 6 && abs( (int)GetGValue( clr4 ) - 128 ) <= 6
+			                     && clr5 == RGB( 0xff, 0xff, 0xff ) && clr6 == RGB( 0xff, 0x00, 0x00 );
+			printf( "      rgba pixels: %06lx %06lx %06lx %06lx; bases %06lx %06lx; rects %d\n", (unsigned long)clr, (unsigned long)clr2, (unsigned long)clr3, (unsigned long)clr4,
+			        (unsigned long)clr5, (unsigned long)clr6, (int)bRects );
+			CHECK( bBlends, "rdcase rgba(0,0,0,.5) is half of what lies below it - grey 128 over white, dark red 128 over red - #00000080 the same, a rounded rgba box the same at its centre" );
+			// the text: half red over the white strip reads pink ( never full red ), transparent reads as no ink at all
+			int nRed = 0, nGreen = 0, nSat = 0;
+			_count_hues( hWnd, pKeelObjRoot, rcStrip, nRed, nGreen, nSat );
+			RECT rcInk = { 0, 0, 0, 0 };
+			const int nInkClear = _ink_box( hWnd, pKeelObjRoot, rcClear, RGB( 0xff, 0xff, 0xff ), rcInk ) ? rcInk.right - rcInk.left : 0;
+			const int nPureRed = _count_near( hWnd, pKeelObjRoot, rcStrip, RGB( 0xff, 0x00, 0x00 ), 40 );   // half red over white is pink: no pixel near the pure red
+			printf( "      rgba text: red %d, pure red %d, clear ink %d\n", nRed, nPureRed, nInkClear );
+			CHECK( nRed >= 10 && nPureRed == 0 && nInkClear == 0,
+			       "rdcase text in rgba(255,0,0,.5) is pink ( red-dominant, never the pure red ), text in transparent draws nothing" );
 		}
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_rdtest.png" ) ), "rdcase page painted to wcmp_rdtest.png" );
 	} else if ( bBtnPage ) {
@@ -2300,9 +2413,10 @@ int wmain( int argc, wchar_t** argv ) {
 		       "wcmpbtncase normal look ( the author's background )" );
 		::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptMid.x, ptMid.y ) );
 		_pixel_at( hWnd, pKeelObjRoot, ptBg.x, ptBg.y, clr );
-		printf( "      pressed pixel ( COLORREF 0x00bbggrr ): %06x ( want e60000 )\n", (unsigned int)clr );
-		CHECK( clr == RGB( 0, 0, 230 ),
-		       "wcmpbtncase pressed look ( WeChat default: 10 percent black over the background )" );
+		printf( "      pressed pixel ( COLORREF 0x00bbggrr ): %06x ( want ff0000: a styled button keeps its look )\n", (unsigned int)clr );
+		// the author declared background-color and color: WeChat's default pressed look gives way ( measured in the devtools )
+		CHECK( clr == RGB( 0, 0, 255 ),
+		       "wcmpbtncase pressed look of a button the author styled: unchanged ( WeChat, measured - the base library's hover rule loses to the page's rule )" );
 		listener.m_pRoot = pRoot;
 		listener.m_szDataOnEvent = L"{ \"clicks\": 1 }";
 		::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptMid.x, ptMid.y ) );
@@ -2423,14 +2537,18 @@ int wmain( int argc, wchar_t** argv ) {
 			       "wcmpbtncase a <text> and an <image> answer a tap of their own ( any element with a box can )" );
 		}
 
-		// the mouse over / out: the enabled button shows its pressed look on
-		// hover ( desktop feedback ), the disabled one never changes
-		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptMid.x, ptMid.y ) );
-		CHECK( _pixel_at( hWnd, pKeelObjRoot, ptBg.x, ptBg.y, clr ) && clr == RGB( 0, 0, 230 ),
-		       "wcmpbtncase mouse over the enabled button shows the pressed look" );
+		// the mouse over / out: an enabled button shows its pressed look on hover ( desktop feedback ), the disabled
+		// one never changes. the plain button ( nobody declared its colours ) carries the default pressed look: 10% black
+		RECT rcPlain;
+		const bool bPlain = hm_wcmp_query_rect( pRoot, _T( "pbtn" ), 0, &rcPlain );
+		const POINT ptPlain = { rcPlain.left + 6, rcPlain.top + 6 }, ptPlainMid = { ( rcPlain.left + rcPlain.right ) / 2, ( rcPlain.top + rcPlain.bottom ) / 2 };
+		const bool bPlainIdle = bPlain && _pixel_at( hWnd, pKeelObjRoot, ptPlain.x, ptPlain.y, clr ) && clr == RGB( 0xf8, 0xf8, 0xf8 );
+		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptPlainMid.x, ptPlainMid.y ) );
+		CHECK( bPlainIdle && _pixel_at( hWnd, pKeelObjRoot, ptPlain.x, ptPlain.y, clr ) && clr == RGB( 223, 223, 223 ),
+		       "wcmpbtncase mouse over a plain button shows the default pressed look: #f8f8f8 with 10 percent black over it ( WeChat, measured )" );
 		::SendMessage( hWnd, WM_MOUSELEAVE, 0, 0 );
-		CHECK( _pixel_at( hWnd, pKeelObjRoot, ptBg.x, ptBg.y, clr ) && clr == RGB( 0, 0, 255 ),
-		       "wcmpbtncase mouse out of the enabled button restores the look" );
+		CHECK( _pixel_at( hWnd, pKeelObjRoot, ptPlain.x, ptPlain.y, clr ) && clr == RGB( 0xf8, 0xf8, 0xf8 ),
+		       "wcmpbtncase mouse out of the plain button restores the look" );
 		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptDis.x, ptDis.y ) );
 		::SendMessage( hWnd, WM_MOUSELEAVE, 0, 0 );
 		CHECK( _pixel_at( hWnd, pKeelObjRoot, rcDis.left + 6, rcDis.top + 6, clr ) && clr == RGB( 0xf7, 0xf7, 0xf7 ),

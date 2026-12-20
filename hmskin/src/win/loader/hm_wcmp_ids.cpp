@@ -22,6 +22,18 @@ unsigned int hm_wcmp_font_id( const TCHAR* szFace, unsigned int uDevicePx, bool 
 	return HM_WCMP_RAWID_FONT_BASE | _Hash24( szKey );
 }
 
+HMLIB_API unsigned int hm_wcmp_color_id( COLORREF clr, unsigned char a ) {
+	if ( a == 255 )
+		return HM_WCMP_RAWID_COLOR_BASE | ( (unsigned int)clr & 0x00FFFFFF );
+	TCHAR szKey[ 40 ];
+	_stprintf_s( szKey, 40, _T( "%06lX|%u" ), (unsigned long)( clr & 0x00FFFFFF ), (unsigned int)a );
+	return HM_WCMP_RAWID_COLORA_BASE | _Hash24( szKey );
+}
+
+HMLIB_API unsigned int hm_wcmp_color_id( const hm_css_color& clr ) {
+	return hm_wcmp_color_id( clr.m_clr, clr.m_a );
+}
+
 unsigned int hm_wcmp_pic_id( const TCHAR* szPath ) {
 	if ( !szPath || !*szPath || _taccess( szPath, 0 ) != 0 )
 		return 0;
@@ -99,10 +111,10 @@ unsigned int hm_wcmp_svg_id( const std::string& strSvgUtf8 ) {
 	return HM_WCMP_RAWID_SVG_BASE | _Hash24A( strSvgUtf8.c_str() );
 }
 
-unsigned int hm_wcmp_emoji_id( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr ) {
+unsigned int hm_wcmp_emoji_id( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr, unsigned char a ) {
 	std::basic_string< TCHAR > strKey( szFace ? szFace : _T( "" ) );
 	TCHAR szNum[ 40 ];
-	_stprintf_s( szNum, 40, _T( "|%u|%06X|" ), uDevicePx, (unsigned int)( clr & 0x00FFFFFF ) );
+	_stprintf_s( szNum, 40, _T( "|%u|%06X|%u|" ), uDevicePx, (unsigned int)( clr & 0x00FFFFFF ), (unsigned int)a );
 	strKey += szNum;
 	strKey += szText ? szText : _T( "" );
 	return HM_WCMP_RAWID_EMOJI_BASE | _Hash24( strKey.c_str() );

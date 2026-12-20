@@ -156,7 +156,7 @@ static void _CreatePic( hm_wcmp_doc& doc, const hm_wxss_string& strSrc, bool bSv
 static std::set< unsigned int > s_setEmojiBooked;
 static std::set< unsigned int > s_setEmojiUsed;
 
-static void _CreateEmoji( unsigned int uId, const hm_wxss_string& strText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr, int nW, int nH ) {
+static void _CreateEmoji( unsigned int uId, const hm_wxss_string& strText, const TCHAR* szFace, unsigned int uDevicePx, const hm_css_color& clr, int nW, int nH ) {
 	s_setEmojiUsed.insert( uId );
 	if ( RAWPICFACTORY_INSTANCE->getObj( uId ) )
 		return;
@@ -164,7 +164,8 @@ static void _CreateEmoji( unsigned int uId, const hm_wxss_string& strText, const
 	param.m_strText = strText;
 	param.m_strFace = szFace ? szFace : _T( "" );
 	param.m_uDevicePx = uDevicePx;
-	param.m_clr = clr;
+	param.m_clr = clr.m_clr;
+	param.m_a = clr.m_a;
 	hm_rs_rawres_emoji* pEmoji = RAWPICFACTORY_INSTANCE->createObj< hm_rs_rawres_emoji, const hm_emoji_param& >( uId, param );
 	if ( pEmoji )
 		pEmoji->prepare( nW, nH );   // rasterized here, in the render - not left to the first paint
@@ -240,7 +241,7 @@ static bool _HasText( const hm_css_node* pNode ) {
 }
 
 // WeChat's placeholder look ( the base library's .input-placeholder )
-static const COLORREF s_clrPlaceholder = HM_WCMP_PLACEHOLDER_CLR;
+static const hm_css_color s_clrPlaceholder( HM_WCMP_PLACEHOLDER_CLR );
 
 bool HMLIB_API hm_wcmp_sync_fonts( hm_wcmp_doc& doc ) {
 	s_setFontsUsed.clear();
@@ -263,10 +264,18 @@ bool HMLIB_API hm_wcmp_sync_fonts( hm_wcmp_doc& doc ) {
 	return true;
 }
 
-static void _CreateColor( COLORREF clr ) {
-	unsigned int uIdColor = hm_wcmp_color_id( clr );
-	if ( !RAWCOLORFACTORY_INSTANCE->getObj( uIdColor ) )
-		RAWCOLORFACTORY_INSTANCE->createObj< hm_rs_rawres_color, COLORREF >( uIdColor, clr );
+// the page books its colours by id: an opaque one is the colorref, a translucent
+// one ( css rgba ) a hash - the raw colour then carries the alpha for GDI+ only
+static void _CreateColor( const hm_css_color& clr ) {
+	const unsigned int uIdColor = hm_wcmp_color_id( clr );
+	if ( RAWCOLORFACTORY_INSTANCE->getObj( uIdColor ) )
+		return;
+	RAWCOLORFACTORY_INSTANCE->createObj< hm_rs_rawres_color, COLORREF >( uIdColor, clr.m_clr );
+	if ( !clr.IsOpaque() ) {
+		hm_rs_rawres_color* pColor = RAWCOLORFACTORY_INSTANCE->getObj( uIdColor );
+		if ( pColor )
+			pColor->setAlpha( clr.m_a );
+	}
 }
 
 bool HMLIB_API hm_wcmp_sync_colors( hm_wcmp_doc& doc ) {
@@ -376,7 +385,7 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 		so.m_bClip = ( s.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN );
 		so.m_bVCenter = ( pNode->m_strTag == _T( "input" ) );   // a browser's input centers its line ( measured in the devtools )
 		so.m_dTextW = pNode->m_dTextW;
-		const COLORREF clrText = pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText;
+		const hm_css_color clrText = pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText;
 		const double dblScale = hm_layout_scale();
 		for ( size_t r = 0; r < pNode->m_textruns.size(); ++r ) {   // the runs, each drawn in its own face's font
 			const hm_css_textrun& nodeRun = pNode->m_textruns[ r ];
@@ -391,7 +400,7 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 			if ( hm_emoji_face_is_color( nodeRun.m_strFace.c_str() ) ) {
 				const unsigned int uPx = hm_wcmp_font_px( s.m_dFontSize );
 				const hm_wxss_string strRun = pNode->m_strText.substr( nodeRun.m_nFrom, nodeRun.m_nLen );
-				run.m_uPicId = hm_wcmp_emoji_id( strRun.c_str(), nodeRun.m_strFace.c_str(), uPx, clrText );
+				run.m_uPicId = hm_wcmp_emoji_id( strRun.c_str(), nodeRun.m_strFace.c_str(), uPx, clrText.m_clr, clrText.m_a );
 				_CreateEmoji( run.m_uPicId, strRun, nodeRun.m_strFace.c_str(), uPx, clrText,
 				              (int)( nodeRun.m_dW * dblScale + 0.5 ), (int)( nodeRun.m_dH * dblScale + 0.5 ) );
 			}

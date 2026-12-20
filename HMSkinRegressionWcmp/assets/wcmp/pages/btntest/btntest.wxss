@@ -20,3 +20,4 @@
 .cap2 { width: 220px; height: 60px; background-color: #bbbbbb; }
 .inner4 { width: 100px; height: 40px; background-color: #888888; }
 .inner5 { width: 100px; height: 40px; background-color: #888888; }
+.pbtn { position: absolute; left: 20px; top: 560px; width: 120px; height: 40px; margin: 0; }

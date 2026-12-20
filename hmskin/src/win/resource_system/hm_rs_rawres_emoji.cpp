@@ -56,7 +56,7 @@ bool hm_rs_rawres_emoji::prepare( int nW, int nH ) {
 	if ( !m_pRaster || m_pRaster->m_pBmp->GetWidth() != (UINT)nW || m_pRaster->m_pBmp->GetHeight() != (UINT)nH ) {
 		// the new raster complete before the old one goes: its bitmap wraps its own buffer
 		_Raster* pRaster = new _Raster;
-		if ( !hm_emoji_rasterize( m_param.m_strText.c_str(), m_param.m_strFace.c_str(), m_param.m_uDevicePx, m_param.m_clr,
+		if ( !hm_emoji_rasterize( m_param.m_strText.c_str(), m_param.m_strFace.c_str(), m_param.m_uDevicePx, m_param.m_clr, m_param.m_a,
 		                          pRaster->m_aryBgra, nW, nH ) ) {
 			delete pRaster;
 			return false;

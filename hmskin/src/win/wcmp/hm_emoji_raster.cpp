@@ -163,7 +163,7 @@ bool hm_emoji_baseline_dy( const TCHAR* szPrimary, const TCHAR* szEmoji, unsigne
 	return true;
 }
 
-bool hm_emoji_rasterize( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr,
+bool hm_emoji_rasterize( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr, unsigned char cAlpha,
                          std::vector< unsigned char >& aryBgra, int nW, int nH ) {
 	aryBgra.clear();
 	if ( !szText || !*szText || !szFace || !uDevicePx || nW < 1 || nH < 1 )
@@ -181,7 +181,7 @@ bool hm_emoji_rasterize( const TCHAR* szText, const TCHAR* szFace, unsigned int 
 		pFmt->Release();
 		return false;
 	}
-	r.m_pBrush->SetColor( D2D1::ColorF( (FLOAT)GetRValue( clr ) / 255.0f, (FLOAT)GetGValue( clr ) / 255.0f, (FLOAT)GetBValue( clr ) / 255.0f, 1.0f ) );
+	r.m_pBrush->SetColor( D2D1::ColorF( (FLOAT)GetRValue( clr ) / 255.0f, (FLOAT)GetGValue( clr ) / 255.0f, (FLOAT)GetBValue( clr ) / 255.0f, (FLOAT)cAlpha / 255.0f ) );
 	bool bOk = false;
 	for ( int nTry = 0; nTry < 2 && !bOk; ++nTry ) {
 		memset( r.m_pBits, 0, (size_t)nH * (size_t)r.m_cx * 4 );   // the rows the picture uses, transparent
@@ -194,7 +194,7 @@ bool hm_emoji_rasterize( const TCHAR* szText, const TCHAR* szFace, unsigned int 
 		r.m_pRT->DrawTextLayout( D2D1::Point2F( 0.0f, 0.0f ), pLayout, r.m_pBrush, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT );
 		const HRESULT hr = r.m_pRT->EndDraw();
 		if ( hr == D2DERR_RECREATE_TARGET && nTry == 0 && r.createRT() && r.m_pBrush ) {
-			r.m_pBrush->SetColor( D2D1::ColorF( (FLOAT)GetRValue( clr ) / 255.0f, (FLOAT)GetGValue( clr ) / 255.0f, (FLOAT)GetBValue( clr ) / 255.0f, 1.0f ) );
+			r.m_pBrush->SetColor( D2D1::ColorF( (FLOAT)GetRValue( clr ) / 255.0f, (FLOAT)GetGValue( clr ) / 255.0f, (FLOAT)GetBValue( clr ) / 255.0f, (FLOAT)cAlpha / 255.0f ) );
 			continue;   // a render target that died is made anew once ( the brush went with it )
 		}
 		bOk = SUCCEEDED( hr );

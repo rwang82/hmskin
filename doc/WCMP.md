@@ -13,7 +13,7 @@
 | ③ | 模板与列表：wx:for / wx:if + 数据上下文（setData），事件（处理函数名 + dataset，微信模型；查询 API 的命名随事件模型一起定，B12），列表控件（msgout 泛化），scroll-view 运行时；**其后：组件样式隔离（styleIsolation，B8/B9）**；`<button>` 的四态外观已提前完成（2026-12-08），剩下 `loading` / `open-type` / hover 时间参数随数据绑定一起 | **完成，已提交 9bab6f4**：③-1 静态绑定 → ③-2 `wx:for` → ③-3 事件 → ③-4 滚动 + 输入 → ③-5 样式隔离 + 文字按步进（各步的依据、落地与门禁见 §7.1 ~ §7.6；事件 / 隔离 / 文字的语义以**开发者工具实测**为准）→ **③-5b 字体回退与 emoji**（2026-12-20：车位卡片的 📍 是方框；先 spike 再定，按字形切成字体不同的几截，见 §7.7）→ **③-5c 彩色 emoji**（2026-12-20：DC render target + 彩色字体标志把 Segoe UI Emoji 的字形光栅成透明图片，经 GDI+ 画在文字的基线上，见 §7.8）；列表控件（msgout 泛化）、`loading` / `open-type` / hover 时间参数仍未做 |
 | ④ | 导航栏胶囊 / 安全区 / 设备度量、**rpx 随视口宽度**（微信：rpx = 视口宽 / 750，窗口变宽时重算，B14）、页面 json / tabBar（B11）；预览宿主届时从回归 exe 拆成独立工程（B13） | **进行中**：④-1 设备档案 + 导航栏走对分支 + `env()` 完成（2026-12-13；胶囊**不画**，只留它的位置；语义照**开发者工具实测**；门禁 108 + 106 + 82 + 68 + 101 + 101，见 §8.1）→ **圆角 `border-radius`**（插在中间的一步：④-1 验收时用户提出；完成 2026-12-13，语义照**开发者工具实测**；门禁 108 + 107 + 83 + 69 + 73 + 102 + 102，见 §8.2）→ **④-2a 视口单位 + 拉伸重渲染**（完成 2026-12-13；`position: fixed` 按用户决定拆到下一步；门禁 108 + 117 + 87 + 73 + 77 + 112 + 112，见 §8.3；④-1 + 圆角 + ④-2a 一个提交 dd8bd1c）→ **④-2b `position: fixed`**（完成 2026-12-13；依据是**开发者工具实测**；门禁 108 + 118 + 88 + 74 + 78 + 73 + 113 + 113，见 §8.4；已提交 1be6f5d）→ **④-2c rpx 取整**（完成 2026-12-13；依据是**开发者工具实测**；门禁 108 + 122 + 92 + 78 + 82 + 77 + 117 + 117，见 §8.5；已提交 fc5de7b）→ **SVG 背景图**（插在 ④-3 之前的一步：2026-12-18 复核代码发现 tab-bar 的图标全是内联 SVG、引擎一个都画不了；完成 2026-12-19，依据是**开发者工具实测**；门禁 108 + 131 + 101 + 87 + 91 + 86 + 96 + 126 + 126，见 §8.6）→ **④-3 custom-tab-bar**（完成 2026-12-19，已提交 `b893526`；依据是**开发者工具实测**；门禁 108 + 132 + 102 + 87 + 91 + 86 + 96 + 90 + 92 + 127 + 127，见 §8.7）→ **transform: translate + 三个开关**（完成 2026-12-19，已提交 `03f222c`；弹窗居中；依据是**开发者工具实测**；门禁 108 + 138 + 107 + 92 + 96 + 91 + 101 + 95 + 97 + 93 + 133 + 133，见 §8.8；同日补输入框文字居中，见 §7.5）→ **拖动滚动 + 惯性**（2026-12-19，已提交 `f9edcf7`；见 §7.5） |
 
-**当前状态（2026-12-20）**：① ~ ④-4 transform + 拖动滚动 / 惯性已提交推送（最新 `f9edcf7`）；字体回退（§7.7，单色版用户已验收）+ 彩色 emoji（§7.8）做完、门禁绿、待用户验收提交（一个提交）。scale / rotate / 半透明 / 动画记延后（用户 2026-12-19 定：适合现在做的做，留到后面更合适的留到后面）。④ 的各步各有依据 / 落地 / 门禁 / 没做四段，见 §8.1 ~ §8.8。
+**当前状态（2026-12-20）**：① ~ ④-4 transform + 拖动滚动 / 惯性 + 字体回退（§7.7）+ 彩色 emoji（§7.8）全部提交推送（最新 `48a833c`）；路线图第 ① 步颜色带 alpha（§9.1）做完、门禁绿、待用户验收提交。scale / rotate / 半透明 / 动画记延后（用户 2026-12-19 定：适合现在做的做，留到后面更合适的留到后面）。④ 的各步各有依据 / 落地 / 门禁 / 没做四段，见 §8.1 ~ §8.8。
 
 执行约定（用户要求）：**先证实接口能按现有框架落地，再铺功能细节**——所以 ①' spike 优先于扩展布局功能。spike 已证实：flex 结果可以原样走现有 keelobj / layout obj / DRAWSELF 链，框架只加了 3 个小接口（下节）。
 
@@ -577,3 +577,44 @@ struct hm_page_event { const TCHAR* m_szType /*tap/input/confirm/scrolltolower*/
 **门禁**：`xformcase`（纯计算：translate 的五种写法 + rpx + none；`scale(1)` 在后 → translate 保留 + 一条诊断；rotate 在前 / 两个 translate / 坏值 → 不生效 + skipped；`visibility` / `pointer-events` 的值；默认；继承——hidden 的子树 NoPaint + NoHit、`pointer-events: none` 的子树只 NoHit、`opacity: 0` 的子树只 NoPaint）每条路径 +5；`xformtest` 页（居中弹窗 + 按钮、流内 translate + 对照、嵌套、opacity 0 可点 → `.on` 后画出、hidden 不画不点、`pointer-events: none` 遮罩把点击让给底下的、窄窗口后弹窗仍居中；`wcmp_xformtest.png`）。Release 108 + 138 + 107 + 92 + 96 + 91 + 101 + 95 + 97 + 93 + 133 + 133 + `--show 2`（含同日补的输入框居中两条）；Debug 变体十三条路径干净。双击 `tools\show_wcmp_xform.cmd` 看这一页。
 
 **没做 / 没测**（延后清单「transform」）：`scale` / `rotate` / `skew` / `matrix`；`0 < opacity < 1`；`transition` / `@keyframes`；`transform-origin`；hidden 祖先下的 `visibility: visible`、none 祖先下的 `pointer-events: auto`（引擎按子树算）；被转换祖先里的 fixed（css：祖先成为包含块，`left: 50%` 仍按视口算）；`translate(calc(50% - 10px))`；hidden 祖先里输入框的焦点；`z-index`；真实命中（opacity 0 可点等）只有 css 依据。
+
+## 9. 路线图（2026-12-20 与用户商定：页面驱动、能力穿插）
+
+**立场（用户定）**：`box-shadow` 维持不做（DESIGN.md）；`<picker-view>` 由宿主弹系统选择器，引擎只画外观 + 报事件；`<wxs>`（lllclient 只有 `joinLocation` / `formatDate` 两个格式化函数）由宿主预格式化数据；动画 / scale-rotate / mask / iconfont 继续后置，用到时再议。
+
+**普查（lllclient 19 页 / 33 个 wxss，2026-12-20）——引擎不会的，按用到它的文件数排**：`<image mode>`（aspectFill 15 / aspectFit 5 / widthFix 3）、`border`（24）、`::before/::after`（18，多为 iconfont；iconfont 本身只 12 处）、`gap`（16）/ `flex-wrap`（5）、`z-index`（13）、`-webkit-line-clamp`（10，依赖多行文字）、`rgba()` 的 alpha 被丢掉（多数页：遮罩画成纯黑——正确性 bug）、`:nth-child`（9）/ 属性选择器（8）/ `>`（1）、`linear-gradient`（6）、斜体 / letter-spacing / text-decoration / vertical-align（2~5）、`display: grid` / `sticky` / `writing-mode`（各 1）；**多行文字换行**（agreement / feedback / community / about 的硬前提）；`<textarea>`（3）、`<swiper>`（2）、`<switch>`（1）、下拉刷新（4）、`<canvas>`（1）。按页的缺口密度：agreement / privacy ≈ 0 → logs → mine → my-parking / my-favorite / my-market → market → settings / feedback / verify / about → complete-profile / edit-profile / index → 两个详情页 → community → 两个发布表单。
+
+**顺序（每步照固定流程：plan mode → S0 开发者工具实测 → 实现 → 门禁 → 用户验收 → 提交）**：
+1. **rgba 的 alpha**（正确性）：颜色管线带 alpha（COLORREF → ARGB），GDI+ 直接画半透明色；子树 `opacity` 另立（大件）。
+2. **`<image mode>`**：复用背景图的 `hm_bg_fit`（aspectFill = cover、aspectFit = contain、widthFix = 高按宽比）。
+3. **接 mine 页**：带出 `border`（描边 + 配圆角的抗锯齿环）、`linear-gradient`、`:nth-child`。
+4. **`gap` + `flex-wrap`**、属性选择器 / `>` 子选择器、斜体 / letter-spacing / text-decoration。
+5. **接三个列表页**（my-parking / my-favorite / my-market，复用停车卡片）→ **接 market**（第二个 tab 页；wxs 由宿主预格式化，line-clamp 处先单行省略）。
+6. **z-index**（定位元素的层叠：弹窗 / 遮罩）→ 接 about / settings / verify / complete-profile / edit-profile / index。
+7. **多行文字**（行盒、中英文断行、逐行对齐）+ `-webkit-line-clamp` → 接 agreement / feedback；`<textarea>`（宿主多行编辑）→ 两个发布表单（`<switch>` 引擎做）。
+8. **`<swiper>`** → 两个详情页。
+9. **community**（最大的一页）：下拉刷新、sticky、canvas（宿主）。
+10. **穿插的工程 / 宿主侧**：预览宿主拆成独立工程（真宿主接入前）、`tabBar.list` 查询、页面栈约定、PC 微信实测、Android 机型、默认导航栏、分数步进、行高 normal。
+
+### 9.1 ① 颜色带 alpha（2026-12-20；路线图第一步）
+
+**起因**：`_ParseColor` 接受 `rgba()` 却丢掉 alpha，`transparent` 落进命名色表成了不透明黑——`rgba(0,0,0,.5)` 的弹窗遮罩画成纯黑（lllclient 用了 15 次）、`rgba(0,0,0,.05)` 的卡片底画成纯黑（14 次）。颜色从解析到原资源都是 `COLORREF`（没有 alpha）。
+
+**S0（开发者工具 3.1.5 实测，试样页 `/tmp/wxtap/pages/s0alpha`，重启后 /tmp 会丢；透明度用通道比值算）**：
+- 叠色 = sRGB 逐通道 SourceOver：`rgba(0,0,0,.5)` 在白底 → 127、在红底 → 各通道 × 0.498；`#00000080` 结果相同（微信支持 8 位 hex）；文字 `rgba(255,0,0,.5)` 逐像素混；`color: transparent` 0 墨迹。
+- **按钮默认按下态**：默认按钮在红页上按下 → 底色 248 → 222（10% 黑叠在按钮自己的样子上，**不是** `rgba(0,0,0,.1)` 替换后红底透过来）；文字黑 → 89（`rgba(0,0,0,.6)` 叠在按下后的底色上）。
+- **作者写了样式的按钮按下态 0 个像素变化**（同一轮里默认按钮变了作对照）：基础库的 `.button-hover` 规则与作者的类规则同特异性、页面样式表在后 → 作者的赢。引擎以前「作者没写 hover-class 就一律压暗」是偏差（车位页的绿色搜索钮按下会变暗，微信不会）。
+
+**落地**：
+- `hm_css_color { COLORREF m_clr; unsigned char m_a; }`（hm_wxss.h）：隐式转 `COLORREF`，不透明的世界照旧；比较是自由函数（成员版会让 `== RGB(..)` 二义）。`m_clrText / m_clrBackground` 换成它。
+- `hm_wxss_parse_color( str, clr, pAlpha = NULL )`：rgba 第 4 项（0..1 或 `%`）、`#RRGGBBAA` / `#RGBA`、`transparent` → alpha；**坑**：`)` 不是第 4 个数的一部分（第一版 `0.5)` 解析失败退回 255）。
+- id：不透明色照旧 `0x01000000 | clr`；带 alpha 的 = `0x06000000 | hash24( rgb, a )`；`hm_wcmp_color_id` 改成导出函数 + `hm_css_color` 重载（否则隐式转换进 `COLORREF` 版会把 alpha 静默丢掉——Plan 子代理指出）。`hm_rs_rawres_color::setAlpha()` 只改 GDI+ 色（`getCOLORREF()` / GDI 画刷不变，JSON 皮肤不受影响）。GDI+ 的 `SolidBrush( ARGB )` 本来就 SourceOver。
+- 按钮状态（`_ComputeStates`）：`hm_wxss_rule::m_bBuiltin`（解析时来自内置样式表）+ `hm_css_style::m_bTextColorSet / m_bBgColorSet`（非内置规则声明了才置）→ 默认按下态只套在作者没声明的属性上：底色 10% 黑压扁在自己的样子上、文字 `rgba(0,0,0,.6)`（真透明，叠在按下后的底色上）；作者写了的保持不变。
+- 其余：D2D 后端的文字画刷按 ARGB 做键（以前写死 alpha 1）；emoji 的画刷色带 alpha；`_PostInput` 找「输入框底下的颜色」时跳过半透明的底（宿主的编辑控件做不了 alpha）；`hm_page_input::m_clrBack` 仍是 COLORREF。
+- 不在这一步：子树 `opacity`；`border-color` / `box-shadow` 的 rgba；抗锯齿圆角（`FillPath`）半透明时相邻边缘的背景渗色（延后清单）。
+
+**门禁**：`colorcase`（纯计算：rgba / 8 位 hex / transparent / 百分比解析；层叠保留 alpha、继承带着 alpha；作者声明被记住；默认按下态 vs 作者写样式的按钮；id 基址）；`rdtest` 页加一组试样（rgba 盒子在白底 / 红底、`#00000080`、圆角 rgba、rgba 文字偏粉、transparent 文字无墨迹；默认按钮按下 223、写样式的按钮按下不变）→ `wcmp_rdtest.png`；`tools\show_wcmp_rd.cmd`（这个试样页一直没双击启动器，补上）。Release 门禁 108 + 148 + 112 + 97 + 105 + 96 + 106 + 100 + 102 + 98 + 98 + 143 + 143 + `--show` 全绿；Debug 变体十四条路径干净。btntest 的两条旧断言（写样式的按钮按下变暗）按实测改成「不变」，悬停的默认按下态改在一个无样式的 `.pbtn` 上量（#f8f8f8 → 223）。
+
+**顺带修的（用户验收时看出：rdtest 的蓝色圆球左上边缘有锯齿、露下面的黄色）**：圆角背景图「一块瓦片盖满盒子 → 走抗锯齿的圆角重载」的判断写成了 `!bRepX && !bRepY`，而比盒子大的图（200×150 放进 60×60，`repeat` 默认）被判成多块平铺 → GDI 区域裁剪（不抗锯齿）→ 图片硬边、底色圆的抗锯齿边从外面露出来。spike 量过：GDI+ 的 `TextureBrush` + `FillPath` / 矩阵缩放本身就是抗锯齿的（291 个过渡像素，和 `SolidBrush` 相同），问题只在引擎选了区域裁剪那条路。现在按「可见部分是不是一块瓦片」判断（`nX1 <= left && …`），多块平铺被圆角切边仍是延后项（区域裁剪不抗锯齿，要离屏 + alpha 掩码）。门禁：`.bgimg` 的边缘 ≥ 20 个过渡蓝像素。
+
+**没做 / 延后**：见上「不在这一步」。

@@ -76,6 +76,25 @@ struct HMLIB_API hm_css_transform {
 	hm_css_transform() : m_bUnsupported( false ) {}
 };
 
+// a css colour with its alpha ( rgba, an 8-digit hex ): a COLORREF carries
+// none, and a translucent colour must stay translucent down to the GDI+ brush.
+// converts to its COLORREF implicitly, so the opaque world keeps working; the
+// comparisons are free so that `color == RGB( .. )` stays unambiguous
+struct HMLIB_API hm_css_color {
+	COLORREF m_clr;
+	unsigned char m_a;
+	hm_css_color() : m_clr( 0 ), m_a( 255 ) {}
+	hm_css_color( COLORREF clr, unsigned char a = 255 ) : m_clr( clr ), m_a( a ) {}
+	operator COLORREF() const { return m_clr; }
+	bool IsOpaque() const { return m_a == 255; }
+};
+inline bool operator==( const hm_css_color& a, const hm_css_color& b ) { return a.m_clr == b.m_clr && a.m_a == b.m_a; }
+inline bool operator!=( const hm_css_color& a, const hm_css_color& b ) { return !( a == b ); }
+inline bool operator==( const hm_css_color& a, COLORREF b ) { return a.m_clr == b; }
+inline bool operator!=( const hm_css_color& a, COLORREF b ) { return a.m_clr != b; }
+inline bool operator==( COLORREF a, const hm_css_color& b ) { return a == b.m_clr; }
+inline bool operator!=( COLORREF a, const hm_css_color& b ) { return a != b.m_clr; }
+
 // computed style. text properties inherit; everything else resets to the
 // defaults below. visual-only values ( radius / the background's placement /
 // opacity / transform / visibility / pointer-events ) are kept for the
@@ -101,8 +120,10 @@ struct HMLIB_API hm_css_style {
 	int m_nFontWeight;         // 400 / 500 / 700
 	hm_wxss_string m_strFontFamily;    // the css font stack as written, "" = the default face ( hm_css_resolve_font_family )
 	double m_dLineHeight;      // logical px, 0 = normal
-	COLORREF m_clrText;
-	COLORREF m_clrBackground;
+	hm_css_color m_clrText;
+	hm_css_color m_clrBackground;
+	bool m_bTextColorSet;                   // the page's own rules declared color on this element ( not the builtin styles, not inheritance )
+	bool m_bBgColorSet;                     // ... background(-color): WeChat's default pressed look gives way to what the author declared
 	bool m_bBackground;
 	hm_wxss_string m_strBackgroundImage;   // url( ... ) payload, empty = none
 	// how the background picture is placed ( the renderer resolves it against the box ):
@@ -277,7 +298,8 @@ struct HMLIB_API hm_wxss_rule {
 	std::vector< hm_wxss_selector > m_containerSelectors;   // selector list ( ',' )
 	std::vector< hm_wxss_declaration > m_containerDecls;
 	int m_nOrder;
-	hm_wxss_rule() : m_nOrder( 0 ) {}
+	bool m_bBuiltin;        // from the builtin component styles ( never gated ): not the author's word
+	hm_wxss_rule() : m_nOrder( 0 ), m_bBuiltin( false ) {}
 };
 
 class HMLIB_API hm_wxss_sheet {
@@ -351,7 +373,9 @@ bool HMLIB_API hm_wxss_compute_states( const hm_wxss_sheet& sheet, hm_css_node* 
 
 // helpers shared with the wxml loader ( inline styles )
 bool HMLIB_API hm_wxss_parse_len( const hm_wxss_string& strValue, const hm_wxss_ctx& ctx, hm_css_len& len );
-bool HMLIB_API hm_wxss_parse_color( const hm_wxss_string& strValue, COLORREF& clr );
+// pAlpha: the colour's transparency ( 255 = opaque ) when the value names one - rgba( .., a ),
+// an 8- or 4-digit hex, transparent -; NULL = the rgb only
+bool HMLIB_API hm_wxss_parse_color( const hm_wxss_string& strValue, COLORREF& clr, unsigned char* pAlpha = NULL );
 // one "name: value" pair applied onto a style ( unknown names are reported )
 bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const hm_wxss_string& strValue,
                                            const hm_wxss_ctx& ctx, hm_css_style& style,

@@ -10,3 +10,13 @@
 .head { width: 200px; height: 60px; background: #0000ff; }
 .rbtn { position: absolute; left: 20px; top: 430px; width: 120px; height: 40px; margin: 0; border-radius: 8px; background: #00aa00; color: #ffffff; }
 .rbtn2 { position: absolute; left: 240px; top: 430px; height: 40px; margin: 0; }
+.aw { position: absolute; left: 20px; top: 480px; width: 100px; height: 110px; background: #ffffff; }
+.ared { position: absolute; left: 140px; top: 480px; width: 100px; height: 110px; background: #ff0000; }
+.a50 { width: 100px; height: 100px; background: rgba(0, 0, 0, 0.5); }
+.awh { position: absolute; left: 260px; top: 480px; width: 100px; height: 100px; background: #ffffff; }
+.ahex8 { width: 100px; height: 100px; background: #00000080; }
+.awh2 { position: absolute; left: 20px; top: 604px; width: 100px; height: 60px; background: #ffffff; }
+.around { width: 80px; height: 40px; margin: 10px; border-radius: 20px; background: rgba(255, 0, 0, 0.5); }
+.astrip { position: absolute; left: 140px; top: 604px; width: 230px; height: 60px; background: #ffffff; display: flex; align-items: center; }
+.atext { font-size: 36px; line-height: 40px; color: rgba(255, 0, 0, 0.5); }
+.aclear { font-size: 36px; line-height: 40px; color: transparent; margin-left: 10px; }

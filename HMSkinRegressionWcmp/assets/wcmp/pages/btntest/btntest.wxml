@@ -2,6 +2,7 @@
 <view class="page">
   <button class="btn" hover-class="btn-hover" bindtap="onTap">OK</button>
   <button class="btn2" disabled bindtap="onNo">NO</button>
+  <button class="pbtn">PLAIN</button>
   <text class="cnt">{{clicks}}</text>
   <view class="outer" bindtap="onOuter" data-id="7">
     <text class="lbl">outside</text>

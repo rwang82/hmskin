@@ -22,11 +22,11 @@ HMLIB_API bool hm_emoji_face_is_color( const TCHAR* szFace );
 // false = DirectWrite cannot tell ( use 0 )
 HMLIB_API bool hm_emoji_baseline_dy( const TCHAR* szPrimary, const TCHAR* szEmoji, unsigned int uDevicePx, double& dDy );
 
-// the text in that face at a device font size: its monochrome glyphs in clr (
-// the css colour ), its colour glyphs in the font's own colours. straight-
+// the text in that face at a device font size: its monochrome glyphs in clr with
+// cAlpha ( the css colour and its transparency ), its colour glyphs in the font's own colours. straight-
 // alpha BGRA ( GDI+ PixelFormat32bppARGB's byte order ), nW x nH, the layout's
 // origin at ( 0, 0 ). false = no Direct2D here, or nothing was drawn
-HMLIB_API bool hm_emoji_rasterize( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr,
+HMLIB_API bool hm_emoji_rasterize( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr, unsigned char cAlpha,
                                    std::vector< unsigned char >& aryBgra, int nW, int nH );
 
 #endif //__HM_EMOJI_RASTER_H__

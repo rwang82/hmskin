@@ -11,7 +11,8 @@ struct hm_emoji_param {
 	std::basic_string< TCHAR > m_strFace;
 	unsigned int m_uDevicePx;
 	COLORREF m_clr;
-	hm_emoji_param() : m_uDevicePx( 0 ), m_clr( 0 ) {}
+	unsigned char m_a;           // the css colour's transparency ( the brush of the face's monochrome glyphs )
+	hm_emoji_param() : m_uDevicePx( 0 ), m_clr( 0 ), m_a( 255 ) {}
 };
 
 // a colour emoji ( a COLR font's glyph ) rasterized through Direct2D ( wcmp/

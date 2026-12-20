@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <string>
 #include "hmskin.h"
+#include "win\wcmp\hm_wxss.h"
 
 // id conventions of a page skin. the JSON document names every id; a page
 // file carries none, so each id is DERIVED from what it names and every
@@ -23,6 +24,7 @@
 #define HM_WCMP_RAWID_PIC_BASE ( 0x02000000u )   // | 24-bit hash of the path
 #define HM_WCMP_RAWID_SVG_BASE ( 0x04000000u )   // | 24-bit hash of the svg text
 #define HM_WCMP_RAWID_EMOJI_BASE ( 0x05000000u )  // | 24-bit hash of face|px|colour|text ( a colour emoji picture )
+#define HM_WCMP_RAWID_COLORA_BASE ( 0x06000000u ) // | 24-bit hash of rgb|alpha ( a translucent colour )
 
 // what a url() names: a file ( or a data binding ), or the picture itself -
 // an inline svg, the way a mini-program carries its icons
@@ -38,7 +40,7 @@ HMLIB_API unsigned int hm_wcmp_svg_id( const std::string& strSvgUtf8 );
 
 // a colour emoji's picture: the run's text in a colour face at a device px,
 // its monochrome glyphs in clr ( a COLR glyph takes the font's own colour )
-HMLIB_API unsigned int hm_wcmp_emoji_id( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr );
+HMLIB_API unsigned int hm_wcmp_emoji_id( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr, unsigned char a = 255 );
 
 // an element's keelobj and its surface WMP share the number ( hm_css_node::m_uId )
 inline unsigned int hm_wcmp_surface_id( unsigned int uNodeId ) {
@@ -53,9 +55,10 @@ inline unsigned int hm_wcmp_font_px( double dblFontSize ) {
 
 unsigned int hm_wcmp_font_id( const TCHAR* szFace, unsigned int uDevicePx, bool bBold );
 
-inline unsigned int hm_wcmp_color_id( COLORREF clr ) {
-	return HM_WCMP_RAWID_COLOR_BASE | ( (unsigned int)clr & 0x00FFFFFF );
-}
+// an opaque colour: the colorref itself; a translucent one ( rgba ): a hash of
+// rgb and alpha under another base - a COLORREF has no room for the alpha
+HMLIB_API unsigned int hm_wcmp_color_id( COLORREF clr, unsigned char a = 255 );
+HMLIB_API unsigned int hm_wcmp_color_id( const hm_css_color& clr );
 
 // 0 = there is no such file ( data bindings, data: urls )
 unsigned int hm_wcmp_pic_id( const TCHAR* szPath );

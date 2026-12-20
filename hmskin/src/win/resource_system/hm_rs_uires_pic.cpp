@@ -111,12 +111,15 @@ void hm_rs_uires_pic::_showBackground( HDC hDC, const RECT& rcCanvas, hm_ps_draw
 	const int nY1 = bRepY ? nY0 + (int)floor( (double)( rcCanvas.top - nY0 ) / nTH ) * nTH : nY0;
 
 	// the one tile lying over the whole box is rounded by the drawtool ( an
-	// antialiased edge ); any other tiling is clipped to the rounded box
+	// antialiased edge ); any other tiling is clipped to the rounded box ( a
+	// GDI region: aliased ). what repeats and shows one tile is one tile - a
+	// picture larger than its rounded box used to get the region's stair-steps
+	// over the antialiased colour under it ( seen on rdtest )
 	bool bSaved = false;
 	HRGN hRgn = NULL;
 	if ( m_radius.IsRound() ) {
-		const bool bWhole = !bRepX && !bRepY && nX0 <= rcCanvas.left && nY0 <= rcCanvas.top
-		                    && nX0 + nTW >= rcCanvas.right && nY0 + nTH >= rcCanvas.bottom;
+		const bool bWhole = nX1 <= rcCanvas.left && nY1 <= rcCanvas.top
+		                    && nX1 + nTW >= rcCanvas.right && nY1 + nTH >= rcCanvas.bottom;
 		if ( !bWhole ) {
 			hRgn = hm_ps_round_rect_rgn( hDC, rcCanvas, m_radius );
 			if ( hRgn ) {

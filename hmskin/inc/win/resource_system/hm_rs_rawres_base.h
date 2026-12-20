@@ -164,6 +164,9 @@ public:
 	void freeHBrush();
 	const COLORREF& getCOLORREF() { return m_clrData; }
 	const Gdiplus::Color& getGPColor() { return m_gpclrData; }
+	// a translucent colour ( css rgba ): the GDI+ colour carries the alpha, the
+	// COLORREF and the GDI brush stay the rgb ( page skins paint through GDI+ only )
+	void setAlpha( unsigned char a ) { m_gpclrData = Gdiplus::Color( a, GetRValue( m_clrData ), GetGValue( m_clrData ), GetBValue( m_clrData ) ); }
 
 
 private:

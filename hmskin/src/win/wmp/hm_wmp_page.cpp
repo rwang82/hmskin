@@ -492,8 +492,8 @@ void hm_wmp_page::_PostInput( hm_css_node* pInput, bool bFocus ) {
 	pEvent->m_strConfirmType = pInput->m_strConfirmType;
 	pEvent->m_input.m_nMaxLength = pInput->m_nMaxLength;
 	pEvent->m_input.m_dFontSize = pInput->m_style.m_dFontSize;
-	for ( const hm_css_node* p = pInput; p; p = p->m_pParent ) {   // what shows under the input
-		if ( p->m_style.m_bBackground ) {
+	for ( const hm_css_node* p = pInput; p; p = p->m_pParent ) {   // what shows under the input: the nearest opaque
+		if ( p->m_style.m_bBackground && p->m_style.m_clrBackground.IsOpaque() ) {   // ( a translucent one is no colour for the host's edit )
 			pEvent->m_input.m_clrBack = p->m_style.m_clrBackground;
 			break;
 		}
@@ -580,7 +580,8 @@ bool hm_wmp_page::inputText( const TCHAR* szValue, bool bConfirm ) {
 			pText = dynamic_cast< hm_rs_uires_text* >( pDistrict->getShowObj( i )->m_pUIRes );
 	}
 	if ( pText ) {
-		pText->setColorId( hm_wcmp_color_id( pInput->m_bPlaceholder ? HM_WCMP_PLACEHOLDER_CLR : pInput->m_style.m_clrText ) );
+		const hm_css_color clrText = pInput->m_bPlaceholder ? hm_css_color( HM_WCMP_PLACEHOLDER_CLR ) : pInput->m_style.m_clrText;
+		pText->setColorId( hm_wcmp_color_id( clrText ) );
 		pText->setText( pInput->m_strText );   // broadcast invalidates the pixel cache
 	} else {
 		requestRender();   // no layer ( should not be: an input always has one )

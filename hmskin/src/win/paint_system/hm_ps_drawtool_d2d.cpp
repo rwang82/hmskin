@@ -45,7 +45,7 @@ struct D2DImpl {
 	};
 	std::map< LayoutKey, IDWriteTextLayout* > m_mapTextLayout;
 	// solid brushes keyed by color, owned by the DCRT ( dropped with it )
-	std::map< COLORREF, ID2D1SolidColorBrush* > m_mapBrush;
+	std::map< unsigned int, ID2D1SolidColorBrush* > m_mapBrush;
 
 	D2DImpl() : m_pD2DFactory( NULL ), m_pDWriteFactory( NULL ), m_pDCRT( NULL ) {}
 	// INTENTIONALLY no Release() here: this struct lives in a process-wide
@@ -175,25 +175,27 @@ struct D2DImpl {
 	}
 
 	// find-or-create a solid brush ( usable while the creating DCRT lives )
-	ID2D1SolidColorBrush* getBrush( COLORREF clr ) {
-		std::map< COLORREF, ID2D1SolidColorBrush* >::iterator it = m_mapBrush.find( clr );
+	// keyed by the colour's ARGB ( the alpha included: a css rgba text colour )
+	ID2D1SolidColorBrush* getBrush( unsigned int uArgb ) {
+		std::map< unsigned int, ID2D1SolidColorBrush* >::iterator it = m_mapBrush.find( uArgb );
 		if ( it != m_mapBrush.end() )
 			return it->second;
 		if ( !m_pDCRT )
 			return NULL;
-		D2D1_COLOR_F clrF = D2D1::ColorF( GetRValue( clr ) / 255.0f,
-		                                  GetGValue( clr ) / 255.0f,
-		                                  GetBValue( clr ) / 255.0f );
+		D2D1_COLOR_F clrF = D2D1::ColorF( ( ( uArgb >> 16 ) & 0xFF ) / 255.0f,
+		                                  ( ( uArgb >> 8 ) & 0xFF ) / 255.0f,
+		                                  ( uArgb & 0xFF ) / 255.0f,
+		                                  ( ( uArgb >> 24 ) & 0xFF ) / 255.0f );
 		ID2D1SolidColorBrush* pBrush = NULL;
 		if ( FAILED( m_pDCRT->CreateSolidColorBrush( clrF, &pBrush ) ) )
 			return NULL;
-		m_mapBrush[ clr ] = pBrush;
+		m_mapBrush[ uArgb ] = pBrush;
 		return pBrush;
 	}
 
 	// brushes belong to the DCRT: when the target dies, so do they
 	void dropBrushCache() {
-		for ( std::map< COLORREF, ID2D1SolidColorBrush* >::iterator i = m_mapBrush.begin();
+		for ( std::map< unsigned int, ID2D1SolidColorBrush* >::iterator i = m_mapBrush.begin();
 		      i != m_mapBrush.end(); ++i ) {
 			if ( i->second ) i->second->Release();
 		}
@@ -316,7 +318,7 @@ bool hm_ps_drawtool_d2d::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_data
 	perf.setCacheHit( nCacheHit );   // tag the sample: hit vs miss population
 	if ( !pLayout )
 		return false;
-	ID2D1SolidColorBrush* pBrush = pImpl->getBrush( pRawResColor->getCOLORREF() );
+	ID2D1SolidColorBrush* pBrush = pImpl->getBrush( pRawResColor->getGPColor().GetValue() );
 	if ( !pBrush )
 		return false;
 
@@ -331,7 +333,7 @@ bool hm_ps_drawtool_d2d::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_data
 		pImpl->m_pDCRT = NULL;
 		pImpl->dropBrushCache();
 		if ( pImpl->ensureDCRT( hDC, rcCanvas ) ) {
-			ID2D1SolidColorBrush* pBrush2 = pImpl->getBrush( pRawResColor->getCOLORREF() );
+			ID2D1SolidColorBrush* pBrush2 = pImpl->getBrush( pRawResColor->getGPColor().GetValue() );
 			if ( pBrush2 ) {
 				pImpl->m_pDCRT->BeginDraw();
 				pImpl->m_pDCRT->DrawTextLayout( D2D1::Point2F( 0.0f, 0.0f ), pLayout, pBrush2 );
