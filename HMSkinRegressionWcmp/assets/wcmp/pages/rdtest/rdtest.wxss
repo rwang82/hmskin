@@ -20,3 +20,5 @@
 .astrip { position: absolute; left: 140px; top: 604px; width: 230px; height: 60px; background: #ffffff; display: flex; align-items: center; }
 .atext { font-size: 36px; line-height: 40px; color: rgba(255, 0, 0, 0.5); }
 .aclear { font-size: 36px; line-height: 40px; color: transparent; margin-left: 10px; }
+.lhbox { position: absolute; left: 300px; top: 100px; width: 70px; height: 60px; background: #ffffff; }
+.lh { display: block; font-size: 12px; line-height: 60px; color: #000000; }

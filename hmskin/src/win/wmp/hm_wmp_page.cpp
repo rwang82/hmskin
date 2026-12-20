@@ -92,11 +92,24 @@ static hm_wxss_string _InputDetail( const hm_css_node* pInput, bool bCursor, boo
 	return hm_js_to_json( v );
 }
 
-// the element under the pointer is hidden by a scroll-view: no control may
-// react to it ( a button would paint its pressed look over what covers it )
+// the element under the pointer decides who else may react to the message: one
+// hidden by a scroll-view, or one outside every <button> ( the page control
+// whose look follows the mouse ), lets no control react - a button under the
+// fixed tab bar would otherwise light up through the bar ( seen in the
+// preview: the pointer over the bar reached the logout button ). the release
+// keeps the old rule: a press in flight must hear it wherever it ends
 static void _CutIfScrolledOut( hm_css_node* pTarget, hm_css_node* pUnclipped, msg_sink_i::WNDPROCPARAM* pParamWndProc ) {
 	if ( pUnclipped && pUnclipped != pTarget && pParamWndProc )
 		pParamWndProc->m_flagEatMsg |= EATMSGFLAG_DISABLE_OTHER_MSGOBSRV;
+}
+
+static void _CutIfNoControl( hm_css_node* pTarget, hm_css_node* pUnclipped, msg_sink_i::WNDPROCPARAM* pParamWndProc ) {
+	bool bButton = false;
+	for ( hm_css_node* p = pTarget; p && !bButton; p = p->m_pParent )
+		bButton = ( p->m_strTag == _T( "button" ) );
+	if ( pParamWndProc && !bButton )
+		pParamWndProc->m_flagEatMsg |= EATMSGFLAG_DISABLE_OTHER_MSGOBSRV;
+	_CutIfScrolledOut( pTarget, pUnclipped, pParamWndProc );
 }
 
 static POINT _ClientPoint( CWPSTRUCT* pWP ) {
@@ -237,7 +250,7 @@ void hm_wmp_page::_OnLButtonDown( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 	hm_css_node* pUnclipped = NULL;
 	POINT pt = _ClientPoint( pWP );
 	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, pt, &pUnclipped );
-	_CutIfScrolledOut( pTarget, pUnclipped, pParamWndProc );
+	_CutIfNoControl( pTarget, pUnclipped, pParamWndProc );
 	m_uPressed = pTarget ? pTarget->m_uId : 0;
 	// the press may drag the scroll-view it sits in; a fling in flight ends here
 	_StopFling();
@@ -347,7 +360,7 @@ void hm_wmp_page::_OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_
 	}
 	hm_css_node* pUnclipped = NULL;
 	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, pt, &pUnclipped );
-	_CutIfScrolledOut( pTarget, pUnclipped, pParamWndProc );
+	_CutIfNoControl( pTarget, pUnclipped, pParamWndProc );
 	if ( m_uPressed && !( pWP->wParam & MK_LBUTTON ) ) {
 		m_uPressed = 0;   // released outside the window: no tap left pending
 		m_uDragView = 0;

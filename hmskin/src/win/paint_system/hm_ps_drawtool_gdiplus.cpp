@@ -91,17 +91,84 @@ bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_c
 	return true;
 }
 //
+// a box filled with a brush, its corners following the radius: antialiased geometry
+// on whole pixels ( PixelOffsetModeHalf ), like FillRectangle's edges
+static void _FillRounded( Gdiplus::Graphics& graph, const RECT& rcCanvas, const hm_box_radius& radius, Gdiplus::Brush* pBrush ) {
+	if ( !radius.IsRound() ) {
+		graph.FillRectangle( pBrush, rcCanvas.left, rcCanvas.top, rcCanvas.right - rcCanvas.left, rcCanvas.bottom - rcCanvas.top );
+		return;
+	}
+	graph.SetSmoothingMode( Gdiplus::SmoothingModeAntiAlias );
+	graph.SetPixelOffsetMode( Gdiplus::PixelOffsetModeHalf );   // antialiased geometry lands on whole pixels, like FillRectangle's
+	Gdiplus::GraphicsPath path;
+	hm_ps_round_rect_path( rcCanvas, radius, path );
+	graph.FillPath( pBrush, &path );
+}
+
 bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_color* pRawResColor, const hm_box_radius& radius ) {
 	if ( !pRawResColor ) return false;
 	if ( !radius.IsRound() )
 		return draw( hDC, rcCanvas, pRawResColor );
 	Gdiplus::Graphics graph( hDC );
-	graph.SetSmoothingMode( Gdiplus::SmoothingModeAntiAlias );
-	graph.SetPixelOffsetMode( Gdiplus::PixelOffsetModeHalf );   // antialiased geometry lands on whole pixels, like FillRectangle's
-	Gdiplus::GraphicsPath path;
-	hm_ps_round_rect_path( rcCanvas, radius, path );
 	Gdiplus::SolidBrush brush( pRawResColor->getGPColor() );
-	graph.FillPath( &brush, &path );
+	_FillRounded( graph, rcCanvas, radius, &brush );
+	return true;
+}
+
+bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, const int nWidths[ 4 ], hm_rs_rawres_color* pRawResColor, const hm_box_radius& radius ) {
+	if ( !pRawResColor ) return false;
+	const int wT = nWidths[ 0 ], wR = nWidths[ 1 ], wB = nWidths[ 2 ], wL = nWidths[ 3 ];
+	if ( wT <= 0 && wR <= 0 && wB <= 0 && wL <= 0 ) return false;
+	Gdiplus::Graphics graph( hDC );
+	Gdiplus::SolidBrush brush( pRawResColor->getGPColor() );
+	if ( radius.IsRound() && wT == wR && wT == wB && wT == wL && wT > 0 ) {
+		// the stroke follows the rounded box: a pen of the width on the path inset by
+		// half of it ( antialiased ). a per-edge border on a rounded box: strips below
+		const double dInset = wT / 2.0;
+		const double dW = ( rcCanvas.right - rcCanvas.left ) - 2.0 * dInset, dH = ( rcCanvas.bottom - rcCanvas.top ) - 2.0 * dInset;
+		if ( dW <= 0.0 || dH <= 0.0 ) {
+			_FillRounded( graph, rcCanvas, radius, &brush );
+			return true;
+		}
+		graph.SetSmoothingMode( Gdiplus::SmoothingModeAntiAlias );
+		graph.SetPixelOffsetMode( Gdiplus::PixelOffsetModeHalf );
+		Gdiplus::GraphicsPath path;
+		hm_ps_round_rect_path( rcCanvas, radius, path, dInset );
+		Gdiplus::Pen pen( pRawResColor->getGPColor(), (Gdiplus::REAL)wT );
+		graph.DrawPath( &pen, &path );
+		return true;
+	}
+	// square corners: four strips, crisp ( the top and bottom ones span the corners )
+	const int l = rcCanvas.left, t = rcCanvas.top, r = rcCanvas.right, b = rcCanvas.bottom;
+	if ( wT > 0 ) graph.FillRectangle( &brush, l, t, r - l, wT );
+	if ( wB > 0 ) graph.FillRectangle( &brush, l, b - wB, r - l, wB );
+	if ( wL > 0 ) graph.FillRectangle( &brush, l, t + wT, wL, ( b - wB ) - ( t + wT ) );
+	if ( wR > 0 ) graph.FillRectangle( &brush, r - wR, t + wT, wR, ( b - wB ) - ( t + wT ) );
+	return true;
+}
+
+bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, const hm_ps_gradient& gradient, const hm_box_radius& radius ) {
+	if ( gradient.m_stops.size() < 2 ) return false;
+	// the css gradient line: through the centre along the angle, as long as the
+	// box's projection on it ( |W sin| + |H cos| ), the stops measured along it
+	const double dW = rcCanvas.right - rcCanvas.left, dH = rcCanvas.bottom - rcCanvas.top;
+	const double dRad = gradient.m_dAngle * 3.14159265358979323846 / 180.0;
+	const double dLen = fabs( dW * sin( dRad ) ) + fabs( dH * cos( dRad ) );
+	const double dHalf = dLen / 2.0;
+	const double dCx = rcCanvas.left + dW / 2.0, dCy = rcCanvas.top + dH / 2.0;
+	Gdiplus::PointF ptFrom( (Gdiplus::REAL)( dCx - sin( dRad ) * dHalf ), (Gdiplus::REAL)( dCy + cos( dRad ) * dHalf ) );
+	Gdiplus::PointF ptTo( (Gdiplus::REAL)( dCx + sin( dRad ) * dHalf ), (Gdiplus::REAL)( dCy - cos( dRad ) * dHalf ) );
+	std::vector< Gdiplus::Color > colors;
+	std::vector< Gdiplus::REAL > pos;
+	for ( size_t i = 0; i < gradient.m_stops.size(); ++i ) {
+		colors.push_back( Gdiplus::Color( gradient.m_stops[ i ].m_uArgb ) );
+		pos.push_back( (Gdiplus::REAL)gradient.m_stops[ i ].m_dPos );
+	}
+	Gdiplus::LinearGradientBrush brush( ptFrom, ptTo, colors[ 0 ], colors[ colors.size() - 1 ] );
+	if ( brush.SetInterpolationColors( &colors[ 0 ], &pos[ 0 ], (INT)colors.size() ) != Gdiplus::Ok )
+		return false;
+	Gdiplus::Graphics graph( hDC );
+	_FillRounded( graph, rcCanvas, radius, &brush );
 	return true;
 }
 //

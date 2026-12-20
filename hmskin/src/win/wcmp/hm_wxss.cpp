@@ -17,12 +17,15 @@ void hm_css_style::Reset() {
 	m_eJustifyContent = HM_CSS_JUSTIFY_START;
 	m_eAlignItems = HM_CSS_ALIGN_STRETCH;
 	m_ePosition = HM_CSS_POSITION_STATIC;
-	m_eBoxSizing = HM_CSS_CONTENT_BOX;
+	m_eBoxSizing = HM_CSS_CONTENT_BOX;   // a browser's default, and WeChat's too ( measured in the devtools: view / text / image are content-box; the base library makes its button border-box )
 	m_eOverflowX = HM_CSS_OVERFLOW_VISIBLE;
 	m_eOverflowY = HM_CSS_OVERFLOW_VISIBLE;
 	m_eWhiteSpace = HM_CSS_WHITE_SPACE_NORMAL;
 	m_eTextAlign = HM_CSS_TEXT_ALIGN_LEFT;
 	m_bTextEllipsis = false;
+	m_border = hm_css_border();
+	m_bGradient = false;
+	m_gradient = hm_css_gradient();
 	m_left = hm_css_len::Auto();
 	m_top = hm_css_len::Auto();
 	m_right = hm_css_len::Auto();
@@ -226,6 +229,79 @@ static bool _ParseNumber( const hm_wxss_string& str, double& dOut ) {
 
 //////////////////////////////////////////////////////////////////////////
 // selectors
+// an+b as :nth-child writes it: odd, even, 3, n, 2n+1, -n+3, 3n-1
+static bool _ParseNth( const hm_wxss_string& strIn, int& a, int& b ) {
+	hm_wxss_string s = strIn;
+	_Trim( s );
+	if ( s == _T("odd") ) { a = 2; b = 1; return true; }
+	if ( s == _T("even") ) { a = 2; b = 0; return true; }
+	size_t n = 0;
+	while ( n < s.size() && s[ n ] != _T('n') && s[ n ] != _T('N') )
+		++n;
+	if ( n == s.size() ) {
+		double d = 0.0;
+		if ( !_ParseNumber( s, d ) )
+			return false;
+		a = 0;
+		b = (int)d;
+		return true;
+	}
+	hm_wxss_string strA = s.substr( 0, n ), strB = s.substr( n + 1 );
+	_Trim( strA );
+	_Trim( strB );
+	if ( strA.empty() || strA == _T("+") ) a = 1;
+	else if ( strA == _T("-") ) a = -1;
+	else {
+		double d = 0.0;
+		if ( !_ParseNumber( strA, d ) )
+			return false;
+		a = (int)d;
+	}
+	if ( strB.empty() ) b = 0;
+	else {
+		double d = 0.0;
+		if ( !_ParseNumber( strB, d ) )
+			return false;
+		b = (int)d;
+	}
+	return true;
+}
+
+// the parent's children as the DOM has them: a wx:for template and a node
+// wx:if dropped are not in it, a <block> has no element of its own ( its
+// children are the parent's ), a display: none one is
+static void _DomKids( const hm_css_node* pParent, std::vector< const hm_css_node* >& out ) {
+	for ( size_t i = 0; i < pParent->m_containerChildren.size(); ++i ) {
+		const hm_css_node* pKid = pParent->m_containerChildren[ i ];
+		if ( pKid->m_bLoopTpl || pKid->m_bHidden )
+			continue;
+		if ( pKid->m_bTransparent ) {
+			_DomKids( pKid, out );
+			continue;
+		}
+		out.push_back( pKid );
+	}
+}
+
+// the node's place among its parent's rendered children ( 1 based ) and their count
+static bool _DomPosition( const hm_css_node* pNode, int& nIndex, int& nCount ) {
+	if ( !pNode->m_pParent )
+		return false;
+	const hm_css_node* pParent = pNode->m_pParent;
+	while ( pParent->m_bTransparent && pParent->m_pParent )   // a <block>'s children are its ancestor's
+		pParent = pParent->m_pParent;
+	std::vector< const hm_css_node* > kids;
+	_DomKids( pParent, kids );
+	for ( size_t i = 0; i < kids.size(); ++i ) {
+		if ( kids[ i ] == pNode ) {
+			nIndex = (int)i + 1;
+			nCount = (int)kids.size();
+			return true;
+		}
+	}
+	return false;
+}
+
 static int _ParseCompound( hm_wxss_string str, hm_wxss_compound& part ) {
 	// tag / .class / .a.b, a leading ":host" ( the custom component's host
 	// node ) - anything else ( id, pseudo, attribute, * ) is unsupported
@@ -254,6 +330,32 @@ static int _ParseCompound( hm_wxss_string str, hm_wxss_compound& part ) {
 				return -1;
 			part.m_strTag = str.substr( s, i - s );
 			nSpec += 1;
+		} else if ( str[ i ] == _T(':') && i > 0 ) {
+			// a structural pseudo-class ( css ): :first-child, :last-child,
+			// :nth-child( an+b ), :nth-last-child( an+b ); anything else is unsupported
+			size_t s = i + 1;
+			while ( s < str.size() && str[ s ] != _T('(' ) && str[ s ] != _T('.') && str[ s ] != _T(':') )
+				++s;
+			const hm_wxss_string name = str.substr( i + 1, s - ( i + 1 ) );
+			if ( name == _T("first-child") || name == _T("last-child") ) {
+				part.m_bNth = ( name == _T("first-child") );
+				part.m_bNthLast = ( name == _T("last-child") );
+				part.m_nNthA = 0;
+				part.m_nNthB = 1;
+			} else if ( ( name == _T("nth-child") || name == _T("nth-last-child") ) && s < str.size() && str[ s ] == _T('(' ) ) {
+				size_t e = str.find( _T(')' ), s );
+				if ( e == hm_wxss_string::npos )
+					return -1;
+				if ( !_ParseNth( str.substr( s + 1, e - s - 1 ), part.m_nNthA, part.m_nNthB ) )
+					return -1;
+				part.m_bNth = ( name == _T("nth-child") );
+				part.m_bNthLast = ( name == _T("nth-last-child") );
+				s = e + 1;
+			} else {
+				return -1;
+			}
+			i = s;
+			nSpec += 10;   // a pseudo-class counts like a class
 		} else {
 			return -1;
 		}
@@ -265,9 +367,10 @@ static bool _ParseSelector( const hm_wxss_string& str, hm_wxss_selector& sel ) {
 	// descendant combinator only: ".a .b", "view", "page", ".weui-navigation-bar .android"
 	std::vector< hm_wxss_string > parts;
 	hm_wxss_string cur;
+	int nDepth = 0;
 	for ( size_t i = 0; i < str.size(); ++i ) {
 		TCHAR c = str[ i ];
-		if ( _IsSpace( c ) ) {
+		if ( _IsSpace( c ) && nDepth == 0 ) {
 			if ( !cur.empty() ) {
 				parts.push_back( cur );
 				cur.clear();
@@ -279,7 +382,12 @@ static bool _ParseSelector( const hm_wxss_string& str, hm_wxss_selector& sel ) {
 			i += 4;
 			continue;
 		}
-		if ( c == _T('>') || c == _T('+') || c == _T('~') || c == _T('*') || c == _T('[') || c == _T(':') || c == _T('#') )
+		if ( c == _T('(' ) )
+			++nDepth;
+		else if ( c == _T(')' ) && nDepth > 0 )
+			--nDepth;
+		// combinators and the selectors we do not have; inside "( )" - :nth-child( 2n + 1 ) - the signs are the expression's
+		if ( nDepth == 0 && ( c == _T('>') || c == _T('+') || c == _T('~') || c == _T('*') || c == _T('[') || c == _T('#') ) )
 			return false;
 		cur += c;
 	}
@@ -312,6 +420,18 @@ static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& pa
 	}
 	for ( size_t i = 0; i < part.m_containerCls.size(); ++i ) {
 		if ( !pNode->HasClass( part.m_containerCls[ i ] ) )
+			return false;
+	}
+	if ( part.m_bNth || part.m_bNthLast ) {
+		// the structural pseudo-class: index = a*n + b for some n >= 0 ( css )
+		int nIndex = 0, nCount = 0;
+		if ( !_DomPosition( pNode, nIndex, nCount ) )
+			return false;
+		const int nPos = part.m_bNthLast ? ( nCount - nIndex + 1 ) : nIndex;
+		const int a = part.m_nNthA, b = part.m_nNthB;
+		const int d = nPos - b;
+		const bool bHit = ( a == 0 ) ? ( d == 0 ) : ( d % a == 0 && ( ( a > 0 ) ? ( d >= 0 ) : ( d <= 0 ) ) );
+		if ( !bHit )
 			return false;
 	}
 	return true;
@@ -846,6 +966,263 @@ static bool _ParseTransform( const hm_wxss_string& value, const hm_wxss_ctx& ctx
 	return true;
 }
 
+// ---- border ( css ): the shorthand in any order with every part optional, the
+// 1-4 value spread of border-width / -style / -color, the per-edge shorthands.
+// dashed / dotted are drawn as solid ( deferred ); a width counts only where
+// the style is not none
+static bool _ParseBorderStyle( const hm_wxss_string& v, HM_CSS_BORDER_STYLE& e ) {
+	if ( v == _T("none") || v == _T("hidden") ) e = HM_CSS_BORDER_NONE;
+	else if ( v == _T("solid") ) e = HM_CSS_BORDER_SOLID;
+	else if ( v == _T("dashed") ) e = HM_CSS_BORDER_DASHED;
+	else if ( v == _T("dotted") ) e = HM_CSS_BORDER_DOTTED;
+	else if ( v == _T("double") ) e = HM_CSS_BORDER_DOUBLE;
+	else if ( v == _T("groove") ) e = HM_CSS_BORDER_GROOVE;
+	else if ( v == _T("ridge") ) e = HM_CSS_BORDER_RIDGE;
+	else if ( v == _T("inset") ) e = HM_CSS_BORDER_INSET;
+	else if ( v == _T("outset") ) e = HM_CSS_BORDER_OUTSET;
+	else
+		return false;
+	return true;
+}
+
+// a border width: a length, or thin / medium / thick ( css: 1 / 3 / 5 px )
+static bool _ParseBorderWidth( const hm_wxss_string& v, const hm_wxss_ctx& ctx, hm_css_len& len ) {
+	if ( v == _T("thin") ) len = hm_css_len::Px( 1.0 );
+	else if ( v == _T("medium") ) len = hm_css_len::Px( 3.0 );
+	else if ( v == _T("thick") ) len = hm_css_len::Px( 5.0 );
+	else if ( !hm_wxss_parse_len( v, ctx, len ) || !len.IsPx() )
+		return false;
+	return len.m_dValue >= 0.0;
+}
+
+// "border: 1px solid red" / "border-bottom: 1rpx solid rgba(..)": every part
+// optional, any order. what is not written stays as it was ( the shorthand's
+// own defaults - medium, none, currentColor - are the initial values )
+static bool _ParseBorderShorthand( const hm_wxss_string& value, const hm_wxss_ctx& ctx,
+                                   hm_css_len& w, bool& bW, HM_CSS_BORDER_STYLE& e, bool& bE, hm_css_color& clr, bool& bClr ) {
+	std::vector< hm_wxss_string > parts;
+	_SplitTopLevel( value, _T(' '), parts );
+	bW = bE = bClr = false;
+	for ( size_t i = 0; i < parts.size(); ++i ) {
+		const hm_wxss_string& v = parts[ i ];
+		if ( v.empty() )
+			continue;
+		if ( !bW && _ParseBorderWidth( v, ctx, w ) ) {
+			bW = true;
+			continue;
+		}
+		if ( !bE && _ParseBorderStyle( v, e ) ) {
+			bE = true;
+			continue;
+		}
+		COLORREF c = 0;
+		unsigned char a = 255;
+		if ( !bClr && hm_wxss_parse_color( v, c, &a ) ) {
+			clr = hm_css_color( c, a );
+			bClr = true;
+			continue;
+		}
+		return false;
+	}
+	return bW || bE || bClr;
+}
+
+// the css 1-4 value spread ( top, right, bottom, left )
+static void _Spread4( const std::vector< hm_wxss_string >& parts, int ary[ 4 ] ) {
+	ary[ 0 ] = 0;
+	ary[ 1 ] = ( parts.size() > 1 ) ? 1 : 0;
+	ary[ 2 ] = ( parts.size() > 2 ) ? 2 : 0;
+	ary[ 3 ] = ( parts.size() > 3 ) ? 3 : ( ( parts.size() > 1 ) ? 1 : 0 );
+}
+
+// border-width / -style / -color, border-top(-width/-style/-color) .. : nEdge < 0 = all edges
+static bool _ApplyBorderNamed( const hm_wxss_string& name, const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_style& style ) {
+	static const TCHAR* s_arySides[] = { _T("top"), _T("right"), _T("bottom"), _T("left") };
+	int nEdge = -1;
+	hm_wxss_string strWhat = name.substr( 7 );   // after "border-"
+	for ( int i = 0; i < 4; ++i ) {
+		if ( strWhat.compare( 0, _tcslen( s_arySides[ i ] ), s_arySides[ i ] ) == 0
+		     && ( strWhat.size() == _tcslen( s_arySides[ i ] ) || strWhat[ _tcslen( s_arySides[ i ] ) ] == _T('-') ) ) {
+			nEdge = i;
+			strWhat.erase( 0, _tcslen( s_arySides[ i ] ) + ( strWhat.size() > _tcslen( s_arySides[ i ] ) ? 1 : 0 ) );
+			break;
+		}
+	}
+	if ( strWhat.empty() ) {
+		// border-top / -right / -bottom / -left: the one-edge shorthand
+		if ( nEdge < 0 )
+			return false;
+		if ( value == _T("none") || value == _T("0") ) {
+			style.m_border.m_styles[ nEdge ] = HM_CSS_BORDER_NONE;
+			return true;
+		}
+		hm_css_len w;
+		bool bW = false, bE = false, bClr = false;
+		HM_CSS_BORDER_STYLE e = HM_CSS_BORDER_NONE;
+		hm_css_color clr;
+		if ( !_ParseBorderShorthand( value, ctx, w, bW, e, bE, clr, bClr ) )
+			return false;
+		if ( bW ) style.m_border.m_widths[ nEdge ] = w;
+		if ( bE ) style.m_border.m_styles[ nEdge ] = e;
+		if ( bClr ) style.m_border.m_colors[ nEdge ] = clr;
+		else if ( bW || bE ) style.m_border.m_colors[ nEdge ] = style.m_clrText;   // currentColor
+		return true;
+	}
+	std::vector< hm_wxss_string > parts;
+	_SplitTopLevel( value, _T(' '), parts );
+	if ( parts.empty() || parts.size() > 4 )
+		return false;
+	int ary[ 4 ];
+	_Spread4( parts, ary );
+	if ( strWhat == _T("width") ) {
+		hm_css_len lens[ 4 ];
+		for ( size_t i = 0; i < parts.size(); ++i ) {
+			if ( !_ParseBorderWidth( parts[ i ], ctx, lens[ i ] ) )
+				return false;
+		}
+		for ( int k = 0; k < 4; ++k ) {
+			if ( nEdge < 0 || nEdge == k )
+				style.m_border.m_widths[ k ] = lens[ ary[ k ] ];
+		}
+		if ( nEdge >= 0 )
+			style.m_border.m_widths[ nEdge ] = lens[ 0 ];
+		return true;
+	}
+	if ( strWhat == _T("style") ) {
+		HM_CSS_BORDER_STYLE es[ 4 ];
+		for ( size_t i = 0; i < parts.size(); ++i ) {
+			if ( !_ParseBorderStyle( parts[ i ], es[ i ] ) )
+				return false;
+		}
+		for ( int k = 0; k < 4; ++k ) {
+			if ( nEdge < 0 || nEdge == k )
+				style.m_border.m_styles[ k ] = es[ ary[ k ] ];
+		}
+		if ( nEdge >= 0 )
+			style.m_border.m_styles[ nEdge ] = es[ 0 ];
+		return true;
+	}
+	if ( strWhat == _T("color") ) {
+		hm_css_color clrs[ 4 ];
+		for ( size_t i = 0; i < parts.size(); ++i ) {
+			COLORREF c = 0;
+			unsigned char a = 255;
+			if ( parts[ i ] == _T("currentColor") ) {
+				clrs[ i ] = style.m_clrText;
+				continue;
+			}
+			if ( !hm_wxss_parse_color( parts[ i ], c, &a ) )
+				return false;
+			clrs[ i ] = hm_css_color( c, a );
+		}
+		for ( int k = 0; k < 4; ++k ) {
+			if ( nEdge < 0 || nEdge == k )
+				style.m_border.m_colors[ k ] = clrs[ ary[ k ] ];
+		}
+		if ( nEdge >= 0 )
+			style.m_border.m_colors[ nEdge ] = clrs[ 0 ];
+		return true;
+	}
+	return false;
+}
+
+// ---- linear-gradient( [ <angle> , ] <stop> [, <stop>]* ): the angle Ndeg or
+// "to top / right / bottom / left [ .. ]" ( css: 0 = to top, clockwise ); a
+// stop is a colour with an optional position in percent. a stop without one
+// is spread evenly between its neighbours ( the first at 0, the last at 100 )
+static bool _ParseLinearGradient( const hm_wxss_string& strValue, hm_css_gradient& out ) {
+	if ( strValue.compare( 0, 16, _T("linear-gradient(") ) != 0 )
+		return false;
+	hm_wxss_string inner = strValue.substr( 16 );
+	if ( !inner.empty() && inner[ inner.size() - 1 ] == _T(')') )
+		inner.erase( inner.size() - 1 );
+	std::vector< hm_wxss_string > parts;
+	_SplitTopLevel( inner, _T(','), parts );
+	if ( parts.size() < 2 )
+		return false;
+	out = hm_css_gradient();
+	size_t nFirst = 0;
+	hm_wxss_string head = parts[ 0 ];
+	_Trim( head );
+	bool bAngle = false;
+	if ( head.size() >= 2 && head.compare( 0, 2, _T("to") ) == 0 && ( head.size() == 2 || _IsSpace( head[ 2 ] ) ) ) {
+		// the keywords: to top = 0, to right = 90, to bottom = 180, to left = 270;
+		// two words name the corner: the diagonal through the box's centre
+		std::vector< hm_wxss_string > words;
+		_SplitTopLevel( head.substr( 2 ), _T(' '), words );
+		double dx = 0.0, dy = 0.0;
+		for ( size_t i = 0; i < words.size(); ++i ) {
+			if ( words[ i ] == _T("top") ) dy -= 1.0;
+			else if ( words[ i ] == _T("bottom") ) dy += 1.0;
+			else if ( words[ i ] == _T("left") ) dx -= 1.0;
+			else if ( words[ i ] == _T("right") ) dx += 1.0;
+			else
+				return false;
+		}
+		if ( dx == 0.0 && dy == 0.0 )
+			return false;
+		out.m_dAngle = atan2( dx, -dy ) * 180.0 / 3.14159265358979323846;
+		if ( out.m_dAngle < 0.0 )
+			out.m_dAngle += 360.0;
+		bAngle = true;
+	} else if ( head.size() > 3 && head.compare( head.size() - 3, 3, _T("deg") ) == 0 ) {
+		if ( !_ParseNumber( head.substr( 0, head.size() - 3 ), out.m_dAngle ) )
+			return false;
+		bAngle = true;
+	}
+	if ( bAngle )
+		nFirst = 1;
+	if ( parts.size() - nFirst < 2 )
+		return false;
+	for ( size_t i = nFirst; i < parts.size(); ++i ) {
+		std::vector< hm_wxss_string > toks;
+		_SplitTopLevel( parts[ i ], _T(' '), toks );
+		hm_css_gradient_stop stop;
+		bool bClr = false;
+		for ( size_t k = 0; k < toks.size(); ++k ) {
+			if ( toks[ k ].empty() )
+				continue;
+			if ( !bClr ) {
+				COLORREF c = 0;
+				unsigned char a = 255;
+				if ( !hm_wxss_parse_color( toks[ k ], c, &a ) )
+					return false;
+				stop.m_clr = hm_css_color( c, a );
+				bClr = true;
+			} else {
+				hm_wxss_string p = toks[ k ];
+				if ( !p.empty() && p[ p.size() - 1 ] == _T('%') )
+					p.erase( p.size() - 1 );
+				if ( !_ParseNumber( p, stop.m_dPos ) )
+					return false;
+			}
+		}
+		if ( !bClr )
+			return false;
+		out.m_stops.push_back( stop );
+	}
+	// the stops without a position ( css ): the first sits at 0, the last at 100,
+	// one between two that have one is spread evenly
+	if ( out.m_stops.front().m_dPos < 0.0 )
+		out.m_stops.front().m_dPos = 0.0;
+	if ( out.m_stops.back().m_dPos < 0.0 )
+		out.m_stops.back().m_dPos = 100.0;
+	for ( size_t i = 1; i < out.m_stops.size(); ) {
+		if ( out.m_stops[ i ].m_dPos >= 0.0 ) {
+			++i;
+			continue;
+		}
+		size_t j = i;
+		while ( j < out.m_stops.size() && out.m_stops[ j ].m_dPos < 0.0 )
+			++j;
+		const double dFrom = out.m_stops[ i - 1 ].m_dPos, dTo = out.m_stops[ j ].m_dPos;
+		for ( size_t k = i; k < j; ++k )
+			out.m_stops[ k ].m_dPos = dFrom + ( dTo - dFrom ) * (double)( k - i + 1 ) / (double)( j - i + 1 );
+		i = j;
+	}
+	return true;
+}
+
 bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const hm_wxss_string& strValue,
                                            const hm_wxss_ctx& ctx, hm_css_style& style,
                                            std::vector< std::string>* pDiagnostics ) {
@@ -1034,6 +1411,15 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 			style.m_bBackground = false;
 			if ( bShorthand ) {
 				style.m_strBackgroundImage.clear();
+				style.m_bGradient = false;
+				_ResetBgFit( style );
+			}
+		} else if ( value.compare( 0, 16, _T("linear-gradient(") ) == 0 ) {
+			// the picture of the background is a gradient ( css background-image )
+			bOk = _ParseLinearGradient( value, style.m_gradient );
+			if ( bOk ) {
+				style.m_bGradient = true;
+				style.m_strBackgroundImage.clear();
 				_ResetBgFit( style );
 			}
 		} else if ( value.compare( 0, 4, _T("url(") ) == 0 ) {
@@ -1054,9 +1440,16 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 			}
 		}
 	} else if ( name == _T("background-image") ) {
-		if ( value == _T("none") )
+		if ( value == _T("none") ) {
 			style.m_strBackgroundImage.clear();
-		else if ( value.compare( 0, 4, _T("url(") ) == 0 ) {
+			style.m_bGradient = false;
+		} else if ( value.compare( 0, 16, _T("linear-gradient(") ) == 0 ) {
+			bOk = _ParseLinearGradient( value, style.m_gradient );
+			if ( bOk ) {
+				style.m_bGradient = true;
+				style.m_strBackgroundImage.clear();
+			}
+		} else if ( value.compare( 0, 4, _T("url(") ) == 0 ) {
 			style.m_strBackgroundImage = _UrlPayload( value );
 			bOk = !style.m_strBackgroundImage.empty();
 		} else
@@ -1067,6 +1460,29 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		bOk = _ParseBgPos( value, ctx, style );
 	} else if ( name == _T("background-repeat") ) {
 		bOk = _ParseBgRepeat( value, style.m_eBgRepeat );
+	} else if ( name == _T("border") ) {
+		// the shorthand: all four edges at once, every part optional
+		if ( value == _T("none") || value == _T("0") ) {
+			for ( int k = 0; k < 4; ++k )
+				style.m_border.m_styles[ k ] = HM_CSS_BORDER_NONE;
+			bOk = true;
+		} else {
+			hm_css_len w;
+			bool bW = false, bE = false, bClr = false;
+			HM_CSS_BORDER_STYLE e = HM_CSS_BORDER_NONE;
+			hm_css_color clr;
+			bOk = _ParseBorderShorthand( value, ctx, w, bW, e, bE, clr, bClr );
+			if ( bOk ) {
+				for ( int k = 0; k < 4; ++k ) {
+					if ( bW ) style.m_border.m_widths[ k ] = w;
+					if ( bE ) style.m_border.m_styles[ k ] = e;
+					if ( bClr ) style.m_border.m_colors[ k ] = clr;
+					else if ( bW || bE ) style.m_border.m_colors[ k ] = style.m_clrText;   // currentColor
+				}
+			}
+		}
+	} else if ( name.compare( 0, 7, _T("border-") ) == 0 && name != _T("border-radius") && name.compare( 0, 12, _T("border-image") ) != 0 ) {
+		bOk = _ApplyBorderNamed( name, value, ctx, style );
 	} else if ( name == _T("border-radius") ) {
 		// 1 - 4 values spread the css way: all; tl / br + tr / bl; tl, tr / bl, br; tl tr br bl
 		std::vector< hm_wxss_string > parts;
@@ -1103,7 +1519,7 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		style.m_strBoxShadow = value;   // rendering only ( step 2 )
 	} else if ( name == _T("font-family") || name == _T("transition") || name == _T("animation")
 	            || name == _T("-webkit-mask") || name == _T("mask") || name == _T("mask-size")
-	            || name == _T("border") || name == _T("animation-fill-mode") || name == _T("animation-iteration-count") ) {
+	            || name == _T("animation-fill-mode") || name == _T("animation-iteration-count") ) {
 		// known, not part of the layout: accepted silently ( kept out of the diagnostics )
 	} else {
 		bOk = false;

@@ -55,14 +55,16 @@ struct HMLIB_API hm_wxml_page {
 	bool m_bAppStyles;                     // page-isolated / page-apply-shared / page-shared: app.wxss is off in this page
 	bool m_bPageAcceptShared;              // page-isolated: the page's own nodes take no shared class styles
 	bool m_bTabBar;                        // app.json's tabBar is custom and lists this page: it gets custom-tab-bar/index ( registered under the tag "tab-bar" )
-	hm_wxml_page() : m_bAppStyles( true ), m_bPageAcceptShared( true ), m_bTabBar( false ) {}
+	bool m_bStyleV2;                       // app.json's "style": "v2": the base library's newer component looks ( the button's )
+	hm_wxml_page() : m_bAppStyles( true ), m_bPageAcceptShared( true ), m_bTabBar( false ), m_bStyleV2( false ) {}
 };
 
 // reads the page named by its .wxml path: "usingComponents" of the page /
 // component json files ( recursively ), app.wxss, every wxss and wxml
-// involved - and app.json's tabBar, which says whether the page is a tab
-// page ( then the custom tab bar component is registered too ). missing
-// optional files are skipped; false = the page's own wxml cannot be read.
+// involved - and app.json's tabBar ( which says whether the page is a tab
+// page: then the custom tab bar component is registered too ) and style.
+// missing optional files are skipped; false = the page's own wxml cannot
+// be read.
 bool HMLIB_API hm_wxml_load_page( const TCHAR* szPagePath, hm_wxml_page& page );
 
 // szText's top-level elements become children of pRoot ( pRoot = the page ),

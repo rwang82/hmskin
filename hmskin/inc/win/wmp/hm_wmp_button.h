@@ -48,6 +48,10 @@ public:
 
 private:
 	void _doDrawSkin( HDC hDC, const RECT& rcCanvas, ENUMBTNSTATE eBtnState );
+	// the repaint after a state change from a message handler: straight onto
+	// the window for a skin's button, through the tree for a page's ( something
+	// may lie over it )
+	void _drawSkin( HWND hWnd, const RECT& rcKeelObj, ENUMBTNSTATE eBtnState );
 	ENUMBTNSTATE _getCurState();
 
 private:

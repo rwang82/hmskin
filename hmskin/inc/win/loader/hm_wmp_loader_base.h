@@ -26,20 +26,27 @@ struct hm_wcmp_textrun {
 // one visual layer of a page-skin WMP ( no position decoder; a text layer
 // may name an inset: it is laid out in the element's content box )
 struct hm_wcmp_showobj {
-	enum TYPE { COLOR = 0, PIC, TEXT } m_eType;
+	enum TYPE { COLOR = 0, PIC, TEXT, GRADIENT, BORDER } m_eType;
 	unsigned int m_uRawId;               // COLOR / PIC
 	hm_wxss_string m_strText;            // TEXT
 	unsigned int m_uFontId, m_uColorId;  // TEXT
 	int m_nAlignment;                    // TEXT: 0 left / 1 center / 2 right
 	std::vector< hm_wcmp_textrun > m_runs;   // TEXT: the runs, one face each ( empty: one face for the whole text )
 	double m_dTextW;                         // TEXT: the whole text's advance, logical px ( the runs' sum )
+	hm_css_border m_border;                          // any layer's element: the css border drawn around the box ( widths in device px in m_nBorder ), the stroke over the background
+	int m_nBorder[ 4 ];                              // top, right, bottom, left; device px, 0 = none
+	hm_css_gradient m_gradient;                     // a linear gradient background ( css background-image ), drawn over the colour
+	bool m_bGradient;
 	int m_nInsetL, m_nInsetT, m_nInsetR, m_nInsetB;   // TEXT: device px, all 0 = the district is the text's box
 	bool m_bClip;                                    // TEXT: the element clips its overflow ( css )
 	bool m_bVCenter;                                 // TEXT: the line in the middle of the box's height ( an <input>, as a browser does )
 	hm_box_radius m_radius;                          // COLOR / PIC: the element's corner radii ( css border-radius )
 	hm_bg_fit m_bgfit;                               // PIC: a background picture's placement ( css background-size / position / repeat ); an <image> stretches
 	hm_wcmp_showobj() : m_eType( COLOR ), m_uRawId( 0 ), m_uFontId( 0 ), m_uColorId( 0 ), m_nAlignment( 0 ),
-		m_nInsetL( 0 ), m_nInsetT( 0 ), m_nInsetR( 0 ), m_nInsetB( 0 ), m_bClip( false ), m_bVCenter( false ) {}
+		m_bGradient( false ), m_nInsetL( 0 ), m_nInsetT( 0 ), m_nInsetR( 0 ), m_nInsetB( 0 ), m_bClip( false ), m_bVCenter( false ) {
+		for ( int i = 0; i < 4; ++i )
+			m_nBorder[ i ] = 0;
+	}
 };
 
 // one district ( a button state ) holding its layers in declaration order

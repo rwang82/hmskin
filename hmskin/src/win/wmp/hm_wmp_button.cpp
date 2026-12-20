@@ -79,7 +79,6 @@ void hm_wmp_button::_OnLButtonDown( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_s
 	POINT ptClient;
 	RECT rcKeelObj;
 	hm_layout_obj* pLayoutObj = NULL;
-	HDC hDC;
 	
 	// get rcKeelObj.
 	pLayoutObj = pKeelObj->getLayoutObj();
@@ -104,9 +103,7 @@ void hm_wmp_button::_OnLButtonDown( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_s
 	if ( ::GetCapture() != pWP->hwnd )
 		::SetCapture( pWP->hwnd );
 	//
-	hDC = ::GetDC( pWP->hwnd );
-	_doDrawSkin( hDC, rcKeelObj, _getCurState() );
-	::ReleaseDC( pWP->hwnd, hDC );
+	_drawSkin( pWP->hwnd, rcKeelObj, _getCurState() );
 }
 //
 void hm_wmp_button::_OnLButtonDblClk( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
@@ -114,7 +111,6 @@ void hm_wmp_button::_OnLButtonDblClk( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg
 	POINT ptClient;
 	RECT rcKeelObj;
 	hm_layout_obj* pLayoutObj = NULL;
-	HDC hDC;
 	
 	// get rcKeelObj.
 	pLayoutObj = pKeelObj->getLayoutObj();
@@ -139,9 +135,7 @@ void hm_wmp_button::_OnLButtonDblClk( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg
 	if ( ::GetCapture() != pWP->hwnd )
 		::SetCapture( pWP->hwnd );
 	//
-	hDC = ::GetDC( pWP->hwnd );
-	_doDrawSkin( hDC, rcKeelObj, _getCurState() );
-	::ReleaseDC( pWP->hwnd, hDC );
+	_drawSkin( pWP->hwnd, rcKeelObj, _getCurState() );
 }
 //
 void hm_wmp_button::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
@@ -149,7 +143,6 @@ void hm_wmp_button::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 	POINT ptClient;
 	RECT rcKeelObj;
 	hm_layout_obj* pLayoutObj = NULL;
-	HDC hDC;
 	BOOL bLBtnDownOld;
 	
 	// get rcKeelObj.
@@ -169,18 +162,17 @@ void hm_wmp_button::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 	}
 	m_uBtnStateFlags &= ~BTN_FLAG_LBTNDOWN;
 	//
-	hDC = ::GetDC( pWP->hwnd );
 	if ( ::PtInRect( &rcKeelObj, ptClient ) ) {
-		//
-		_doDrawSkin( hDC, rcKeelObj, ( m_uBtnStateFlags & BTN_FLAG_DISABLE ) ? BTN_STATE_DISABLE : BTN_STATE_HOVER );
+		// a skin's button is hovered once released; a page's has no hover look ( WeChat's
+		// hover-class shows while pressed only ): back to its own state
+		_drawSkin( pWP->hwnd, rcKeelObj, ( m_uBtnStateFlags & BTN_FLAG_DISABLE ) ? BTN_STATE_DISABLE : BTN_STATE_HOVER );
 		// eat message
 		pParamWndProc->m_flagEatMsg = EATMSGFLAG_DISABLE_OLD_WNDPROC; // | EATMSGFLAG_DISABLE_OTHER_MSGSINK | EATMSGFLAG_DISABLE_OTHER_MSGOBSRV;
 		pParamWndProc->m_bValidRes = true;
 		pParamWndProc->m_lResult = 0;
 	} else if ( bLBtnDownOld ) {
-		_doDrawSkin( hDC, rcKeelObj, BTN_STATE_NORMAL );
+		_drawSkin( pWP->hwnd, rcKeelObj, BTN_STATE_NORMAL );
 	}
-	::ReleaseDC( pWP->hwnd, hDC );
 
 	// a skinned window's control reports the click ( the legacy event and
 	// BN_CLICKED to the parent ); a page's button stays silent - the page
@@ -204,7 +196,6 @@ void hm_wmp_button::_OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 	POINT ptClient;
 	RECT rcKeelObj;
 	hm_layout_obj* pLayoutObj = NULL;
-	HDC hDC;
 	BOOL bMouse1stIn;
 	
 	// get rcKeelObj.
@@ -223,9 +214,7 @@ void hm_wmp_button::_OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 			// leave event.
 			m_uBtnStateFlags &= ~BTN_FLAG_TRACEMOUSELEAVE;
 			//
-			hDC = ::GetDC( pWP->hwnd );
-			_doDrawSkin( hDC, rcKeelObj, BTN_STATE_NORMAL );
-			::ReleaseDC( pWP->hwnd, hDC );
+			_drawSkin( pWP->hwnd, rcKeelObj, BTN_STATE_NORMAL );
 		}
 
 		return;
@@ -249,9 +238,7 @@ void hm_wmp_button::_OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 		int a = 0;
 	} else {
 		if ( bMouse1stIn ) {
-			hDC = ::GetDC( pWP->hwnd );
-			_doDrawSkin( hDC, rcKeelObj, _getCurState() );   // the current state: disabled stays disabled
-			::ReleaseDC( pWP->hwnd, hDC );
+			_drawSkin( pWP->hwnd, rcKeelObj, _getCurState() );   // the current state: disabled stays disabled
 		}
 	}
 }
@@ -260,7 +247,6 @@ void hm_wmp_button::_OnMouseLeave( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_si
 {
 	hm_layout_obj* pLayoutObj = NULL;
 	RECT rcKeelObj;
-	HDC hDC;
 
 	// get rcKeelObj.
 	pLayoutObj = pKeelObj->getLayoutObj();
@@ -276,9 +262,7 @@ void hm_wmp_button::_OnMouseLeave( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_si
 		m_uBtnStateFlags &= ~BTN_FLAG_LBTNDOWN;
 	}
 	//
-	hDC = ::GetDC( pWP->hwnd );
-	_doDrawSkin( hDC, rcKeelObj, BTN_STATE_NORMAL );
-	::ReleaseDC( pWP->hwnd, hDC );
+	_drawSkin( pWP->hwnd, rcKeelObj, BTN_STATE_NORMAL );
 }
 //
 void hm_wmp_button::_OnSetText( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
@@ -301,6 +285,25 @@ void hm_wmp_button::_doDrawSkin( HDC hDC, const RECT& rcCanvas, ENUMBTNSTATE eBt
 	}
 	_drawWithStrategy( hDC, rcCanvas );
 }
+
+void hm_wmp_button::_drawSkin( HWND hWnd, const RECT& rcKeelObj, ENUMBTNSTATE eBtnState )
+{
+	if ( m_eManifest == HM_WMP_MANIFEST_WCMP ) {
+		// a page paints in document order and something may lie over the button
+		// ( the fixed tab bar over the logout button, seen in the preview ): its rect
+		// is repainted through the tree, never straight onto the window
+		if ( (int)eBtnState != m_nBufDrawState ) {
+			invalidateBuffer();
+			m_nBufDrawState = (int)eBtnState;
+		}
+		::InvalidateRect( hWnd, &rcKeelObj, FALSE );
+		return;
+	}
+	HDC hDC = ::GetDC( hWnd );
+	_doDrawSkin( hDC, rcKeelObj, eBtnState );
+	::ReleaseDC( hWnd, hDC );
+}
+
 
 void hm_wmp_button::_render( HDC hDC, const RECT& rcCanvas )
 {

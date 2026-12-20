@@ -330,6 +330,12 @@
     <ClCompile Include="src\win\resource_system\hm_rs_rawres_emoji.cpp">
       <Filter>resource_system\src</Filter>
     </ClCompile>
+    <ClCompile Include="src\win\resource_system\hm_rs_uires_border.cpp">
+      <Filter>resource_system\src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\win\resource_system\hm_rs_uires_gradient.cpp">
+      <Filter>resource_system\src</Filter>
+    </ClCompile>
     <ClCompile Include="src\win\wmp\hm_wmp_checkbox.cpp">
       <Filter>wndmsgprocessor\src</Filter>
     </ClCompile>
@@ -639,6 +645,12 @@
       <Filter>resource_system\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\resource_system\hm_rs_rawres_emoji.h">
+      <Filter>resource_system\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\resource_system\hm_rs_uires_border.h">
+      <Filter>resource_system\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\resource_system\hm_rs_uires_gradient.h">
       <Filter>resource_system\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\wmp\hm_wmp_checkbox.h">

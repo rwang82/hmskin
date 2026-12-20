@@ -15,6 +15,11 @@ static const TCHAR s_szBuiltinWxss[] =
 	// twice so it outranks the author's class rules like the attribute selector does
 	_T( "." HM_WXSS_BTN_DISABLED_CLS "." HM_WXSS_BTN_DISABLED_CLS " { color: #aeaeae; background-color: #f7f7f7; }" );
 
+// the same base library under app.json's "style": "v2": the button's newer look,
+// which the page's own styles still outrank as before
+static const TCHAR s_szBuiltinWxssV2[] =
+	_T( "button { border-radius: 4px; font-size: 17px; font-weight: 700; line-height: 1.41176471; padding: 8px 24px; }" );
+
 //////////////////////////////////////////////////////////////////////////
 // bind
 static hm_wxss_string _Trim( const hm_wxss_string& strIn ) {
@@ -729,6 +734,8 @@ bool hm_wcmp_doc::load( const TCHAR* szPagePath ) {
 	m_strPageDir = page.m_strPageDir;
 	m_strRoot = page.m_strRoot;
 	hm_wxss_parse( s_szBuiltinWxss, m_sheet, hm_wxss_origin( 0, true, true ) );   // the builtin styles are never gated
+	if ( page.m_bStyleV2 )
+		hm_wxss_parse( s_szBuiltinWxssV2, m_sheet, hm_wxss_origin( 0, true, true ) );
 	for ( size_t i = 0; i < page.m_styles.size(); ++i )
 		hm_wxss_parse( page.m_styles[ i ].m_strText.c_str(), m_sheet, hm_wxss_origin( page.m_styles[ i ].m_uScope, page.m_styles[ i ].m_bShared ) );
 	m_pRoot = new hm_css_node();

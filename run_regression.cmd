@@ -179,6 +179,17 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 
+rem lllclient's mine page: a bordered user card with a gradient avatar ring, menu
+rem hairlines and :last-child, the tab bar's fifth item selected by the host ( roadmap step 3 )
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\mine\mine.wxml > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
 rem the parking page on the devices the host names BEFORE the page has a
 rem window ( step 4: the first frame already follows the device )
 pushd "%OUTDIR%"

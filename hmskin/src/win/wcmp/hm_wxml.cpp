@@ -467,11 +467,12 @@ static void _NormPath( hm_wxss_string& strPath ) {
 		strPath.erase( 0, 1 );
 }
 
-// app.json's tabBar: custom, with this page in its list = a tab page, which
-// WeChat gives the developer's custom-tab-bar/index component. the page may
-// be named by any path to its wxml; a pagePath is relative to the root and
+// app.json: "style": "v2" = the base library's newer component looks; its
+// tabBar: custom, with this page in its list = a tab page, which WeChat
+// gives the developer's custom-tab-bar/index component. the page may be
+// named by any path to its wxml; a pagePath is relative to the root and
 // without ".wxml"
-static void _ReadTabBar( const TCHAR* szAppJson, const TCHAR* szPagePath, bool& bTabBar ) {
+static void _ReadAppJson( const TCHAR* szAppJson, const TCHAR* szPagePath, bool& bTabBar, bool& bStyleV2 ) {
 	std::string strJson;
 	if ( !_ReadFile( szAppJson, strJson ) )
 		return;
@@ -479,6 +480,7 @@ static void _ReadTabBar( const TCHAR* szAppJson, const TCHAR* szPagePath, bool& 
 	Json::Reader reader;
 	if ( !reader.parse( strJson, valRoot ) )
 		return;
+	bStyleV2 = valRoot[ "style" ].isString() && valRoot[ "style" ].asString() == "v2";
 	const Json::Value& valBar = valRoot[ "tabBar" ];
 	if ( !valBar.isObject() || !valBar[ "custom" ].asBool() || !valBar[ "list" ].isArray() )
 		return;
@@ -573,7 +575,7 @@ bool HMLIB_API hm_wxml_load_page( const TCHAR* szPagePath, hm_wxml_page& page ) 
 		return false;   // the page is named by its .wxml
 	page.m_strPageDir = _DirOf( strPath );
 	page.m_strRoot = _FindProjectRoot( page.m_strPageDir );
-	_ReadTabBar( ( page.m_strRoot + _T( "app.json" ) ).c_str(), szPagePath, page.m_bTabBar );
+	_ReadAppJson( ( page.m_strRoot + _T( "app.json" ) ).c_str(), szPagePath, page.m_bTabBar, page.m_bStyleV2 );
 	_path_string strBase = strPath.substr( 0, strPath.size() - 5 );   // without ".wxml"
 	// the page root's own isolation ( the page-* forms ), then the cascade
 	// order as WeChat has it: app.wxss < the page's own < the components'

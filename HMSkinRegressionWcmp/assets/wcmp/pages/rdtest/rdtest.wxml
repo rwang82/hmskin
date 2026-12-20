@@ -17,4 +17,5 @@
   <view class="awh"><view class="ahex8"/></view>
   <view class="awh2"><view class="around"/></view>
   <view class="astrip"><text class="atext">Aa</text><text class="aclear">CLEAR</text></view>
+  <view class="lhbox"><text class="lh">Ag</text></view>
 </view>

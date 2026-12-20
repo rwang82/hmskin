@@ -24,6 +24,9 @@
 #include "win\wmp\hm_wmp_movewnd.h"
 #include "win\resource_system\hm_rs_uires_pic.h"
 #include "win\resource_system\hm_rs_uires_color.h"
+#include "win\resource_system\hm_rs_uires_border.h"
+#include "win\resource_system\hm_rs_uires_gradient.h"
+#include "win\loader\hm_wcmp_ids.h"
 #include "win\resource_system\hm_rs_rawres_base.h"
 #include "win\paint_system\hm_ps_drawtool_gdi.h"
 #include "win\paint_system\hm_ps_drawtool_gdiplus.h"
@@ -1282,6 +1285,32 @@ bool hm_wmp_display_loader::_fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor
 				pPic->setRadius( showobj.m_radius );
 				pPic->setBgFit( showobj.m_bgfit );   // a background picture's placement; an <image> stretches
 				pUIRes = pPic;
+			} else if ( showobj.m_eType == hm_wcmp_showobj::GRADIENT ) {
+				// a linear gradient: every stop's colour is a raw colour the loader booked
+				std::vector< hm_rs_rawres_color_factory::obj_id_type > idsColor;
+				hm_ps_gradient gradient;
+				gradient.m_dAngle = showobj.m_gradient.m_dAngle;
+				for ( size_t k = 0; k < showobj.m_gradient.m_stops.size(); ++k ) {
+					hm_ps_gradient_stop stop;
+					stop.m_dPos = showobj.m_gradient.m_stops[ k ].m_dPos / 100.0;
+					gradient.m_stops.push_back( stop );
+					idsColor.push_back( hm_wcmp_color_id( showobj.m_gradient.m_stops[ k ].m_clr ) );
+				}
+				hm_rs_uires_gradient* pGradient = new hm_rs_uires_gradient( gradient, idsColor );
+				pGradient->setRadius( showobj.m_radius );
+				pUIRes = pGradient;
+			} else if ( showobj.m_eType == hm_wcmp_showobj::BORDER ) {
+				// the stroke: one colour for every edge ( css per-edge colours: the first drawn one )
+				hm_css_color clr = showobj.m_border.m_colors[ 0 ];
+				for ( int k = 0; k < 4; ++k ) {
+					if ( showobj.m_nBorder[ k ] > 0 ) {
+						clr = showobj.m_border.m_colors[ k ];
+						break;
+					}
+				}
+				hm_rs_uires_border* pBorder = new hm_rs_uires_border( hm_wcmp_color_id( clr ), showobj.m_nBorder );
+				pBorder->setRadius( showobj.m_radius );
+				pUIRes = pBorder;
 			} else {
 				hm_uires_text_data textData;
 				textData.m_tstrData = showobj.m_strText;

@@ -7,6 +7,7 @@
 #include "win\hm_export_defs.h"
 #include "win\resource_system\hm_rs_rawres_base.h"
 #include "tchar.h"
+#include <vector>
 
 struct hm_uires_text_data;
 
@@ -58,6 +59,19 @@ struct hm_bg_fit {
 	bool IsSizeAuto( int i ) const { return m_dSize[ i ] < 0.0; }
 };
 
+// a css linear gradient for the back ends: the angle in degrees ( 0 = to top,
+// clockwise ), the stops' colours as ARGB with their positions in 0..1
+struct hm_ps_gradient_stop {
+	unsigned int m_uArgb;
+	double m_dPos;
+	hm_ps_gradient_stop() : m_uArgb( 0 ), m_dPos( 0.0 ) {}
+};
+struct hm_ps_gradient {
+	double m_dAngle;
+	std::vector< hm_ps_gradient_stop > m_stops;
+	hm_ps_gradient() : m_dAngle( 180.0 ) {}
+};
+
 class HMLIB_API hm_ps_drawtool_i {
 public:
 	hm_ps_drawtool_i(){};
@@ -84,6 +98,10 @@ public:
 	virtual bool draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_color* pRawResColor, const hm_box_radius& radius ) {
 		return draw( hDC, rcCanvas, pRawResColor );
 	}
+	// a css border: the four edges' widths in device px ( top, right, bottom, left; 0 = none ) in
+	// one colour, the corners following the radius; and a css linear gradient filling the box
+	virtual bool draw( HDC hDC, const RECT& rcCanvas, const int nWidths[ 4 ], hm_rs_rawres_color* pRawResColor, const hm_box_radius& radius ) { return false; }
+	virtual bool draw( HDC hDC, const RECT& rcCanvas, const hm_ps_gradient& gradient, const hm_box_radius& radius ) { return false; }
 	virtual void draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_pic* pRawResPic, const RECT& rcRawResPart, const hm_box_radius& radius ) {
 		draw( hDC, rcCanvas, pRawResPic, rcRawResPart );
 	}

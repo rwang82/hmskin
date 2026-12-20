@@ -2,3 +2,5 @@
 <view class="tabtest-body">
   <text class="tabtest-text">tab page</text>
 </view>
+<!--an unstyled button half under the fixed bar: the pointer over the bar's part of it must not reach it, its visible part shows its state-->
+<button class="tabtest-under" bindtap="onUnder">U</button>

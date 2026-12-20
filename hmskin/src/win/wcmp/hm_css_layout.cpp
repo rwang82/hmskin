@@ -94,12 +94,15 @@ static double _LineHeight( const hm_css_style& s, const hm_css_layout_ctx& ctx )
 	return ctx.m_dDefaultLineHeightFactor * s.m_dFontSize;
 }
 
+// the inset from the border edge to the content edge: the padding plus the
+// css border's width ( the content box lies inside both, measured in the
+// devtools: a 1rpx border on a padded card takes a pixel each side )
 static void _Padding( const hm_css_style& s, double dblRefW, double& l, double& t, double& r, double& b ) {
 	double base = dblRefW >= 0.0 ? dblRefW : 0.0;
-	l = _Max( 0.0, _Resolve( s.m_padding.m_left, base ) );
-	t = _Max( 0.0, _Resolve( s.m_padding.m_top, base ) );
-	r = _Max( 0.0, _Resolve( s.m_padding.m_right, base ) );
-	b = _Max( 0.0, _Resolve( s.m_padding.m_bottom, base ) );
+	l = _Max( 0.0, _Resolve( s.m_padding.m_left, base ) ) + s.m_border.Width( 3, base );
+	t = _Max( 0.0, _Resolve( s.m_padding.m_top, base ) ) + s.m_border.Width( 0, base );
+	r = _Max( 0.0, _Resolve( s.m_padding.m_right, base ) ) + s.m_border.Width( 1, base );
+	b = _Max( 0.0, _Resolve( s.m_padding.m_bottom, base ) ) + s.m_border.Width( 2, base );
 }
 
 // margins along main ( start / end ) and cross ( start / end )

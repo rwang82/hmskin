@@ -299,7 +299,9 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClCompile Include="src\win\loader\hm_wmp_loader_depot.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_uires_pic.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_rawres_svg.cpp" />
+    <ClCompile Include="src\win\resource_system\hm_rs_uires_border.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_rawres_emoji.cpp" />
+    <ClCompile Include="src\win\resource_system\hm_rs_uires_gradient.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_checkbox.cpp" />
     <ClCompile Include="src\win\wmp\hm_wmp_radio.cpp" />
     <ClCompile Include="src\win\wcmp\hm_wxss.cpp" />
@@ -406,6 +408,8 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClInclude Include="inc\win\loader\hm_wmp_loader_depot.h" />
     <ClInclude Include="inc\win\resource_system\hm_rs_uires_pic.h" />
     <ClInclude Include="inc\win\resource_system\hm_rs_rawres_svg.h" />
+    <ClInclude Include="inc\win\resource_system\hm_rs_uires_border.h" />
+    <ClInclude Include="inc\win\resource_system\hm_rs_uires_gradient.h" />
     <ClInclude Include="inc\win\resource_system\hm_rs_rawres_emoji.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_checkbox.h" />
     <ClInclude Include="inc\win\wmp\hm_wmp_radio.h" />

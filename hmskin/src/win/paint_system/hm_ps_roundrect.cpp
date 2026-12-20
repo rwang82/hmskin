@@ -27,10 +27,16 @@ void HMLIB_API hm_ps_round_rect_resolve( const RECT& rc, const hm_box_radius& ra
 	}
 }
 
-void HMLIB_API hm_ps_round_rect_path( const RECT& rc, const hm_box_radius& radius, Gdiplus::GraphicsPath& path ) {
+void HMLIB_API hm_ps_round_rect_path( const RECT& rc, const hm_box_radius& radius, Gdiplus::GraphicsPath& path, double dInset ) {
 	double dRH[ 4 ], dRV[ 4 ];
 	hm_ps_round_rect_resolve( rc, radius, dRH, dRV );
-	const Gdiplus::REAL l = (Gdiplus::REAL)rc.left, t = (Gdiplus::REAL)rc.top, r = (Gdiplus::REAL)rc.right, b = (Gdiplus::REAL)rc.bottom;
+	for ( int i = 0; i < 4; ++i ) {   // the inset box's corners: the same arcs shrunk by the inset
+		dRH[ i ] -= dInset;
+		dRV[ i ] -= dInset;
+		if ( dRH[ i ] < 0.0 ) dRH[ i ] = 0.0;
+		if ( dRV[ i ] < 0.0 ) dRV[ i ] = 0.0;
+	}
+	const Gdiplus::REAL l = (Gdiplus::REAL)( rc.left + dInset ), t = (Gdiplus::REAL)( rc.top + dInset ), r = (Gdiplus::REAL)( rc.right - dInset ), b = (Gdiplus::REAL)( rc.bottom - dInset );
 	path.Reset();
 	path.StartFigure();
 	// each corner: a quarter arc where it has a radius, the corner point where it has none

@@ -321,6 +321,14 @@ bool HMLIB_API hm_wcmp_sync_colors( hm_wcmp_doc& doc ) {
 			continue;   // never rendered: only its clones are
 		if ( pNode->m_style.m_bBackground )
 			_CreateColor( pNode->m_style.m_clrBackground );
+		for ( int k = 0; k < 4; ++k ) {
+			if ( pNode->m_style.m_border.m_styles[ k ] != HM_CSS_BORDER_NONE )
+				_CreateColor( pNode->m_style.m_border.m_colors[ k ] );
+		}
+		if ( pNode->m_style.m_bGradient ) {
+			for ( size_t k = 0; k < pNode->m_style.m_gradient.m_stops.size(); ++k )
+				_CreateColor( pNode->m_style.m_gradient.m_stops[ k ].m_clr );
+		}
 		if ( _HasText( pNode ) ) {
 			_CreateColor( pNode->m_style.m_clrText );
 			if ( !pNode->m_strPlaceholder.empty() )
@@ -383,6 +391,17 @@ static int _PadPx( const hm_css_len& len ) {
 	return ( len.IsPx() && len.m_dValue > 0.0 ) ? (int)( len.m_dValue * hm_layout_scale() + 0.5 ) : 0;
 }
 
+// the css border's widths in device px on the showobj ( the stroke of the box )
+static void _BorderOf( const hm_css_style& s, hm_wcmp_showobj& so ) {
+	so.m_border = s.m_border;
+	for ( int k = 0; k < 4; ++k ) {
+		so.m_nBorder[ k ] = ( s.m_border.m_styles[ k ] != HM_CSS_BORDER_NONE ) ? _PadPx( s.m_border.m_widths[ k ] ) : 0;
+		// a border under 1 device px still shows ( css: 1rpx is a hairline ): one pixel
+		if ( so.m_nBorder[ k ] == 0 && s.m_border.m_styles[ k ] != HM_CSS_BORDER_NONE && s.m_border.m_widths[ k ].IsPx() && s.m_border.m_widths[ k ].m_dValue > 0.0 )
+			so.m_nBorder[ k ] = 1;
+	}
+}
+
 // the layers of one look, in this order: background ( color, image ), an
 // <image> src, the text
 static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_style& s,
@@ -397,6 +416,14 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 		_PushShowObj( showobjs, hm_wcmp_showobj::COLOR, hm_wcmp_color_id( s.m_clrBackground ) );
 		showobjs.back().m_radius = radius;
 	}
+	if ( s.m_bGradient && s.m_gradient.m_stops.size() >= 2 ) {   // and a gradient is a background picture: over the colour
+		hm_wcmp_showobj so;
+		so.m_eType = hm_wcmp_showobj::GRADIENT;
+		so.m_gradient = s.m_gradient;
+		so.m_bGradient = true;
+		so.m_radius = radius;
+		showobjs.push_back( so );
+	}
 	if ( uPicBg ) {
 		_PushShowObj( showobjs, hm_wcmp_showobj::PIC, uPicBg );
 		showobjs.back().m_radius = radius;
@@ -407,20 +434,41 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 		showobjs.back().m_radius = radius;
 		showobjs.back().m_bgfit = hm_wcmp_imgfit_of( pNode->m_eImgMode );
 	}
+	if ( s.m_border.HasAny() ) {   // the css border: over the background and the pictures, under the text
+		hm_wcmp_showobj so;
+		so.m_eType = hm_wcmp_showobj::BORDER;
+		_BorderOf( s, so );
+		so.m_radius = radius;
+		showobjs.push_back( so );
+	}
 	if ( pNode->IsTextLeaf() || pNode->m_strTag == _T( "input" ) ) {   // an input keeps its layer for the host's text
 		hm_wcmp_showobj so;
 		so.m_eType = hm_wcmp_showobj::TEXT;
+		_BorderOf( s, so );
 		so.m_strText = pNode->m_strText;
 		so.m_uFontId = hm_wcmp_font_id( hm_css_resolve_font_family( s.m_strFontFamily ), hm_wcmp_font_px( s.m_dFontSize ), s.m_nFontWeight >= 600 );
 		so.m_uColorId = hm_wcmp_color_id( pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText );
 		so.m_nAlignment = ( s.m_eTextAlign == HM_CSS_TEXT_ALIGN_CENTER ) ? 1 : ( ( s.m_eTextAlign == HM_CSS_TEXT_ALIGN_RIGHT ) ? 2 : 0 );
-		// the text is laid out in the content box: the padding, as the layout applies it ( px values )
-		so.m_nInsetL = _PadPx( s.m_padding.m_left );
-		so.m_nInsetT = _PadPx( s.m_padding.m_top );
-		so.m_nInsetR = _PadPx( s.m_padding.m_right );
-		so.m_nInsetB = _PadPx( s.m_padding.m_bottom );
+		// the text sits in the content box: the padding and the border, as the layout applies them
+		so.m_nInsetL = _PadPx( s.m_padding.m_left ) + so.m_nBorder[ 3 ];
+		so.m_nInsetT = _PadPx( s.m_padding.m_top ) + so.m_nBorder[ 0 ];
+		so.m_nInsetR = _PadPx( s.m_padding.m_right ) + so.m_nBorder[ 1 ];
+		so.m_nInsetB = _PadPx( s.m_padding.m_bottom ) + so.m_nBorder[ 2 ];
 		so.m_bClip = ( s.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN );
 		so.m_bVCenter = ( pNode->m_strTag == _T( "input" ) );   // a browser's input centers its line ( measured in the devtools )
+		// a css line-height taller than the font's own line: the half leading sits
+		// above the glyphs ( measured in the devtools: a v2 button's text lies a
+		// pixel under its padding, not at the line box's centre )
+		if ( s.m_dLineHeight != 0.0 && !so.m_bVCenter ) {
+			const double dblLineH = ( s.m_dLineHeight > 0.0 ) ? s.m_dLineHeight : -s.m_dLineHeight * s.m_dFontSize;
+			const double dblFontH = hm_css_shared_metrics()->Measure( _T( "Wg" ), s.m_dFontSize, s.m_nFontWeight, -1.0,
+			                                 hm_css_resolve_font_family( s.m_strFontFamily ) ).m_dH;
+			if ( dblLineH > dblFontH ) {
+				const int nHalf = (int)( ( dblLineH - dblFontH ) * 0.5 * hm_layout_scale() + 0.5 );
+				so.m_nInsetT += nHalf;
+				so.m_nInsetB += nHalf;
+			}
+		}
 		so.m_dTextW = pNode->m_dTextW;
 		const hm_css_color clrText = pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText;
 		const double dblScale = hm_layout_scale();

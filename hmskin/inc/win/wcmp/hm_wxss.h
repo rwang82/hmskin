@@ -95,6 +95,52 @@ inline bool operator!=( const hm_css_color& a, COLORREF b ) { return a.m_clr != 
 inline bool operator==( COLORREF a, const hm_css_color& b ) { return a == b.m_clr; }
 inline bool operator!=( COLORREF a, const hm_css_color& b ) { return a != b.m_clr; }
 
+enum HM_CSS_BORDER_STYLE { HM_CSS_BORDER_NONE = 0, HM_CSS_BORDER_SOLID, HM_CSS_BORDER_DASHED, HM_CSS_BORDER_DOTTED,
+                          HM_CSS_BORDER_DOUBLE, HM_CSS_BORDER_GROOVE, HM_CSS_BORDER_RIDGE, HM_CSS_BORDER_INSET, HM_CSS_BORDER_OUTSET };
+
+// the css border: an edge's width, style and colour ( top, right, bottom, left
+// - css order ). a width counts only where the style is not none; the layout
+// folds it into the padding ( the content box is inside the border )
+struct HMLIB_API hm_css_border {
+	hm_css_len m_widths[ 4 ];
+	hm_css_color m_colors[ 4 ];
+	HM_CSS_BORDER_STYLE m_styles[ 4 ];
+	hm_css_border() {
+		for ( int i = 0; i < 4; ++i ) {
+			m_widths[ i ] = hm_css_len::Px( 0.0 );
+			m_styles[ i ] = HM_CSS_BORDER_NONE;
+		}
+	}
+	// the edge's width in logical px ( 0 when the style is none )
+	double Width( int nEdge, double dblRefW ) const {
+		return ( m_styles[ nEdge ] == HM_CSS_BORDER_NONE ) ? 0.0 : ( m_widths[ nEdge ].m_dValue > 0.0 ? m_widths[ nEdge ].m_dValue : 0.0 );
+	}
+	bool HasAny() const {
+		for ( int i = 0; i < 4; ++i ) {
+			if ( m_styles[ i ] != HM_CSS_BORDER_NONE && m_widths[ i ].m_dValue > 0.0 )
+				return true;
+		}
+		return false;
+	}
+};
+
+// a css linear gradient: the angle in degrees ( 0 = to top, clockwise ) and
+// its stops with their positions in percent ( a negative position = not
+// written: spread evenly )
+struct HMLIB_API hm_css_gradient_stop {
+	hm_css_color m_clr;
+	double m_dPos;
+	hm_css_gradient_stop() : m_dPos( -1.0 ) {}
+};
+struct HMLIB_API hm_css_gradient {
+	double m_dAngle;
+#pragma warning(push)
+#pragma warning(disable:4251)
+	std::vector< hm_css_gradient_stop > m_stops;
+#pragma warning(pop)
+	hm_css_gradient() : m_dAngle( 180.0 ) {}   // to bottom, the css default
+};
+
 // computed style. text properties inherit; everything else resets to the
 // defaults below. visual-only values ( radius / the background's placement /
 // opacity / transform / visibility / pointer-events ) are kept for the
@@ -135,6 +181,9 @@ struct HMLIB_API hm_css_style {
 	hm_css_len m_bgPos[ 2 ];
 	HM_CSS_BG_REPEAT m_eBgRepeat;
 	hm_css_len m_radius[ 4];               // border-radius: top-left, top-right, bottom-right, bottom-left ( px, or % of the box )
+	hm_css_border m_border;                 // border: the widths fold into the layout's padding, the stroke is drawn over the background
+	bool m_bGradient;                       // background(-image) is a linear gradient
+	hm_css_gradient m_gradient;
 	bool HasRadius() const {
 		for ( int i = 0; i < 4; ++i ) {
 			if ( m_radius[ i ].IsDefinite() && m_radius[ i ].m_dValue > 0.0 )
@@ -283,7 +332,12 @@ struct HMLIB_API hm_wxss_compound {
 	hm_wxss_string m_strTag;                        // empty = any tag
 	std::vector< hm_wxss_string > m_containerCls;   // every class must be present
 	bool m_bHost;                                  // ":host" - the component's host node
-	hm_wxss_compound() : m_bHost( false ) {}
+	// the structural pseudo-class: :first-child = nth( a 0, b 1 ), :last-child =
+	// the same counted from the end, :nth-child( an+b ) as written. the index is
+	// the node's place among its parent's rendered children ( 1 based )
+	bool m_bNth, m_bNthLast;
+	int m_nNthA, m_nNthB;
+	hm_wxss_compound() : m_bHost( false ), m_bNth( false ), m_bNthLast( false ), m_nNthA( 0 ), m_nNthB( 0 ) {}
 };
 
 // how far a selector reaches ( WeChat's style isolation, measured in its

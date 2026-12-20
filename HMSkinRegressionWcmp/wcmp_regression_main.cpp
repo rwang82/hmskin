@@ -206,6 +206,15 @@ static bool _rc_sz( const RECT& rc, double w, double h ) {
 	return abs( (int)( rc.right - rc.left ) - _px( w ) ) <= 2 && abs( (int)( rc.bottom - rc.top ) - _px( h ) ) <= 2;
 }
 
+// a queried rect is at ( x, y ) and w x h logical px; a negative x / y is not checked
+static bool _qr2( const RECT& rc, double x, double y, double w, double h ) {
+	return ( x < 0.0 || abs( (int)rc.left - _px( x ) ) <= 2 ) && ( y < 0.0 || abs( (int)rc.top - _px( y ) ) <= 2 ) && _rc_sz( rc, w, h );
+}
+static bool _near( COLORREF clr, COLORREF want, int nTol ) {
+	return abs( (int)GetRValue( clr ) - (int)GetRValue( want ) ) <= nTol && abs( (int)GetGValue( clr ) - (int)GetGValue( want ) ) <= nTol
+	       && abs( (int)GetBValue( clr ) - (int)GetBValue( want ) ) <= nTol;
+}
+
 // WeChat's rpx at a viewport width ( step 4-2c ): whole px, rounded down
 static double _rpx( double n, double dblW ) {
 	return floor( n * dblW / 750.0 + 1e-4 );
@@ -806,9 +815,20 @@ static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wcha
 		hm_page_set_device( pRoot, _device_profile( szDevice ) );   // no window yet: rendered at once
 		printf( "hmskin: device %ls\n", szDevice );
 	}
-	// a tab page's bar shows the first item selected: what a host does in each
-	// tab page's onShow ( step 4-3 ); a page without a bar keeps the data unused
-	hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 0 }" );
+	// a tab page's bar shows its own item selected: what a host does in each tab
+	// page's onShow ( step 4-3 ) - lllclient's visual positions: parking 0, market 1,
+	// community 3, mine 4; a page without a bar keeps the data unused
+	int nSelected = 0;
+	if ( szPage ) {
+		if ( _tcsstr( szPage, _T( "market" ) ) && !_tcsstr( szPage, _T( "my-market" ) ) ) nSelected = 1;
+		else if ( _tcsstr( szPage, _T( "community" ) ) ) nSelected = 3;
+		else if ( _tcsstr( szPage, _T( "mine" ) ) ) nSelected = 4;
+	}
+	{
+		TCHAR szTab[ 48 ];
+		swprintf_s( szTab, 48, L"{ \"selected\": %d }", nSelected );
+		hm_page_set_tab_bar_data( pRoot, szTab );
+	}
 	WNDCLASS wc;
 	memset( &wc, 0, sizeof( wc ) );
 	wc.lpfnWndProc = _host_wnd_proc;
@@ -866,6 +886,7 @@ static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wcha
 		if ( bHaveSample )
 			strData = strSample;
 		listener.setSample( strData.c_str() );   // the filter demo answers from it
+		printf( "hmskin: page sample %s (%u chars)\n", bHaveSample ? "loaded" : "NOT FOUND", (unsigned)strData.size() );
 		hm_page_set_data( pRoot, strData.c_str() );
 	}
 	{
@@ -1782,6 +1803,144 @@ int wmain( int argc, wchar_t** argv ) {
 		CHECK( bData && bModes, "imgcase the mode is read from the attribute or its binding, every name of the component table maps, an unknown one is scaleToFill" );
 		CHECK( bBoxes, "imgcase widthFix: the height is the width by the picture's ratio ( 100 wide, a 2:1 picture: 50 high; no width: 320 x 160 ), heightFix the other way; inside a stretching flex row the image keeps 50; a picture that never loads leaves the default 240" );
 	}
+	// ---- the css border ( roadmap step 3 ): the shorthand in any order, the 1-4 value spread, the per-edge
+	// longhands, none / 0; the widths fold into the layout's padding ( the content box lies inside the border )
+	{
+		printf( "bordercase: begin\n" );
+		{
+			hm_css_style st;
+			hm_wxss_ctx c;
+			std::vector< std::string > diags;
+			const bool b1 = hm_wxss_apply_declaration( L"border-bottom", L"1px solid #00ff00", c, st, &diags );
+			const bool b2 = hm_wxss_apply_declaration( L"border-top-width", L"5px", c, st, &diags );
+			const bool b3 = hm_wxss_apply_declaration( L"border-top-style", L"solid", c, st, &diags );
+			const bool b4 = hm_wxss_apply_declaration( L"border-width", L"1px 2px 3px 4px", c, st, &diags );
+			printf( "      direct: bottom %d top-width %d top-style %d width %d -> styles %d %d %d %d widths %.1f %.1f %.1f %.1f diags %d\n", (int)b1, (int)b2, (int)b3, (int)b4,
+			        (int)st.m_border.m_styles[ 0 ], (int)st.m_border.m_styles[ 1 ], (int)st.m_border.m_styles[ 2 ], (int)st.m_border.m_styles[ 3 ],
+			        st.m_border.m_widths[ 0 ].m_dValue, st.m_border.m_widths[ 1 ].m_dValue, st.m_border.m_widths[ 2 ].m_dValue, st.m_border.m_widths[ 3 ].m_dValue, (int)diags.size() );
+		}
+		hm_wxss_sheet sheet;
+		hm_css_node root;
+		hm_wxss_parse( L".a { width: 100px; padding: 10px; border: 1px solid #ff0000; }"
+		               L" .b { width: 100px; padding: 10px; box-sizing: border-box; border: 2rpx solid rgba(0,0,0,0.5); }"
+		               L" .c { border-bottom: 1px solid #00ff00; border-top: none; }"
+		               L" .d { height: 10px; border-width: 1px 2px 3px 4px; border-style: solid dashed none solid; border-color: #010203 #040506 #070809 #0a0b0c; }"
+		               L" .e { border: 0; } .f { border: thin dashed blue; } .g { border-top-color: #112233; border-top-width: 5px; border-top-style: solid; }"
+		               L" .h { border: none; } .i { border: 1px solid var(--c, #123456); } .j { border: 2px red; }", sheet );
+		hm_wxml_parse( L"<view class=\"a\"/><view class=\"b\"/><view class=\"c\"/><view class=\"d\"/><view class=\"e\"/><view class=\"f\"/>"
+		               L"<view class=\"g\"/><view class=\"h\"/><view class=\"i\"/><view class=\"j\"/>", &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 375.0, 667.0 );
+		hm_css_node *pA = _find_cls( &root, L"a" ), *pB = _find_cls( &root, L"b" ), *pC = _find_cls( &root, L"c" ), *pD = _find_cls( &root, L"d" ),
+		          *pE = _find_cls( &root, L"e" ), *pF = _find_cls( &root, L"f" ), *pG = _find_cls( &root, L"g" ), *pH = _find_cls( &root, L"h" ),
+		          *pI = _find_cls( &root, L"i" ), *pJ = _find_cls( &root, L"j" );
+		const bool bParse = pA && pB && pC && pD && pE && pF && pG && pH && pI && pJ
+		                    && pA->m_style.m_border.HasAny() && pA->m_style.m_border.Width( 0, 375.0 ) == 1.0 && pA->m_style.m_border.m_styles[ 2 ] == HM_CSS_BORDER_SOLID
+		                    && pA->m_style.m_border.m_colors[ 3 ] == RGB( 0xff, 0x00, 0x00 )
+		                    && pB->m_style.m_border.Width( 1, 375.0 ) == 1.0 && pB->m_style.m_border.m_colors[ 0 ].m_a == 128   // 2rpx at 375 is 1px
+		                    && pC->m_style.m_border.Width( 2, 375.0 ) == 1.0 && pC->m_style.m_border.m_colors[ 2 ] == RGB( 0x00, 0xff, 0x00 )
+		                    && pC->m_style.m_border.m_styles[ 0 ] == HM_CSS_BORDER_NONE && pC->m_style.m_border.m_styles[ 1 ] == HM_CSS_BORDER_NONE
+		                    && pD->m_style.m_border.Width( 0, 375.0 ) == 1.0 && pD->m_style.m_border.Width( 1, 375.0 ) == 2.0 && pD->m_style.m_border.Width( 2, 375.0 ) == 0.0
+		                    && pD->m_style.m_border.Width( 3, 375.0 ) == 4.0 && pD->m_style.m_border.m_styles[ 1 ] == HM_CSS_BORDER_DASHED && pD->m_style.m_border.m_styles[ 2 ] == HM_CSS_BORDER_NONE
+		                    && pD->m_style.m_border.m_colors[ 0 ] == RGB( 0x01, 0x02, 0x03 ) && pD->m_style.m_border.m_colors[ 3 ] == RGB( 0x0a, 0x0b, 0x0c )
+		                    && !pE->m_style.m_border.HasAny() && pF->m_style.m_border.Width( 0, 375.0 ) == 1.0 && pF->m_style.m_border.m_styles[ 0 ] == HM_CSS_BORDER_DASHED
+		                    && pF->m_style.m_border.m_colors[ 0 ] == RGB( 0x00, 0x00, 0xff )
+		                    && pG->m_style.m_border.Width( 0, 375.0 ) == 5.0 && pG->m_style.m_border.Width( 1, 375.0 ) == 0.0 && pG->m_style.m_border.m_colors[ 0 ] == RGB( 0x11, 0x22, 0x33 )
+		                    && !pH->m_style.m_border.HasAny() && pI->m_style.m_border.m_colors[ 0 ] == RGB( 0x12, 0x34, 0x56 )
+		                    && pJ->m_style.m_border.m_colors[ 0 ] == RGB( 0xff, 0x00, 0x00 ) && pJ->m_style.m_border.m_styles[ 0 ] == HM_CSS_BORDER_NONE;   // a colour alone styles nothing
+		hm_css_metrics_fake fake;
+		hm_css_layout_ctx ctx;
+		ctx.m_pMetrics = &fake;
+		const bool bLayout = hm_css_layout( &root, 375.0, 667.0, ctx );
+		// the content box inside the border: a 100 wide + 10 padding + 1 border each side is 122; border-box stays 100; the heights follow
+		// ( d's bottom style is none: its 3px count for nothing - 10 + 1 )
+		const bool bBoxes = bLayout && _box_is( pA, 0, 0, 122, 22 ) && _box_is( pB, 0, 22, 100, 22 ) && _box_is( pC, 0, 44, 375, 1 )
+		                    && _box_is( pD, 0, 45, 375, 11 ) && _box_is( pG, 0, 58, 375, 5 );
+		printf( "      boxes: a %.0fx%.0f b %.0fx%.0f c %.0fx%.0f d %.0fx%.0f e %.0fx%.0f f %.0fx%.0f g %.0fx%.0f\n",
+		        pA->m_dW, pA->m_dH, pB->m_dW, pB->m_dH, pC->m_dW, pC->m_dH, pD->m_dW, pD->m_dH, pE->m_dW, pE->m_dH, pF->m_dW, pF->m_dH, pG->m_dW, pG->m_dH );
+		CHECK( bParse, "bordercase the shorthand in any order ( a colour alone styles nothing ), the 1-4 value spread, the per-edge longhands, none / 0, thin, var(): every edge's width, style and colour as css" );
+		CHECK( bBoxes, "bordercase the widths fold into the layout's padding: 100 + 10 padding + 1 border is 122 wide ( content-box ), 100 border-box stays 100, a bottom border is a pixel of height" );
+	}
+	// ---- the css linear gradient ( roadmap step 3 ): background(-image): linear-gradient( angle, stops )
+	{
+		printf( "gradientcase: begin\n" );
+		hm_wxss_sheet sheet;
+		hm_css_node root;
+		hm_wxss_parse( L".a { background: linear-gradient(135deg, #bbb, #ddd, #bbb); } .b { background-image: linear-gradient(180deg, #f8f9fa 0%, #ffffff 100%); }"
+		               L" .c { background: linear-gradient(to right, red, blue); } .d { background: #fff; } .e { background: url(/image/pic_red.png); }"
+		               L" .f { background: linear-gradient(45deg, rgba(255,0,0,0.5) 20%, #00ff00); } .g { background: linear-gradient(to bottom left, red, blue); }"
+		               L" .h { background: linear-gradient(135deg, #07c160, #06ad56); }", sheet );
+		hm_wxml_parse( L"<view class=\"a\"/><view class=\"b\"/><view class=\"c\"/><view class=\"d\"/><view class=\"e\"/><view class=\"f\"/><view class=\"g\"/><view class=\"h\"/>", &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 375.0, 667.0 );
+		hm_css_node *pA = _find_cls( &root, L"a" ), *pB = _find_cls( &root, L"b" ), *pC = _find_cls( &root, L"c" ), *pD = _find_cls( &root, L"d" ),
+		          *pE = _find_cls( &root, L"e" ), *pF = _find_cls( &root, L"f" ), *pG = _find_cls( &root, L"g" ), *pH = _find_cls( &root, L"h" );
+		const hm_css_gradient& ga = pA->m_style.m_gradient;
+		const bool bParse = pA && pB && pC && pD && pE && pF && pG && pH
+		                    && pA->m_style.m_bGradient && ga.m_dAngle == 135.0 && ga.m_stops.size() == 3 && ga.m_stops[ 0 ].m_dPos == 0.0 && ga.m_stops[ 1 ].m_dPos == 50.0 && ga.m_stops[ 2 ].m_dPos == 100.0
+		                    && ga.m_stops[ 0 ].m_clr == RGB( 0xbb, 0xbb, 0xbb ) && ga.m_stops[ 1 ].m_clr == RGB( 0xdd, 0xdd, 0xdd )
+		                    && pB->m_style.m_bGradient && pB->m_style.m_gradient.m_dAngle == 180.0 && pB->m_style.m_gradient.m_stops[ 0 ].m_dPos == 0.0 && pB->m_style.m_gradient.m_stops[ 1 ].m_dPos == 100.0
+		                    && pC->m_style.m_bGradient && pC->m_style.m_gradient.m_dAngle == 90.0 && pC->m_style.m_gradient.m_stops[ 0 ].m_clr == RGB( 0xff, 0x00, 0x00 )
+		                    && !pD->m_style.m_bGradient && !pE->m_style.m_bGradient && !pE->m_style.m_strBackgroundImage.empty()
+		                    && pF->m_style.m_gradient.m_dAngle == 45.0 && pF->m_style.m_gradient.m_stops[ 0 ].m_dPos == 20.0 && pF->m_style.m_gradient.m_stops[ 0 ].m_clr.m_a == 128
+		                    && pF->m_style.m_gradient.m_stops[ 1 ].m_dPos == 100.0
+		                    && pG->m_style.m_gradient.m_dAngle == 225.0 && pH->m_style.m_gradient.m_stops.size() == 2 && pH->m_style.m_gradient.m_stops[ 1 ].m_clr == RGB( 0x06, 0xad, 0x56 );
+		CHECK( bParse, "gradientcase linear-gradient: the angle in degrees or 'to' keywords ( to right = 90, to bottom left = 225 ), two and more stops, positions in percent or spread evenly, a translucent stop keeps its alpha; a colour or a url background is no gradient" );
+	}
+	// ---- the structural pseudo-classes ( roadmap step 3 ): :last-child / :first-child / :nth-child over the
+	// parent's rendered children - a wx:for template and a dropped wx:if are not in the DOM, a <block> is
+	// transparent, a display: none one is
+	{
+		printf( "nthcase: begin\n" );
+		hm_wxss_sheet sheet;
+		hm_css_node root;
+		hm_wxss_parse( L".item { color: #000000; } .item:last-child { color: #ff0000; } .item:first-child { background: #00ff00; }"
+		               L" .it { color: #010101; } .it:nth-child(2n+1) { color: #121212; } .it:nth-child(2) { border-top: 1px solid #123456; }"
+		               L" .it:nth-last-child(2) { color: #234567; }"
+		               L" .row { color: #000000; } .row:nth-child(2) { color: #0000ff; } .row:nth-child(odd) { border-top: 1px solid #654321; }", sheet );
+		hm_wxml_parse( L"<view class=\"list\"><view class=\"item\" wx:for=\"{{items}}\"/><view class=\"hid\" wx:if=\"{{false}}\"/><view class=\"item\"/></view>"
+		               L"<view class=\"list2\"><block><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></block><view class=\"it\"/></view>"
+		               L"<view class=\"list3\"><view class=\"row\" style=\"display: none\"/><view class=\"row\"/><view class=\"row\"/></view>", &root, hm_wxml_ctx() );
+		hm_js_value data;
+		hm_wxss_string strErr;
+		const bool bData = hm_js_parse_json( L"{ \"items\": [ 1, 2, 3 ] }", data, &strErr );
+		hm_wcmp_bind_tree( &root, &sheet, &data, 375.0, 667.0 );
+		hm_css_node *pList = _find_cls( &root, L"list" ), *pList2 = _find_cls( &root, L"list2" ), *pList3 = _find_cls( &root, L"list3" );
+		// list: three clones, the template, a dropped wx:if, one more item: the first clone is first-child
+		// ( green ), the plain item is last-child ( red ); the template and the dropped node are not in the DOM
+		bool bItems = pList && pList->m_containerChildren.size() == 6;
+		hm_css_node* pFirst = NULL; hm_css_node* pLast = NULL;
+		if ( bItems ) {
+			pFirst = pList->m_containerChildren[ 0 ];
+			pLast = pList->m_containerChildren[ 5 ];
+			bItems = pFirst->m_bLoopIns && pLast->m_strTag == _T( "view" ) && !pLast->m_bLoopIns && !pLast->m_bHidden
+			         && pList->m_containerChildren[ 3 ]->m_bLoopTpl && pList->m_containerChildren[ 4 ]->m_bHidden;
+		}
+		const bool bColours = bItems && pFirst->m_style.m_clrText == RGB( 0x00, 0x00, 0x00 ) && pFirst->m_style.m_bBackground && pFirst->m_style.m_clrBackground == RGB( 0x00, 0xff, 0x00 )
+		                      && pLast->m_style.m_clrText == RGB( 0xff, 0x00, 0x00 ) && !pLast->m_style.m_bBackground
+		                      && pList->m_containerChildren[ 1 ]->m_style.m_clrText == RGB( 0x00, 0x00, 0x00 );
+		// list2: a <block> is transparent: the four .it are children 1..4 of the list - the odd ones #121212, the second has a
+		// border, the second from the end ( the third ) is #234567 ( the later rule wins over its odd colour )
+		bool bIt = pList2 && pList2->m_containerChildren.size() == 2;
+		if ( bIt ) {
+			hm_css_node* pBlock = pList2->m_containerChildren[ 0 ];
+			bIt = pBlock->m_bTransparent && pBlock->m_containerChildren.size() == 3;
+			if ( bIt ) {
+				hm_css_node* ary[ 4 ] = { pBlock->m_containerChildren[ 0 ], pBlock->m_containerChildren[ 1 ], pBlock->m_containerChildren[ 2 ], pList2->m_containerChildren[ 1 ] };
+				bIt = ary[ 0 ]->m_style.m_clrText == RGB( 0x12, 0x12, 0x12 ) && ary[ 1 ]->m_style.m_clrText == RGB( 0x01, 0x01, 0x01 ) && ary[ 1 ]->m_style.m_border.Width( 0, 375.0 ) == 1.0
+				      && ary[ 2 ]->m_style.m_clrText == RGB( 0x23, 0x45, 0x67 ) && ary[ 3 ]->m_style.m_clrText == RGB( 0x01, 0x01, 0x01 );   // the third: odd, then the last-child-but-one rule wins
+			}
+		}
+		// list3: a display: none row is in the DOM: the visible rows are children 2 and 3 ( the second blue, both odd? no: 2 is even, 3 odd )
+		bool bRows = pList3 && pList3->m_containerChildren.size() == 3;
+		if ( bRows ) {
+			hm_css_node* r1 = pList3->m_containerChildren[ 1 ];
+			hm_css_node* r2 = pList3->m_containerChildren[ 2 ];
+			bRows = r1->m_style.m_clrText == RGB( 0x00, 0x00, 0xff ) && r1->m_style.m_border.Width( 0, 375.0 ) == 0.0
+			        && r2->m_style.m_clrText == RGB( 0x00, 0x00, 0x00 ) && r2->m_style.m_border.Width( 0, 375.0 ) == 1.0;
+		}
+		CHECK( bData && bColours, "nthcase :last-child and :first-child count the parent's rendered children: a wx:for clone can be either, a dropped wx:if is not there, the template is not" );
+		CHECK( bIt, "nthcase :nth-child( an+b ) over a <block>'s children as if they were the parent's ( the block has no element ); :nth-last-child counts from the end" );
+		CHECK( bRows, "nthcase a display: none element counts ( it is in the DOM )" );
+	}
 	// ---- a colour with its alpha ( css rgba, an 8-digit hex, transparent ): parsed, kept through the cascade,
 	// booked under its own id; WeChat's default pressed look gives way to what the author declared ( measured )
 	{
@@ -2310,6 +2469,7 @@ int wmain( int argc, wchar_t** argv ) {
 	const bool bFixedPage = ( _tcsstr( szPage, _T( "fixedtest" ) ) != NULL );
 	const bool bSvgPage = ( _tcsstr( szPage, _T( "svgtest" ) ) != NULL );
 	const bool bImgPage = ( _tcsstr( szPage, _T( "imgtest" ) ) != NULL );
+	const bool bMinePage = ( _tcsstr( szPage, _T( "pages\\mine\\" ) ) != NULL );
 	if ( bRadiusPage ) {
 		// ---- border-radius through the loader chain, pixels read back. every
 		// specimen sits at a known place on the dark page; a corner the curve
@@ -2447,6 +2607,16 @@ int wmain( int argc, wchar_t** argv ) {
 			CHECK( nRed >= 10 && nPureRed == 0 && nInkClear == 0,
 			       "rdcase text in rgba(255,0,0,.5) is pink ( red-dominant, never the pure red ), text in transparent draws nothing" );
 		}
+		// ---- a css line-height taller than the font's own line: the half leading above and below the glyphs (
+		// 12px text in a 60px line: its ink starts about 22px down, not at the top )
+		{
+			RECT rcLh, rcInk = { 0, 0, 0, 0 };
+			const bool bLh = hm_wcmp_query_rect( pRoot, _T( "lh" ), 0, &rcLh ) && _rc_sz( rcLh, 70, 60 )
+			                 && _ink_box( hWnd, pKeelObjRoot, rcLh, RGB( 0xff, 0xff, 0xff ), rcInk );
+			const int nDown = bLh ? (int)( rcInk.top - rcLh.top ) : -1, nUp = bLh ? (int)( rcLh.bottom - rcInk.bottom ) : -1;
+			printf( "      line-height: box %ldx%ld, ink top %d down, bottom %d up\n", rcLh.right - rcLh.left, rcLh.bottom - rcLh.top, nDown, nUp );
+			CHECK( bLh && nDown >= 28 && nDown <= 46 && nUp >= 24 && nUp <= 46, "rdcase line-height 60px over a 12px font: the half leading sits above the glyphs ( the ink about 22px down, not at the top )" );
+		}
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_rdtest.png" ) ), "rdcase page painted to wcmp_rdtest.png" );
 	} else if ( bImgPage ) {
 		// ---- <image mode> through the loader chain, pixels read back ( measured in the devtools ): the
@@ -2534,6 +2704,122 @@ int wmain( int argc, wchar_t** argv ) {
 		CHECK( bPx2 && nRoundTL == RED && nRoundBR == BLUE && nRoundCorner == WHITE,
 		       "imgpage a round aspectFill avatar shows the picture's middle ( red upper left, blue lower right ), the corner stays the page" );
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_imgtest.png" ) ), "imgpage page painted to wcmp_imgtest.png" );
+	} else if ( bMinePage ) {
+		// ---- lllclient's mine page ( roadmap step 3 ) through the loader chain: the user card with a 1rpx
+		// border and a gradient avatar ring, the menu lists with hairlines between their items and none under
+		// the last one, the logout button, the custom tab bar with the fifth item selected ( the host's word ).
+		// the boxes are those measured in the devtools at 390 ( style v2, lllclient's own app.wxss ), scaled
+		// to this page's 376 ( 1rpx = 1px here )
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		std::wstring strMine;
+		if ( _read_utf8_file( L"wcmp\\pages\\mine\\mine.sample.json", strMine ) )   // the headless path reads no sample: the host's data
+			hm_page_set_data( pRoot, strMine.c_str() );
+		hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 4 }" );   // what the page's onShow hands ( updateTabBarSelected( 4 ) )
+		_pump( hWnd );
+		RECT rcCard, rcRing, rcInner, rcDetail, rcSection, rcList, rcItem1, rcItem3, rcIcon, rcTitle, rcBtn, rcTab, rcTabText;
+		const bool bRects = hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcCard ) && hm_wcmp_query_rect( pRoot, _T( "avatar-gradient-ring" ), 0, &rcRing )
+		                    && hm_wcmp_query_rect( pRoot, _T( "avatar-ring-inner" ), 0, &rcInner ) && hm_wcmp_query_rect( pRoot, _T( "user-detail" ), 0, &rcDetail )
+		                    && hm_wcmp_query_rect( pRoot, _T( "menu-section" ), 0, &rcSection ) && hm_wcmp_query_rect( pRoot, _T( "menu-list" ), 0, &rcList )
+		                    && hm_wcmp_query_rect( pRoot, _T( "menu-item" ), 0, &rcItem1 ) && hm_wcmp_query_rect( pRoot, _T( "menu-item" ), 2, &rcItem3 )
+		                    && hm_wcmp_query_rect( pRoot, _T( "menu-icon" ), 0, &rcIcon ) && hm_wcmp_query_rect( pRoot, _T( "menu-title" ), 0, &rcTitle )
+		                    && hm_wcmp_query_rect( pRoot, _T( "btn-logout" ), 0, &rcBtn ) && hm_wcmp_query_rect( pRoot, _T( "tab-bar" ), 0, &rcTab )
+		                    && hm_wcmp_query_rect( pRoot, _T( "tabbar_text" ), 4, &rcTabText );
+		printf( "      rects: card (%ld,%ld %ldx%ld) ring (%ld,%ld %ldx%ld) inner (%ldx%ld) detail (%ld,%ld %ldx%ld) section (%ld,%ld %ldx%ld) list (%ld,%ld %ldx%ld) item1 (%ldx%ld) item3 (%ldx%ld) icon (%ld,%ld %ldx%ld) title (%ld,%ld) btn (%ld,%ld %ldx%ld) tab (%ldx%ld) text4 (%ld,%ld %ldx%ld)\n",
+		        rcCard.left, rcCard.top, rcCard.right - rcCard.left, rcCard.bottom - rcCard.top, rcRing.left, rcRing.top, rcRing.right - rcRing.left, rcRing.bottom - rcRing.top,
+		        rcInner.right - rcInner.left, rcInner.bottom - rcInner.top, rcDetail.left, rcDetail.top, rcDetail.right - rcDetail.left, rcDetail.bottom - rcDetail.top,
+		        rcSection.left, rcSection.top, rcSection.right - rcSection.left, rcSection.bottom - rcSection.top, rcList.left, rcList.top, rcList.right - rcList.left, rcList.bottom - rcList.top,
+		        rcItem1.right - rcItem1.left, rcItem1.bottom - rcItem1.top, rcItem3.right - rcItem3.left, rcItem3.bottom - rcItem3.top,
+		        rcIcon.left, rcIcon.top, rcIcon.right - rcIcon.left, rcIcon.bottom - rcIcon.top, rcTitle.left, rcTitle.top, rcBtn.left, rcBtn.top, rcBtn.right - rcBtn.left, rcBtn.bottom - rcBtn.top,
+		        rcTab.right - rcTab.left, rcTab.bottom - rcTab.top, rcTabText.left, rcTabText.top, rcTabText.right - rcTabText.left, rcTabText.bottom - rcTabText.top );
+		const bool bCard = bRects && _qr2( rcCard, 16, 56, 344, 100 ) && _qr2( rcRing, 33, 73, 66, 66 ) && _qr2( rcInner, 36, 76, 60, 60 )
+		                    && abs( (int)rcDetail.left - _px( 111 ) ) <= 2 && rcDetail.right <= rcCard.right - _px( 16 );
+		CHECK( bCard, "minepage the user card: 16 from the left under the 44px navigation bar, its 1rpx border and 32rpx padding inside its box ( content-box: the 120rpx ring is 60 + its 6rpx padding twice, measured in the devtools ), the 6rpx gradient rim around the 60px avatar" );
+		const bool bMenu = bRects && _qr2( rcItem1, 0, 202, 376, 58 ) && _rc_sz( rcItem3, 376, 57 ) && _qr2( rcIcon, 16, -1, 22, 22 ) && abs( (int)rcTitle.left - _px( 48 ) ) <= 2
+		                    && abs( (int)rcIcon.top - (int)rcItem1.top - _px( 17.6 ) ) <= 2 && _qr2( rcBtn, 16, -1, 344, 44 ) && _qr2( rcTab, 0, 618, 376, 50 );
+		CHECK( bMenu, "minepage the menu: an item is padding 16 + the 25px line of its 36rpx arrow ( the icon centred in it ) + 16 + the 1px hairline, the last item of a list has no hairline ( :last-child ), the icon at 16 and its title at 48, the logout button 88rpx high ( its width the author's 100%: WeChat's base library forces 184 - deferred ), the tab bar 50px over the page's bottom" );
+		COLORREF clr = 0;
+		const int nCx = ( rcRing.left + rcRing.right ) / 2, nCy = ( rcRing.top + rcRing.bottom ) / 2;
+		const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, rcCard.left + 1, nCy, clr ) && _near( clr, RGB( 240, 251, 245 ), 12 )   // rgba(7,193,96,.06) over white: the faint green border
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcCard.left + _px( 3 ), nCy, clr ) && clr == RGB( 255, 255, 255 );
+		int nTR = 0, nTL = 0, nTop = 0, nGreen = 0, nLine = 0, nNoLine = 0, nText = 0, nAvatarTL = 0, nAvatarBR = 0;
+		// the rim's visible band is r 30..33 ( the avatar covers the rest ): the probes sit at r 31
+		const bool bPx2 = bRects && _pixel_at( hWnd, pKeelObjRoot, nCx + _px( 22 ), nCy - _px( 22 ), clr ) && ( nTR = GetRValue( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, nCx - _px( 22 ), nCy - _px( 22 ), clr ) && ( nTL = GetRValue( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, nCx, nCy - _px( 31 ), clr ) && ( nTop = GetRValue( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, rcItem1.left + _px( 100 ), rcItem1.bottom - 1, clr ) && ( nLine = GetRValue( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, rcItem3.left + _px( 100 ), rcItem3.bottom - 1, clr ) && ( nNoLine = GetRValue( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, rcInner.left + _px( 12 ), rcInner.top + _px( 12 ), clr ) && ( nAvatarTL = (int)clr )
+		                  && _pixel_at( hWnd, pKeelObjRoot, rcInner.right - _px( 12 ), rcInner.bottom - _px( 12 ), clr ) && ( nAvatarBR = (int)clr );
+		{
+			_Dib dib( hWnd, pKeelObjRoot );
+			if ( bRects && dib.m_bOk ) {
+				for ( int y = max( rcIcon.top, 0 ); y < min( rcIcon.bottom, dib.m_cy ); ++y ) for ( int x = max( rcIcon.left, 0 ); x < min( rcIcon.right, dib.m_cx ); ++x ) {
+					const COLORREF c = dib.At( x, y );
+					if ( GetGValue( c ) > 150 && GetGValue( c ) > GetRValue( c ) + 50 ) ++nGreen;
+				}
+				for ( int y = max( rcTabText.top, 0 ); y < min( rcTabText.bottom, dib.m_cy ); ++y ) for ( int x = max( rcTabText.left, 0 ); x < min( rcTabText.right, dib.m_cx ); ++x ) {
+					const COLORREF c = dib.At( x, y );
+					if ( GetGValue( c ) > 150 && GetGValue( c ) > GetRValue( c ) + 50 ) ++nText;
+				}
+			}
+		}
+		printf( "      px: border %06lx | rim tr %d tl %d top %d | line %d ( last %d ) | avatar tl %06x br %06x | icon green %d tab text green %d\n",
+		        (unsigned long)clr, nTR, nTL, nTop, nLine, nNoLine, nAvatarTL, nAvatarBR, nGreen, nText );
+		CHECK( bPx, "minepage the card's border is rgba(7,193,96,.06) over white: a faint green line a pixel wide, the fill inside it white" );
+		CHECK( bPx2 && nTR >= 215 && nTR <= 226 && nTL >= 194 && nTL <= 210 && nTop >= 199 && nTop <= 213 && abs( nLine - 245 ) <= 4 && nNoLine >= 250
+		       && nAvatarTL == RGB( 0xff, 0x00, 0x00 ) && nAvatarBR == RGB( 0x00, 0x00, 0xff ),
+		       "minepage the ring is the 135deg gradient ( #ddd at 50: the top right and bottom left, 199 / 206 on the diagonal and the top ), the hairline between two items is #f5f5f5 and there is none under the last one, the avatar picture fills its circle" );
+		CHECK( nGreen >= 10 && nText >= 10, "minepage the menu icons are the page's inline svg in WeChat's green; the fifth tab bar item ( 我的 ) is the selected one - the host's data" );
+		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_mine.png" ) ), "minepage page painted to wcmp_mine.png" );
+		// the fixed tab bar covers the logout button at the bottom of the page ( as in WeChat ): a wheel notch
+		// on the list brings it into view; the logout text's ink ( #ff4d4f on white ) is its rows in the button
+		POINT ptList = { ( rcList.left + rcList.right ) / 2, ( rcList.top + rcList.bottom ) / 2 };
+		_wheel( hWnd, ptList, -WHEEL_DELTA );
+		_pump( hWnd );
+		int nInkTop = -1, nInkBottom = -1;
+		const bool bBtnSeen = hm_wcmp_query_rect( pRoot, _T( "btn-logout" ), 0, &rcBtn ) && rcBtn.bottom <= rcTab.top;
+		{
+			_Dib dib( hWnd, pKeelObjRoot );
+			if ( bBtnSeen && dib.m_bOk ) {
+				for ( int y = max( rcBtn.top, 0 ); y < min( rcBtn.bottom, dib.m_cy ); ++y ) {
+					for ( int x = max( rcBtn.left, 0 ); x < min( rcBtn.right, dib.m_cx ); ++x ) {
+						const COLORREF c = dib.At( x, y );
+						if ( GetRValue( c ) > 200 && GetGValue( c ) < 150 && GetBValue( c ) < 150 ) {
+							if ( nInkTop < 0 ) nInkTop = y - rcBtn.top;
+							nInkBottom = y - rcBtn.top;
+							break;
+						}
+					}
+				}
+			}
+		}
+		_wheel( hWnd, ptList, WHEEL_DELTA );
+		_pump( hWnd );
+		printf( "      logout after a wheel notch: seen %d, ink top %d bottom %d of %ld\n", (int)bBtnSeen, nInkTop, nInkBottom, rcBtn.bottom - rcBtn.top );
+		CHECK( bBtnSeen && nInkTop >= 16 && nInkTop <= 26 && nInkBottom <= _px( 32 ), "minepage the v2 button ( app.json style v2 ): padding 8 + line-height 1.41 with its half leading - the logout text's line box at the top of the content box ( the ink 12..27 under the top in WeChat; YaHei\'s glyphs sit lower ); the fixed tab bar covers the button until the list scrolls" );
+		// logged out ( the page's other sample ): the hint in green, the default avatar with its svg, no logout button
+		hm_page_set_data( pRoot, L"{ \"isLoggedIn\": false, \"userInfo\": { \"avatar\": \"\", \"nick\": \"\u672a\u767b\u5f55\", \"mobile\": \"\", \"avatarError\": false } }" );
+		_pump( hWnd );
+		RECT rcHint, rcDefault;
+		const bool bOut = hm_wcmp_query_rect( pRoot, _T( "login-hint" ), 0, &rcHint ) && hm_wcmp_query_rect( pRoot, _T( "user-avatar-default" ), 0, &rcDefault )
+		                  && hm_wcmp_query_rect( pRoot, _T( "btn-logout" ), 0, &rcBtn ) == false;
+		int nHintGreen = 0, nDefGreen = 0;
+		{
+			_Dib dib( hWnd, pKeelObjRoot );
+			if ( bOut && dib.m_bOk ) {
+				for ( int y = max( rcHint.top, 0 ); y < min( rcHint.bottom, dib.m_cy ); ++y ) for ( int x = max( rcHint.left, 0 ); x < min( rcHint.right, dib.m_cx ); ++x ) {
+					const COLORREF c = dib.At( x, y );
+					if ( GetGValue( c ) > 150 && GetGValue( c ) > GetRValue( c ) + 50 ) ++nHintGreen;
+				}
+				for ( int y = max( rcDefault.top, 0 ); y < min( rcDefault.bottom, dib.m_cy ); ++y ) for ( int x = max( rcDefault.left, 0 ); x < min( rcDefault.right, dib.m_cx ); ++x ) {
+					const COLORREF c = dib.At( x, y );
+					if ( GetGValue( c ) > 150 && GetGValue( c ) > GetRValue( c ) + 50 ) ++nDefGreen;
+				}
+			}
+		}
+		printf( "      logged out: hint (%ld,%ld %ldx%ld) green %d, default avatar (%ldx%ld) green %d, logout gone %d\n", rcHint.left, rcHint.top, rcHint.right - rcHint.left, rcHint.bottom - rcHint.top,
+		        nHintGreen, rcDefault.right - rcDefault.left, rcDefault.bottom - rcDefault.top, nDefGreen, (int)( hm_wcmp_query_rect( pRoot, _T( "btn-logout" ), 0, &rcBtn ) == false ) );
+		CHECK( bOut && _rc_sz( rcHint, 226, 18 ) && _rc_sz( rcDefault, 60, 60 ) && nHintGreen >= 10 && nDefGreen >= 10, "minepage logged out: the hint ( 点击登录, a block: the detail column's width, its line 13 x 1.4 ) in the green, the default avatar 60px drawn with its svg, no logout button" );
 	} else if ( bBtnPage ) {
 		// a page app.json's tabBar does not list gets no custom tab bar ( step 4-3 )
 		{
@@ -3146,6 +3432,40 @@ int wmain( int argc, wchar_t** argv ) {
 			_click_pt( hWnd, pt );
 			CHECK( listener.m_nPageEvent == nBefore2, "wcmptabcase the bar's blank ( the safe-area padding under the items on a phone ) reports nothing" );
 		}
+	}
+	// a button half under the fixed bar ( 40 high, its lower 20 under the 50px bar ): the
+	// pointer over the bar's part never reaches it - no hover ( the user saw the logout
+	// button light up through the bar in the preview ), no press - the bar's own item gets
+	// the tap; pressed on its visible part it shows the default darkening and reports its tap
+	if ( dInset == 0.0 ) {
+		RECT rcUnder;
+		COLORREF clr = 0;
+		const bool bUnder = hm_wcmp_query_rect( pRoot, _T( "tabtest-under" ), 0, &rcUnder ) && _qr( pRoot, _T( "tabtest-under" ), 0, 10, H - 70.0, 60, 40 );
+		const int nX = ( rcUnder.left + rcUnder.right ) / 2;
+		POINT ptVis = { nX, rcUnder.top + _px( 10 ) }, ptHid = { nX, rcUnder.bottom - _px( 10 ) };   // above the bar / under it
+		const int nBeforeU = listener.m_nPageEvent;
+		// probed before pumping: a headless window is never under the cursor, so the leave tracking the
+		// hover starts posts its WM_MOUSELEAVE at once - pumped, it would undo the hover before the probe
+		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptHid.x, ptHid.y ) );
+		const int nHover = ( bUnder && _pixel_at( hWnd, pKeelObjRoot, ptVis.x, ptVis.y, clr ) ) ? (int)GetRValue( clr ) : -1;
+		_pump( hWnd );
+		_click_pt( hWnd, ptHid );
+		const int nHiddenTap = ( bUnder && _pixel_at( hWnd, pKeelObjRoot, ptVis.x, ptVis.y, clr ) ) ? (int)GetRValue( clr ) : -1;
+		const bool bBarTap = listener.m_nPageEvent == nBeforeU + 1 && listener.m_aryHandlers[ nBeforeU ] == L"switchTab"
+		                     && listener.m_aryDatasets[ nBeforeU ] == L"{\"index\":0,\"path\":\"/pages/parking/parking\"}";
+		::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptVis.x, ptVis.y ) );
+		const int nPressed = ( bUnder && _pixel_at( hWnd, pKeelObjRoot, ptVis.x, ptVis.y, clr ) ) ? (int)GetRValue( clr ) : -1;
+		::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptVis.x, ptVis.y ) );
+		_pump( hWnd );
+		const int nReleased = ( bUnder && _pixel_at( hWnd, pKeelObjRoot, ptVis.x, ptVis.y, clr ) ) ? (int)GetRValue( clr ) : -1;   // never hovered here: back to normal
+		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptVis.x, ptVis.y ) );   // a move over its own visible part: the desktop hover feedback, through the tree
+		const int nOut = ( bUnder && _pixel_at( hWnd, pKeelObjRoot, ptVis.x, ptVis.y, clr ) ) ? (int)GetRValue( clr ) : -1;
+		_pump( hWnd );
+		const bool bOwnTap = listener.m_nPageEvent == nBeforeU + 2 && listener.m_aryHandlers[ nBeforeU + 1 ] == L"onUnder";
+		printf( "      button under the bar: rect %d, after a move over the bar %d, after a tap on the bar %d ( the bar's tap %d ), pressed on its own part %d, released %d, moved over its own part %d, own tap %d\n",
+		        (int)bUnder, nHover, nHiddenTap, (int)bBarTap, nPressed, nReleased, nOut, (int)bOwnTap );
+		CHECK( bUnder && abs( nHover - 248 ) <= 2 && abs( nHiddenTap - 248 ) <= 2 && bBarTap, "wcmptabcase a button under the fixed bar: the pointer over the bar neither hovers nor presses it ( its visible part stays 248 ), the bar's own item gets the tap" );
+		CHECK( abs( nPressed - 223 ) <= 2 && abs( nReleased - 248 ) <= 2 && abs( nOut - 223 ) <= 2 && bOwnTap, "wcmptabcase pressed on its own visible part the button darkens ( the default pressed look 223 ) and is back at 248 once released, its tap is reported; the pointer over its own part hovers it ( the desktop feedback, as btntest pins )" );
 	}
 	CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_tabtest.png" ) ), "wcmptabcase page painted to wcmp_tabtest.png" );
 	} else {
