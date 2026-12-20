@@ -81,7 +81,7 @@ hm_css_node::hm_css_node()
 , m_dX( 0.0 ), m_dY( 0.0 ), m_dW( 0.0 ), m_dH( 0.0 )
 , m_dContentW( 0.0 ), m_dContentH( 0.0 )
 , m_dViewportH( 0.0 ), m_dScrollTop( 0.0 )
-, m_pUser( NULL ), m_dTextW( 0.0 ) {
+, m_pUser( NULL ), m_dTextW( 0.0 ), m_eImgMode( HM_CSS_IMG_SCALE_TO_FILL ), m_dImgW( 0.0 ), m_dImgH( 0.0 ) {
 }
 
 hm_css_node::~hm_css_node() {
@@ -1280,13 +1280,35 @@ struct _MatchedRuleLess {
 	}
 };
 
+HM_CSS_IMG_MODE hm_css_img_mode_of( const TCHAR* szMode ) {
+	static const struct { const TCHAR* m_szName; HM_CSS_IMG_MODE m_eMode; } s_ary[] = {
+		{ _T( "scaleToFill" ), HM_CSS_IMG_SCALE_TO_FILL }, { _T( "aspectFit" ), HM_CSS_IMG_ASPECT_FIT },
+		{ _T( "aspectFill" ), HM_CSS_IMG_ASPECT_FILL }, { _T( "widthFix" ), HM_CSS_IMG_WIDTH_FIX },
+		{ _T( "heightFix" ), HM_CSS_IMG_HEIGHT_FIX }, { _T( "top" ), HM_CSS_IMG_TOP },
+		{ _T( "bottom" ), HM_CSS_IMG_BOTTOM }, { _T( "center" ), HM_CSS_IMG_CENTER },
+		{ _T( "left" ), HM_CSS_IMG_LEFT }, { _T( "right" ), HM_CSS_IMG_RIGHT },
+		{ _T( "top left" ), HM_CSS_IMG_TOP_LEFT }, { _T( "top right" ), HM_CSS_IMG_TOP_RIGHT },
+		{ _T( "bottom left" ), HM_CSS_IMG_BOTTOM_LEFT }, { _T( "bottom right" ), HM_CSS_IMG_BOTTOM_RIGHT },
+	};
+	if ( szMode ) {
+		for ( size_t i = 0; i < sizeof( s_ary ) / sizeof( s_ary[ 0 ] ); ++i ) {
+			if ( _tcscmp( szMode, s_ary[ i ].m_szName ) == 0 )
+				return s_ary[ i ].m_eMode;
+		}
+	}
+	return HM_CSS_IMG_SCALE_TO_FILL;
+}
+
 // component defaults: block-level stacking for containers, the WeChat image
 // default size, text inherits its font. lowest priority ( specificity 0 ).
+// an image in widthFix / heightFix leaves the sized-by-the-picture edge open:
+// the layout fills it from the picture's ratio ( measured: 100 wide, a 2:1
+// picture, is 50 high; a picture that never loads leaves the 240 )
 static void _ApplyDefaults( const hm_css_node* pNode, hm_css_style& style ) {
 	if ( pNode->m_strTag == _T("image") ) {
-		if ( style.m_width.IsAuto() )
+		if ( style.m_width.IsAuto() && pNode->m_eImgMode != HM_CSS_IMG_HEIGHT_FIX )
 			style.m_width = hm_css_len::Px( 320.0 );
-		if ( style.m_height.IsAuto() )
+		if ( style.m_height.IsAuto() && pNode->m_eImgMode != HM_CSS_IMG_WIDTH_FIX )
 			style.m_height = hm_css_len::Px( 240.0 );
 	}
 }

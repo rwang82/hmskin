@@ -3,6 +3,7 @@
 #include <windows.h>
 #include "win\hm_export_defs.h"
 #include "win\paint_system\hm_ps_drawtool_i.h"   // hm_box_radius
+#include "win\wcmp\hm_wxss.h"   // HM_CSS_IMG_MODE ( <image mode> )
 
 class hm_css_node;
 struct hm_css_style;
@@ -18,6 +19,9 @@ HMLIB_API hm_box_radius hm_wcmp_radius_of( const hm_css_style& s );
 // how the style places its background picture: background-size / position /
 // repeat as hm_rs_uires_pic resolves them ( logical px and percentages )
 HMLIB_API hm_bg_fit hm_wcmp_bgfit_of( const hm_css_style& s );
+// how an <image mode> places its picture ( aspectFit = contain, aspectFill = cover, the
+// crop modes unscaled at their region; stretch otherwise )
+HMLIB_API hm_bg_fit hm_wcmp_imgfit_of( HM_CSS_IMG_MODE eMode );
 
 // the engine objects of a page skin, all derived from its document ( ids
 // by hm_wcmp_ids.h ). each section loader's load( hm_manifest_wcmp* ) calls

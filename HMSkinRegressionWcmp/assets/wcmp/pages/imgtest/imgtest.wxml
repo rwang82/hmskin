@@ -1,0 +1,14 @@
+<!--imgtest.wxml - <image mode>: the three scalings, three crops, widthFix / heightFix boxes ( also inside a stretching flex row ), a round aspectFill avatar-->
+<view class="page">
+  <image class="s1" src="/image/pic_quads.png"/>
+  <image class="s2" src="/image/pic_quads.png" mode="aspectFit"/>
+  <image class="s3" src="/image/pic_quads.png" mode="aspectFill"/>
+  <image class="c1" src="/image/pic_quads.png" mode="top"/>
+  <image class="c2" src="/image/pic_quads.png" mode="left"/>
+  <image class="c3" src="/image/pic_quads.png" mode="bottom right"/>
+  <image class="w1" src="/image/pic_wide.png" mode="widthFix"/>
+  <view class="row"><image class="w3" src="/image/pic_wide.png" mode="widthFix"/></view>
+  <image class="h1" src="/image/pic_wide.png" mode="heightFix"/>
+  <image class="w2" src="/image/pic_wide.png" mode="widthFix"/>
+  <image class="round" src="/image/pic_quads.png" mode="aspectFill"/>
+</view>

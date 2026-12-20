@@ -479,6 +479,11 @@ static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _Bi
 	const hm_wxss_string* pstrStyle = _Attr( pNode, _T( "style" ) );
 	pNode->m_strStyle = pstrStyle ? _BoundStyle( *pstrStyle, scope ) : hm_wxss_string();
 	pNode->m_strSrc = _AttrValue( pNode, _T( "src" ), scope, v ) ? v.ToString() : hm_wxss_string();
+	if ( pNode->m_strTag == _T( "image" ) ) {   // the mode may be bound ( mode="{{m}}" ); an unknown name is the default
+		hm_wxss_string strMode;
+		_AttrText( pNode, _T( "mode" ), scope, strMode, _T( "scaleToFill" ) );
+		pNode->m_eImgMode = hm_css_img_mode_of( _Trim( strMode ).c_str() );
+	}
 	pNode->m_strPlaceholder = _AttrValue( pNode, _T( "placeholder" ), scope, v ) ? v.ToString() : hm_wxss_string();
 	// the ends are trimmed like a css line box trims them ( a binding that
 	// renders nothing must not leave its surrounding space behind )

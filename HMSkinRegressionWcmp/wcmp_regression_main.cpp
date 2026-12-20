@@ -201,6 +201,11 @@ static LONG _px( double dLogical ) {
 	return (LONG)( dLogical * hm_layout_scale() + 0.5 );
 }
 
+// a queried rect is w x h logical px ( per edge, so a pixel of slack each way )
+static bool _rc_sz( const RECT& rc, double w, double h ) {
+	return abs( (int)( rc.right - rc.left ) - _px( w ) ) <= 2 && abs( (int)( rc.bottom - rc.top ) - _px( h ) ) <= 2;
+}
+
 // WeChat's rpx at a viewport width ( step 4-2c ): whole px, rounded down
 static double _rpx( double n, double dblW ) {
 	return floor( n * dblW / 750.0 + 1e-4 );
@@ -1726,6 +1731,57 @@ int wmain( int argc, wchar_t** argv ) {
 		CHECK( bGlyph && bRuns && pA && fabs( pA->m_dTextW - dW ) < 0.6,
 		       "fontcase YaHei lacks the pin and Segoe UI Emoji has it: the text is split into a run in that face and a run in the primary face, each on the heels of the last, the runs' advance is the layout\'s measure of the whole text; a text the face covers has no runs" );
 	}
+	// ---- <image mode> ( roadmap step 2 ): the mode is bound ( a binding too ), the picture's
+	// ratio sizes a widthFix / heightFix box ( the picture's own size is the loader's word: set by hand here ),
+	// a stretching flex row leaves such an image alone, a picture that never loads keeps the default height
+	{
+		printf( "imgcase: begin\n" );
+		hm_wxss_sheet sheet;
+		hm_css_node root;
+		hm_wxss_parse( L".a { width: 100px; } .row { display: flex; align-items: stretch; height: 120px; } .d { width: 100px; }"
+		               L" .e { width: 100px; } .c { height: 40px; } .f { width: 300px; height: 60px; } .g { width: 50px; height: 50px; }", sheet );
+		hm_wxml_parse( L"<image class=\"a\" src=\"/image/pic_wide.png\" mode=\"widthFix\"/>"
+		               L"<image class=\"b\" src=\"/image/pic_wide.png\" mode=\"widthFix\"/>"
+		               L"<view class=\"row\"><image class=\"d\" src=\"/image/pic_wide.png\" mode=\"widthFix\"/></view>"
+		               L"<image class=\"e\" src=\"/image/nope.png\" mode=\"widthFix\"/>"
+		               L"<image class=\"c\" src=\"/image/pic_wide.png\" mode=\"heightFix\"/>"
+		               L"<image class=\"f\" src=\"/image/pic_quads.png\" mode=\"{{m}}\"/>"
+		               L"<image class=\"g\" src=\"/image/pic_quads.png\" mode=\"bottom right\"/>"
+		               L"<image class=\"h\" src=\"/image/pic_quads.png\" mode=\"nonsense\"/>", &root, hm_wxml_ctx() );
+		hm_js_value data;
+		hm_wxss_string strErr;
+		const bool bData = hm_js_parse_json( L"{ \"m\": \"aspectFill\" }", data, &strErr );
+		hm_wcmp_bind_tree( &root, &sheet, &data, 375.0, 667.0 );
+		hm_css_node *pA = _find_cls( &root, L"a" ), *pB = _find_cls( &root, L"b" ), *pD = _find_cls( &root, L"d" ), *pE = _find_cls( &root, L"e" ),
+		          *pC = _find_cls( &root, L"c" ), *pF = _find_cls( &root, L"f" ), *pG = _find_cls( &root, L"g" ), *pH = _find_cls( &root, L"h" );
+		// the loader would read the picture's size ( hm_wcmp_sync_pics ): a 100 x 50 picture, a 200 x 150 one, none for the missing file
+		hm_css_node* aryWide[] = { pA, pB, pD, pC };
+		for ( int i = 0; i < 4; ++i ) { if ( aryWide[ i ] ) { aryWide[ i ]->m_dImgW = 100.0; aryWide[ i ]->m_dImgH = 50.0; } }
+		if ( pF ) { pF->m_dImgW = 200.0; pF->m_dImgH = 150.0; }
+		if ( pG ) { pG->m_dImgW = 200.0; pG->m_dImgH = 150.0; }
+		const bool bModes = pA && pB && pD && pE && pC && pF && pG && pH && pA->m_eImgMode == HM_CSS_IMG_WIDTH_FIX && pD->m_eImgMode == HM_CSS_IMG_WIDTH_FIX
+		                    && pC->m_eImgMode == HM_CSS_IMG_HEIGHT_FIX && pF->m_eImgMode == HM_CSS_IMG_ASPECT_FILL && pG->m_eImgMode == HM_CSS_IMG_BOTTOM_RIGHT
+		                    && pH->m_eImgMode == HM_CSS_IMG_SCALE_TO_FILL && _find_cls( &root, L"row" ) && _find_cls( &root, L"row" )->m_eImgMode == HM_CSS_IMG_SCALE_TO_FILL
+		                    && hm_css_img_mode_of( L"top left" ) == HM_CSS_IMG_TOP_LEFT && hm_css_img_mode_of( L"center" ) == HM_CSS_IMG_CENTER
+		                    && hm_css_img_mode_of( L"heightFix" ) == HM_CSS_IMG_HEIGHT_FIX && hm_css_img_mode_of( L"" ) == HM_CSS_IMG_SCALE_TO_FILL;
+		hm_css_metrics_fake fake;
+		hm_css_layout_ctx ctx;
+		ctx.m_pMetrics = &fake;
+		const bool bLayout = hm_css_layout( &root, 375.0, 667.0, ctx );
+		// ( images stack as blocks at x 0; a flex item's x / y are its place inside the row, which sits at page y 210 )
+		const bool bBoxes = bLayout && _box_is( pA, 0, 0, 100, 50 ) && _box_is( pB, 0, 50, 320, 160 ) && _box_is( pD, 0, 0, 100, 50 )
+		                    && _box_is( pE, 0, 330, 100, 240 ) && _box_is( pC, 0, 570, 80, 40 ) && _box_is( pF, 0, 610, 300, 60 )
+		                    && _box_is( pG, 0, 670, 50, 50 ) && _box_is( pH, 0, 720, 320, 240 );
+		{
+			hm_css_node* ary[] = { pA, pB, pD, pE, pC, pF, pG, pH };
+			const wchar_t* names[] = { L"a", L"b", L"d", L"e", L"c", L"f", L"g", L"h" };
+			printf( "      boxes:" );
+			for ( int i = 0; i < 8; ++i ) printf( " %ls %.0f,%.0f %.0fx%.0f;", names[ i ], ary[ i ] ? ary[ i ]->m_dX : -1.0, ary[ i ] ? ary[ i ]->m_dY : -1.0, ary[ i ] ? ary[ i ]->m_dW : -1.0, ary[ i ] ? ary[ i ]->m_dH : -1.0 );
+			printf( "\n" );
+		}
+		CHECK( bData && bModes, "imgcase the mode is read from the attribute or its binding, every name of the component table maps, an unknown one is scaleToFill" );
+		CHECK( bBoxes, "imgcase widthFix: the height is the width by the picture's ratio ( 100 wide, a 2:1 picture: 50 high; no width: 320 x 160 ), heightFix the other way; inside a stretching flex row the image keeps 50; a picture that never loads leaves the default 240" );
+	}
 	// ---- a colour with its alpha ( css rgba, an 8-digit hex, transparent ): parsed, kept through the cascade,
 	// booked under its own id; WeChat's default pressed look gives way to what the author declared ( measured )
 	{
@@ -2253,6 +2309,7 @@ int wmain( int argc, wchar_t** argv ) {
 	const bool bRadiusPage = ( _tcsstr( szPage, _T( "rdtest" ) ) != NULL );
 	const bool bFixedPage = ( _tcsstr( szPage, _T( "fixedtest" ) ) != NULL );
 	const bool bSvgPage = ( _tcsstr( szPage, _T( "svgtest" ) ) != NULL );
+	const bool bImgPage = ( _tcsstr( szPage, _T( "imgtest" ) ) != NULL );
 	if ( bRadiusPage ) {
 		// ---- border-radius through the loader chain, pixels read back. every
 		// specimen sits at a known place on the dark page; a corner the curve
@@ -2391,6 +2448,92 @@ int wmain( int argc, wchar_t** argv ) {
 			       "rdcase text in rgba(255,0,0,.5) is pink ( red-dominant, never the pure red ), text in transparent draws nothing" );
 		}
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_rdtest.png" ) ), "rdcase page painted to wcmp_rdtest.png" );
+	} else if ( bImgPage ) {
+		// ---- <image mode> through the loader chain, pixels read back ( measured in the devtools ): the
+		// three scalings on a 300 x 60 box, three crops on 100 x 100, widthFix / heightFix boxes, a round avatar
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		const COLORREF clrWhite = RGB( 0xff, 0xff, 0xff );
+		COLORREF clr = 0;
+		RECT rcS1, rcS2, rcS3, rcC1, rcC2, rcC3, rcW1, rcW3, rcW2, rcH1, rcRound;
+		const bool bRects = hm_wcmp_query_rect( pRoot, _T( "s1" ), 0, &rcS1 ) && hm_wcmp_query_rect( pRoot, _T( "s2" ), 0, &rcS2 ) && hm_wcmp_query_rect( pRoot, _T( "s3" ), 0, &rcS3 )
+		                    && hm_wcmp_query_rect( pRoot, _T( "c1" ), 0, &rcC1 ) && hm_wcmp_query_rect( pRoot, _T( "c2" ), 0, &rcC2 ) && hm_wcmp_query_rect( pRoot, _T( "c3" ), 0, &rcC3 )
+		                    && hm_wcmp_query_rect( pRoot, _T( "w1" ), 0, &rcW1 ) && hm_wcmp_query_rect( pRoot, _T( "w3" ), 0, &rcW3 ) && hm_wcmp_query_rect( pRoot, _T( "w2" ), 0, &rcW2 )
+		                    && hm_wcmp_query_rect( pRoot, _T( "h1" ), 0, &rcH1 ) && hm_wcmp_query_rect( pRoot, _T( "round" ), 0, &rcRound );
+		// a colour class by hue ( the picture's quadrants: red / green / yellow / blue, cyan for wide )
+		enum { NONE = 0, RED, GREEN, YELLOW, BLUE, CYAN, WHITE, GREY } e;
+		class _Hue {
+		public:
+			static int Of( COLORREF c ) {
+				const int r = GetRValue( c ), g = GetGValue( c ), b = GetBValue( c );
+				if ( r > 240 && g > 240 && b > 240 ) return WHITE;
+				if ( abs( r - g ) < 12 && abs( g - b ) < 12 ) return GREY;
+				if ( r > 200 && g < 80 && b < 80 ) return RED;
+				if ( g > 200 && r < 80 && b < 80 ) return GREEN;
+				if ( r > 200 && g > 200 && b < 80 ) return YELLOW;
+				if ( b > 200 && r < 80 && g < 80 ) return BLUE;
+				if ( g > 200 && b > 200 && r < 80 ) return CYAN;
+				return NONE;
+			}
+		};
+		int nS1[ 4 ] = { 0 }, nS2[ 5 ] = { 0 }, nS3[ 4 ] = { 0 }, nC1[ 4 ] = { 0 }, nC2[ 4 ] = { 0 }, nC3[ 4 ] = { 0 };
+		const bool bPx = bRects
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS1.left + 10, rcS1.top + 10, clr ) && ( nS1[ 0 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS1.right - 10, rcS1.top + 10, clr ) && ( nS1[ 1 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS1.left + 10, rcS1.bottom - 10, clr ) && ( nS1[ 2 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS1.right - 10, rcS1.bottom - 10, clr ) && ( nS1[ 3 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS2.left + 5, rcS2.top + 30, clr ) && ( nS2[ 0 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS2.right - 5, rcS2.top + 30, clr ) && ( nS2[ 1 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS2.left + _px( 125 ), rcS2.top + _px( 20 ), clr ) && ( nS2[ 2 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS2.left + _px( 175 ), rcS2.top + _px( 20 ), clr ) && ( nS2[ 3 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS3.left + 10, rcS3.top + 10, clr ) && ( nS3[ 0 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS3.right - 10, rcS3.top + 10, clr ) && ( nS3[ 1 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS3.left + 10, rcS3.bottom - 10, clr ) && ( nS3[ 2 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcS3.right - 10, rcS3.bottom - 10, clr ) && ( nS3[ 3 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC1.left + 10, rcC1.top + 10, clr ) && ( nC1[ 0 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC1.right - 10, rcC1.top + 10, clr ) && ( nC1[ 1 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC1.left + 10, rcC1.bottom - 10, clr ) && ( nC1[ 2 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC1.right - 10, rcC1.bottom - 10, clr ) && ( nC1[ 3 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC2.left + 10, rcC2.top + 10, clr ) && ( nC2[ 0 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC2.right - 10, rcC2.top + 10, clr ) && ( nC2[ 1 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC2.left + 10, rcC2.bottom - 10, clr ) && ( nC2[ 2 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC2.right - 10, rcC2.bottom - 10, clr ) && ( nC2[ 3 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC3.left + 10, rcC3.top + 10, clr ) && ( nC3[ 0 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC3.right - 10, rcC3.top + 10, clr ) && ( nC3[ 1 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC3.left + 10, rcC3.bottom - 10, clr ) && ( nC3[ 2 ] = _Hue::Of( clr ) )
+		                 && _pixel_at( hWnd, pKeelObjRoot, rcC3.right - 10, rcC3.bottom - 10, clr ) && ( nC3[ 3 ] = _Hue::Of( clr ) );
+		nS2[ 4 ] = bRects && _pixel_at( hWnd, pKeelObjRoot, rcS2.left + _px( 150 ), rcS2.top + _px( 55 ), clr ) ? _Hue::Of( clr ) : -1;   // the bottom edge inside the picture
+		printf( "      hues: s1 %d %d %d %d | s2 margins %d %d inside %d %d edge %d | s3 %d %d %d %d | c1 %d %d %d %d | c2 %d %d %d %d | c3 %d %d %d %d\n",
+		        nS1[ 0 ], nS1[ 1 ], nS1[ 2 ], nS1[ 3 ], nS2[ 0 ], nS2[ 1 ], nS2[ 2 ], nS2[ 3 ], nS2[ 4 ], nS3[ 0 ], nS3[ 1 ], nS3[ 2 ], nS3[ 3 ],
+		        nC1[ 0 ], nC1[ 1 ], nC1[ 2 ], nC1[ 3 ], nC2[ 0 ], nC2[ 1 ], nC2[ 2 ], nC2[ 3 ], nC3[ 0 ], nC3[ 1 ], nC3[ 2 ], nC3[ 3 ] );
+		CHECK( bPx && nS1[ 0 ] == RED && nS1[ 1 ] == GREEN && nS1[ 2 ] == YELLOW && nS1[ 3 ] == BLUE,
+		       "imgpage scaleToFill ( the default ) stretches the picture into the box: the four quadrants reach the four corners" );
+		CHECK( bPx && nS2[ 0 ] == WHITE && nS2[ 1 ] == WHITE && nS2[ 2 ] == RED && nS2[ 3 ] == GREEN && nS2[ 4 ] != WHITE,
+		       "imgpage aspectFit: the whole picture, 80 x 60 centred in the 300 x 60 box, white on both sides" );
+		CHECK( bPx && nS3[ 0 ] == RED && nS3[ 1 ] == GREEN && nS3[ 2 ] == YELLOW && nS3[ 3 ] == BLUE,
+		       "imgpage aspectFill: the picture covers the box, its middle band shows ( red green / yellow blue )" );
+		CHECK( bPx && nC1[ 0 ] == RED && nC1[ 1 ] == GREEN && nC1[ 2 ] == YELLOW && nC1[ 3 ] == BLUE
+		       && nC2[ 0 ] == RED && nC2[ 1 ] == RED && nC2[ 2 ] == YELLOW && nC2[ 3 ] == YELLOW
+		       && nC3[ 0 ] == GREEN && nC3[ 1 ] == GREEN && nC3[ 2 ] == BLUE && nC3[ 3 ] == BLUE,
+		       "imgpage the crop modes show the picture unscaled at their region: top = its top middle band, left = its left column, bottom right = its lower right quarter" );
+		// widthFix / heightFix boxes, the stretch row, the picture that never loads, the round avatar
+		int nW1 = 0, nW3 = 0, nBelow = 0, nH1 = 0, nRoundTL = 0, nRoundBR = 0, nRoundCorner = 0;
+		const bool bPx2 = bRects && _pixel_at( hWnd, pKeelObjRoot, ( rcW1.left + rcW1.right ) / 2, ( rcW1.top + rcW1.bottom ) / 2, clr ) && ( nW1 = _Hue::Of( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, ( rcW3.left + rcW3.right ) / 2, ( rcW3.top + rcW3.bottom ) / 2, clr ) && ( nW3 = _Hue::Of( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, rcW3.left + 10, rcW3.bottom + _px( 20 ), clr ) && ( nBelow = _Hue::Of( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, ( rcH1.left + rcH1.right ) / 2, ( rcH1.top + rcH1.bottom ) / 2, clr ) && ( nH1 = _Hue::Of( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, rcRound.left + _px( 10 ), rcRound.top + _px( 10 ), clr ) && ( nRoundTL = _Hue::Of( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, rcRound.right - _px( 10 ), rcRound.bottom - _px( 10 ), clr ) && ( nRoundBR = _Hue::Of( clr ) )
+		                  && _pixel_at( hWnd, pKeelObjRoot, rcRound.left + 1, rcRound.top + 1, clr ) && ( nRoundCorner = _Hue::Of( clr ) );
+		const bool bSizes = bRects && _rc_sz( rcW1, 100, 50 ) && _rc_sz( rcW3, 100, 50 ) && _rc_sz( rcW2, 320, 160 ) && _rc_sz( rcH1, 80, 40 )
+		                    && abs( (int)rcW3.top - (int)_px( 360.0 ) ) <= 1;   // at the cross start of the stretching row, not stretched
+		printf( "      sizes: w1 %ldx%ld w3 %ldx%ld w2 %ldx%ld h1 %ldx%ld | w1 %d w3 %d below %d h1 %d round %d %d corner %d\n",
+		        rcW1.right - rcW1.left, rcW1.bottom - rcW1.top, rcW3.right - rcW3.left, rcW3.bottom - rcW3.top, rcW2.right - rcW2.left, rcW2.bottom - rcW2.top,
+		        rcH1.right - rcH1.left, rcH1.bottom - rcH1.top, nW1, nW3, nBelow, nH1, nRoundTL, nRoundBR, nRoundCorner );
+		CHECK( bSizes && bPx2 && nW1 == CYAN && nW3 == CYAN && nBelow == GREY && nH1 == CYAN,
+		       "imgpage widthFix: 100 wide is 50 high, inside a stretching flex row it is still 50 ( the row shows below it ), no width is 320 x 160; heightFix: 40 high is 80 wide" );
+		CHECK( bPx2 && nRoundTL == RED && nRoundBR == BLUE && nRoundCorner == WHITE,
+		       "imgpage a round aspectFill avatar shows the picture's middle ( red upper left, blue lower right ), the corner stays the page" );
+		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_imgtest.png" ) ), "imgpage page painted to wcmp_imgtest.png" );
 	} else if ( bBtnPage ) {
 		// a page app.json's tabBar does not list gets no custom tab bar ( step 4-3 )
 		{

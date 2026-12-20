@@ -185,6 +185,16 @@ static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx,
 		// component defaults, otherwise no content ( padding only )
 		double cw = defW >= 0.0 ? _Max( 0.0, defW - PL - PR ) : 0.0;
 		double ch = defH >= 0.0 ? _Max( 0.0, defH - PT - PB ) : 0.0;
+		// <image> widthFix / heightFix: the edge the author left open is the
+		// other edge by the picture's ratio; a picture that never loads leaves
+		// the component's default there ( measured in the devtools: 100 x 240 )
+		if ( pNode->m_strTag == _T( "image" ) ) {
+			const bool bKnown = ( pNode->m_dImgW > 0.0 && pNode->m_dImgH > 0.0 );
+			if ( defH < 0.0 && pNode->m_eImgMode == HM_CSS_IMG_WIDTH_FIX && defW >= 0.0 )
+				ch = bKnown ? cw * pNode->m_dImgH / pNode->m_dImgW : 240.0;
+			else if ( defW < 0.0 && pNode->m_eImgMode == HM_CSS_IMG_HEIGHT_FIX && defH >= 0.0 )
+				cw = bKnown ? ch * pNode->m_dImgW / pNode->m_dImgH : 320.0;
+		}
 		return _Size( cw + PL + PR, ch + PT + PB );
 	}
 	bool bRow = _IsRow( s );
@@ -287,7 +297,13 @@ static double _ChildCrossHyp( const hm_css_node* pChild, const hm_css_layout_ctx
 }
 
 static bool _CrossDefinite( const hm_css_node* pChild, bool bRow ) {
-	return ( bRow ? pChild->m_style.m_height : pChild->m_style.m_width ).IsDefinite();
+	if ( ( bRow ? pChild->m_style.m_height : pChild->m_style.m_width ).IsDefinite() )
+		return true;
+	// an image whose open edge comes from its picture's ratio ( widthFix in a
+	// row ) has a definite cross size: stretch leaves it alone ( measured )
+	if ( pChild->m_strTag == _T( "image" ) && pChild->m_dImgW > 0.0 && pChild->m_dImgH > 0.0 )
+		return bRow ? pChild->m_eImgMode == HM_CSS_IMG_WIDTH_FIX : pChild->m_eImgMode == HM_CSS_IMG_HEIGHT_FIX;
+	return false;
 }
 
 // distance from the node's border-box top to its first text baseline

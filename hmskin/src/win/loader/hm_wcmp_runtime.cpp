@@ -192,10 +192,46 @@ bool HMLIB_API hm_wcmp_sync_pics( hm_wcmp_doc& doc ) {
 			continue;   // never rendered: only its clones are
 		if ( !pNode->m_style.m_strBackgroundImage.empty() )
 			_CreatePic( doc, pNode->m_style.m_strBackgroundImage, true );
-		if ( pNode->m_strTag == _T( "image" ) )
+		pNode->m_dImgW = pNode->m_dImgH = 0.0;   // no picture / not on disk: widthFix keeps the default height ( measured )
+		if ( pNode->m_strTag == _T( "image" ) && !pNode->m_strSrc.empty() ) {
 			_CreatePic( doc, pNode->m_strSrc, false );
+			hm_rs_rawres_pic* pPic = RAWPICFACTORY_INSTANCE->getObj( _PicIdOf( doc, pNode->m_strSrc, NULL, false ) );
+			SIZE size = { 0, 0 };
+			if ( pPic ) {
+				pPic->fetchSize( size );   // read once per picture, cached in the raw resource
+				pNode->m_dImgW = (double)size.cx;
+				pNode->m_dImgH = (double)size.cy;
+			}
+		}
 	}
 	return true;
+}
+
+// how an <image mode> places its picture: the background picture's own rules
+// ( hm_bg_fit ) - WeChat draws its images as a background div, measured in
+// the devtools: aspectFit = contain, aspectFill = cover, both centred; the
+// crop modes show the picture unscaled ( its pixels as logical px ) at the
+// region the mode names; widthFix / heightFix stretch into the box the
+// layout sized by the picture's ratio
+HMLIB_API hm_bg_fit hm_wcmp_imgfit_of( HM_CSS_IMG_MODE eMode ) {
+	hm_bg_fit fit;
+	fit.m_eRepeat = HM_BG_TILE_NO;
+	fit.m_dPos[ 0 ] = fit.m_dPos[ 1 ] = 50.0;   // centred, as every mode but the crop ones is
+	switch ( eMode ) {
+	case HM_CSS_IMG_ASPECT_FIT:  fit.m_eSize = HM_BG_SIZE_CONTAIN; break;
+	case HM_CSS_IMG_ASPECT_FILL: fit.m_eSize = HM_BG_SIZE_COVER; break;
+	case HM_CSS_IMG_TOP:         fit.m_eSize = HM_BG_SIZE_AUTO; fit.m_dPos[ 1 ] = 0.0; break;
+	case HM_CSS_IMG_BOTTOM:      fit.m_eSize = HM_BG_SIZE_AUTO; fit.m_dPos[ 1 ] = 100.0; break;
+	case HM_CSS_IMG_LEFT:        fit.m_eSize = HM_BG_SIZE_AUTO; fit.m_dPos[ 0 ] = 0.0; break;
+	case HM_CSS_IMG_RIGHT:       fit.m_eSize = HM_BG_SIZE_AUTO; fit.m_dPos[ 0 ] = 100.0; break;
+	case HM_CSS_IMG_TOP_LEFT:    fit.m_eSize = HM_BG_SIZE_AUTO; fit.m_dPos[ 0 ] = 0.0; fit.m_dPos[ 1 ] = 0.0; break;
+	case HM_CSS_IMG_TOP_RIGHT:   fit.m_eSize = HM_BG_SIZE_AUTO; fit.m_dPos[ 0 ] = 100.0; fit.m_dPos[ 1 ] = 0.0; break;
+	case HM_CSS_IMG_BOTTOM_LEFT: fit.m_eSize = HM_BG_SIZE_AUTO; fit.m_dPos[ 0 ] = 0.0; fit.m_dPos[ 1 ] = 100.0; break;
+	case HM_CSS_IMG_BOTTOM_RIGHT:fit.m_eSize = HM_BG_SIZE_AUTO; fit.m_dPos[ 0 ] = 100.0; fit.m_dPos[ 1 ] = 100.0; break;
+	case HM_CSS_IMG_CENTER:      fit.m_eSize = HM_BG_SIZE_AUTO; break;
+	default:                     break;   // scaleToFill, widthFix, heightFix: the box is the picture's
+	}
+	return fit;
 }
 
 // the font of one look under the face every text of this page resolved to.
@@ -369,6 +405,7 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 	if ( uPic ) {
 		_PushShowObj( showobjs, hm_wcmp_showobj::PIC, uPic );
 		showobjs.back().m_radius = radius;
+		showobjs.back().m_bgfit = hm_wcmp_imgfit_of( pNode->m_eImgMode );
 	}
 	if ( pNode->IsTextLeaf() || pNode->m_strTag == _T( "input" ) ) {   // an input keeps its layer for the host's text
 		hm_wcmp_showobj so;

@@ -155,6 +155,29 @@ struct HMLIB_API hm_css_style {
 
 class hm_js_value;
 
+// <image mode> ( WeChat's component table ): how the picture sits in its box.
+// scaleToFill stretches; aspectFit / aspectFill keep the ratio ( the long /
+// the short side shows whole ); widthFix / heightFix size the box by the
+// picture's ratio; the rest show a region of the picture unscaled
+enum HM_CSS_IMG_MODE {
+	HM_CSS_IMG_SCALE_TO_FILL = 0,
+	HM_CSS_IMG_ASPECT_FIT,
+	HM_CSS_IMG_ASPECT_FILL,
+	HM_CSS_IMG_WIDTH_FIX,
+	HM_CSS_IMG_HEIGHT_FIX,
+	HM_CSS_IMG_TOP,
+	HM_CSS_IMG_BOTTOM,
+	HM_CSS_IMG_CENTER,
+	HM_CSS_IMG_LEFT,
+	HM_CSS_IMG_RIGHT,
+	HM_CSS_IMG_TOP_LEFT,
+	HM_CSS_IMG_TOP_RIGHT,
+	HM_CSS_IMG_BOTTOM_LEFT,
+	HM_CSS_IMG_BOTTOM_RIGHT
+};
+// the mode's name as written ( scaleToFill .. bottom right ); NULL = no such mode
+HMLIB_API HM_CSS_IMG_MODE hm_css_img_mode_of( const TCHAR* szMode );
+
 // a stretch of a text in one face. the primary face lacks a character ( an
 // emoji ), a fallback face has it: the text is split where the face changes
 // and every run is measured and drawn with its own face ( css font fallback,
@@ -217,6 +240,8 @@ public:
 	std::vector< hm_wxss_string > m_containerCls;
 	hm_wxss_string m_strStyle;            // inline style text
 	hm_wxss_string m_strSrc;              // image src
+	HM_CSS_IMG_MODE m_eImgMode;           // <image mode>: how the picture sits in its box
+	double m_dImgW, m_dImgH;              // the picture's own size in px ( 0 = no picture / not loaded ): widthFix and heightFix size the box by it
 	hm_wxss_string m_strPlaceholder;      // input placeholder
 	hm_wxss_string m_strDataset;          // the data-* attributes evaluated, as JSON ( what an event carries )
 	std::vector< hm_css_handler > m_containerHandlers;   // the event listeners, their names bound
