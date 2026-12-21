@@ -36,6 +36,9 @@ struct hm_startup_param {
 class hm_uiroot;
 // one skin session per process: a second hm_lib_startup is refused
 // ( layout scale, the GDI+ token and the hooks are process-global ).
+// szResFilePath names the skin: a JSON skin manifest; a page's .wxml ( a
+// one-page program ); or the mini program's app.json - the PROGRAM ( doc/WCMP.md
+// section 10 ), whose entry page ( pages[0] ) is built as the page in front
 HMLIB_API bool hm_lib_startup( hm_startup_param* pParam, const TCHAR* szResFilePath, hm_uiroot** ppHMUIRoot );
 //////////////////////////////////////////////////////////////////////////
 HMLIB_API void hm_lib_shutdown( hm_uiroot* pHMUIRoot );
@@ -104,6 +107,25 @@ HMLIB_API bool hm_wcmp_query_node( hm_uiroot* pHMUIRoot, const TCHAR* szClass, i
 // the page re-renders from a posted message, so a host may call this from
 // inside an event handler. false = not a JSON object.
 HMLIB_API bool hm_page_set_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
+//////////////////////////////////////////////////////////////////////////
+// page skins, section 10 ( doc/WCMP.md ): the program's pages. a page is built
+// the first time it is shown and stays alive - WeChat's tab pages do - so
+// showing it again only brings it to the front: its data, its scroll and its
+// focus are as they were. the page in front goes behind it ( its focus ends:
+// the blur reaches the host at once ). the host decides what to show when:
+// the custom tab bar's switchTab is a page event whose dataset names the page
+// ( { "index": 1, "path": "/pages/market/market" } ), the host answers it
+// with this call and the new page's data. szPagePath however it was written:
+//   hm_page_show( pRoot, L"/pages/mine/mine" );     // as the switchTab dataset has it
+//   hm_page_show( pRoot, L"pages/mine/mine" );
+// false = the program is full ( 16 pages ) or the page's wxml is not on disk
+// ( nothing changes ). at most 16 pages may be alive
+HMLIB_API bool hm_page_show( hm_uiroot* pHMUIRoot, const TCHAR* szPagePath );
+// the data of a page that is not in front ( hm_page_set_data is the front
+// page's ): merged the setData way into that page's data, the page renders
+// when it is shown next ( in front already: posted like hm_page_set_data ).
+// false = no such page, or not a JSON object
+HMLIB_API bool hm_page_set_data_at( hm_uiroot* pHMUIRoot, const TCHAR* szPagePath, const TCHAR* szJson );
 //////////////////////////////////////////////////////////////////////////
 // page skins, step 3-4: what the user typed into the focused <input> ( the
 // host collects the text its own way - HMSKIN_EVENT_PAGE_INPUT tells it

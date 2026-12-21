@@ -5,6 +5,7 @@
 #include "win\loader\hm_wmp_loader_depot.h"
 #include "win\loader\hm_manifest_loader.h"
 #include "win\loader\hm_manifest_wcmp.h"
+#include "win\loader\hm_wcmp_program.h"
 #include "win\wmp\hm_wmp_display.h"
 #include "win\wcmp\hm_wcmp_doc.h"
 #include "win\wcmp\hm_css_layout.h"
@@ -19,29 +20,21 @@
 #include "win\resource_system\hm_rs_rawres_emoji.h"
 #include "win\wcmp\hm_emoji_raster.h"
 #include <set>
+#include <map>
 #include <string>
 
 //////////////////////////////////////////////////////////////////////////
-// the page root's decoder = the document
-struct _DecoderFinder {
-	hm_layoutdecoder_css* m_pDecoder;
-};
-
-static void __cdecl _OnKeelObjFindDecoder( hm_keel_obj* pKeelObj, void* pParam ) {
-	hm_layout_obj* pLayout = pKeelObj->getLayoutObj();
-	if ( !pLayout || !pLayout->hasLayoutDecoder() )
-		return;
-	hm_layoutdecoder_css* pDecoder = dynamic_cast< hm_layoutdecoder_css* >( pLayout->getLayoutDecoder() );
-	if ( pDecoder )
-		( ( _DecoderFinder* )pParam )->m_pDecoder = pDecoder;
+// the page root's decoder = the document ( the program knows it, doc/WCMP.md
+// section 10 ): the page in front's, or the one in the slot asked
+HMLIB_API hm_layoutdecoder_css* hm_wcmp_page_decoder_at( hm_uiroot* pUIRoot, unsigned int uPageIndex ) {
+	hm_wcmp_program* pProgram = pUIRoot ? hm_wcmp_program::find( pUIRoot ) : NULL;
+	hm_wcmp_program::Page* pPage = pProgram ? pProgram->at( uPageIndex ) : NULL;
+	return ( pPage && pPage->m_pDecoder && pPage->m_pDecoder->m_pDoc ) ? pPage->m_pDecoder : NULL;
 }
 
 HMLIB_API hm_layoutdecoder_css* hm_wcmp_page_decoder( hm_uiroot* pUIRoot ) {
-	_DecoderFinder finder;
-	finder.m_pDecoder = NULL;
-	if ( pUIRoot && pUIRoot->m_pKeelObjFactory )
-		pUIRoot->m_pKeelObjFactory->enumObjs( _OnKeelObjFindDecoder, &finder );
-	return finder.m_pDecoder;
+	hm_wcmp_program* pProgram = pUIRoot ? hm_wcmp_program::find( pUIRoot ) : NULL;
+	return pProgram ? hm_wcmp_page_decoder_at( pUIRoot, pProgram->currentIndex() ) : NULL;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -87,9 +80,14 @@ static hm_css_node* _HitTest( hm_css_node* pNode, const POINT& pt, const RECT* p
 }
 
 HMLIB_API hm_css_node* hm_wcmp_hit_test( hm_uiroot* pUIRoot, const POINT& ptClient, hm_css_node** ppUnclipped ) {
+	hm_wcmp_program* pProgram = pUIRoot ? hm_wcmp_program::find( pUIRoot ) : NULL;
+	return hm_wcmp_hit_test_at( pUIRoot, pProgram ? pProgram->currentIndex() : 0, ptClient, ppUnclipped );
+}
+
+HMLIB_API hm_css_node* hm_wcmp_hit_test_at( hm_uiroot* pUIRoot, unsigned int uPageIndex, const POINT& ptClient, hm_css_node** ppUnclipped ) {
 	if ( ppUnclipped )
 		*ppUnclipped = NULL;
-	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pUIRoot );
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder_at( pUIRoot, uPageIndex );
 	if ( !pDecoder || !pDecoder->m_pDoc || !pDecoder->m_pDoc->getRoot() )
 		return NULL;
 	hm_wcmp_doc* pDoc = pDecoder->m_pDoc;
@@ -154,10 +152,20 @@ static void _CreatePic( hm_wcmp_doc& doc, const hm_wxss_string& strSrc, bool bSv
 // before, and _PruneEmojis lets the unused go at the end of a re-render ( the
 // fonts' rule )
 static std::set< unsigned int > s_setEmojiBooked;
-static std::set< unsigned int > s_setEmojiUsed;
+// what a page's text layers use now, by the page's slot: a page that is not
+// in front keeps its pictures ( doc/WCMP.md section 10 )
+static std::map< unsigned int, std::set< unsigned int > > s_mapEmojiUsed;
 
-static void _CreateEmoji( unsigned int uId, const hm_wxss_string& strText, const TCHAR* szFace, unsigned int uDevicePx, const hm_css_color& clr, int nW, int nH ) {
-	s_setEmojiUsed.insert( uId );
+static bool _EmojiUsed( unsigned int uId ) {
+	for ( std::map< unsigned int, std::set< unsigned int > >::const_iterator it = s_mapEmojiUsed.begin(); it != s_mapEmojiUsed.end(); ++it ) {
+		if ( it->second.count( uId ) )
+			return true;
+	}
+	return false;
+}
+
+static void _CreateEmoji( unsigned int uId, const hm_wxss_string& strText, const TCHAR* szFace, unsigned int uDevicePx, const hm_css_color& clr, int nW, int nH, unsigned int uPageIndex ) {
+	s_mapEmojiUsed[ uPageIndex ].insert( uId );
 	if ( RAWPICFACTORY_INSTANCE->getObj( uId ) )
 		return;
 	hm_emoji_param param;
@@ -175,7 +183,7 @@ static void _CreateEmoji( unsigned int uId, const hm_wxss_string& strText, const
 static void _PruneEmojis() {
 	std::set< unsigned int >::iterator it = s_setEmojiBooked.begin();
 	while ( it != s_setEmojiBooked.end() ) {
-		if ( s_setEmojiUsed.count( *it ) ) {
+		if ( _EmojiUsed( *it ) ) {
 			++it;
 			continue;
 		}
@@ -185,7 +193,7 @@ static void _PruneEmojis() {
 }
 
 bool HMLIB_API hm_wcmp_sync_pics( hm_wcmp_doc& doc ) {
-	s_setEmojiUsed.clear();
+	s_mapEmojiUsed[ doc.pageIndex() ].clear();
 	for ( size_t i = 0; i < doc.getNodeCount(); ++i ) {
 		hm_css_node* pNode = doc.getNode( i );
 		if ( pNode->m_bLoopTpl )
@@ -239,13 +247,22 @@ HMLIB_API hm_bg_fit hm_wcmp_imgfit_of( HM_CSS_IMG_MODE eMode ) {
 // font sizes, so a re-render may leave booked ones no text uses any more (
 // _PruneFonts lets them go at the end of a re-render )
 static std::set< unsigned int > s_setFontsBooked;
-static std::set< unsigned int > s_setFontsUsed;
+// per page's slot, like the emojis': a page behind the one in front keeps its fonts
+static std::map< unsigned int, std::set< unsigned int > > s_mapFontsUsed;
 
-static void _CreateFont( const hm_css_style& s, const TCHAR* szFace ) {
+static bool _FontUsed( unsigned int uId ) {
+	for ( std::map< unsigned int, std::set< unsigned int > >::const_iterator it = s_mapFontsUsed.begin(); it != s_mapFontsUsed.end(); ++it ) {
+		if ( it->second.count( uId ) )
+			return true;
+	}
+	return false;
+}
+
+static void _CreateFont( const hm_css_style& s, const TCHAR* szFace, unsigned int uPageIndex ) {
 	bool bBold = ( s.m_nFontWeight >= 600 );
 	unsigned int uPx = hm_wcmp_font_px( s.m_dFontSize );
 	unsigned int uIdFont = hm_wcmp_font_id( szFace, uPx, bBold );
-	s_setFontsUsed.insert( uIdFont );
+	s_mapFontsUsed[ uPageIndex ].insert( uIdFont );
 	if ( RAWFONTFACTORY_INSTANCE->getObj( uIdFont ) )
 		return;
 	hm_rs_font_param param;
@@ -260,7 +277,7 @@ static void _CreateFont( const hm_css_style& s, const TCHAR* szFace ) {
 static void _PruneFonts() {
 	std::set< unsigned int >::iterator it = s_setFontsBooked.begin();
 	while ( it != s_setFontsBooked.end() ) {
-		if ( s_setFontsUsed.count( *it ) ) {
+		if ( _FontUsed( *it ) ) {
 			++it;
 			continue;
 		}
@@ -280,7 +297,8 @@ static bool _HasText( const hm_css_node* pNode ) {
 static const hm_css_color s_clrPlaceholder( HM_WCMP_PLACEHOLDER_CLR );
 
 bool HMLIB_API hm_wcmp_sync_fonts( hm_wcmp_doc& doc ) {
-	s_setFontsUsed.clear();
+	const unsigned int uPage = doc.pageIndex();
+	s_mapFontsUsed[ uPage ].clear();
 	for ( size_t i = 0; i < doc.getNodeCount(); ++i ) {
 		hm_css_node* pNode = doc.getNode( i );
 		if ( pNode->m_bLoopTpl )
@@ -288,13 +306,13 @@ bool HMLIB_API hm_wcmp_sync_fonts( hm_wcmp_doc& doc ) {
 		if ( !_HasText( pNode ) )
 			continue;
 		const TCHAR* szFace = hm_css_resolve_font_family( pNode->m_style.m_strFontFamily );
-		_CreateFont( pNode->m_style, szFace );
+		_CreateFont( pNode->m_style, szFace, uPage );
 		for ( size_t k = 0; k < pNode->m_stateStyles.size(); ++k )
-			_CreateFont( pNode->m_stateStyles[ k ], szFace );
+			_CreateFont( pNode->m_stateStyles[ k ], szFace, uPage );
 		for ( size_t r = 0; r < pNode->m_textruns.size(); ++r ) {   // the runs' faces ( the primary one is already booked )
-			_CreateFont( pNode->m_style, pNode->m_textruns[ r ].m_strFace.c_str() );
+			_CreateFont( pNode->m_style, pNode->m_textruns[ r ].m_strFace.c_str(), uPage );
 			for ( size_t k = 0; k < pNode->m_stateStyles.size(); ++k )
-				_CreateFont( pNode->m_stateStyles[ k ], pNode->m_textruns[ r ].m_strFace.c_str() );
+				_CreateFont( pNode->m_stateStyles[ k ], pNode->m_textruns[ r ].m_strFace.c_str(), uPage );
 		}
 	}
 	return true;
@@ -487,7 +505,7 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 				const hm_wxss_string strRun = pNode->m_strText.substr( nodeRun.m_nFrom, nodeRun.m_nLen );
 				run.m_uPicId = hm_wcmp_emoji_id( strRun.c_str(), nodeRun.m_strFace.c_str(), uPx, clrText.m_clr, clrText.m_a );
 				_CreateEmoji( run.m_uPicId, strRun, nodeRun.m_strFace.c_str(), uPx, clrText,
-				              (int)( nodeRun.m_dW * dblScale + 0.5 ), (int)( nodeRun.m_dH * dblScale + 0.5 ) );
+				              (int)( nodeRun.m_dW * dblScale + 0.5 ), (int)( nodeRun.m_dH * dblScale + 0.5 ), doc.pageIndex() );
 			}
 			so.m_runs.push_back( run );
 		}
@@ -540,14 +558,17 @@ bool HMLIB_API hm_wcmp_sync_wmps( hm_wcmp_doc& doc, hm_uiroot* pUIRoot ) {
 		if ( !pWMPLoader || !pWMPLoader->createWMP( wmp, pUIRoot ) )
 			HM_LOADER_SKIP();
 	}
-	// the page root: the controller, the layout trigger, the paint trigger ( once )
+	// the page root: the controller, the layout trigger, the paint trigger ( once
+	// per page, each page's in its own slot of the number space )
 	static const TCHAR* s_aryCls[] = { _T( "hm_wmp_page" ), _T( "hm_wmp_layouttrigger" ), _T( "hm_wmp_drawtrigger" ) };
-	static const unsigned int s_aryId[] = { HM_WCMP_WMPID_PAGE, HM_WCMP_WMPID_LAYOUTTRIGGER, HM_WCMP_WMPID_DRAWTRIGGER };
+	static const int s_aryKind[] = { HM_WCMP_PAGE_WMP_CONTROLLER, HM_WCMP_PAGE_WMP_LAYOUTTRIGGER, HM_WCMP_PAGE_WMP_DRAWTRIGGER };
 	for ( int t = 0; t < 3; ++t ) {
-		if ( pUIRoot->m_pWMPFactory->getObj( s_aryId[ t ] ) )
+		const unsigned int uId = hm_wcmp_page_wmp_id( doc.pageIndex(), s_aryKind[ t ] );
+		if ( pUIRoot->m_pWMPFactory->getObj( uId ) )
 			continue;
 		hm_wcmp_wmp wmp;
-		wmp.m_uId = s_aryId[ t ];
+		wmp.m_uId = uId;
+		wmp.m_uPageIndex = doc.pageIndex();
 		wmp.m_szClsName = s_aryCls[ t ];
 		hm_wmp_loader_base* pWMPLoader = depot.getWMPLoader( wmp.m_szClsName );
 		if ( !pWMPLoader || !pWMPLoader->createWMP( wmp, pUIRoot ) )
@@ -574,8 +595,8 @@ bool HMLIB_API hm_wcmp_sync_viewport( hm_uiroot* pUIRoot ) {
 	if ( !pUIRoot || !pUIRoot->m_pCoordSysFactory )
 		return false;
 	coordinate_system_hwnd* pCoordSys = pUIRoot->m_pCoordSysFactory->getObj( HM_WCMP_CSID );
-	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pUIRoot );
-	if ( !pCoordSys || !pCoordSys->getHWnd() || !pDecoder || !pDecoder->m_pDoc )
+	hm_wcmp_program* pProgram = hm_wcmp_program::find( pUIRoot );
+	if ( !pCoordSys || !pCoordSys->getHWnd() || !pProgram )
 		return false;
 	HWND hWnd = pCoordSys->getHWnd();
 	RECT rc;
@@ -584,11 +605,26 @@ bool HMLIB_API hm_wcmp_sync_viewport( hm_uiroot* pUIRoot ) {
 	const double dblScale = hm_layout_scale();
 	if ( dblScale <= 0.0 )
 		return false;
-	return pDecoder->m_pDoc->setViewport( ( rc.right - rc.left ) / dblScale, ( rc.bottom - rc.top ) / dblScale, true );
+	const double dblW = ( rc.right - rc.left ) / dblScale, dblH = ( rc.bottom - rc.top ) / dblScale;
+	bool bChanged = false;   // the page in front's change is the answer
+	for ( size_t i = 0; i < pProgram->pageCount(); ++i ) {
+		hm_wcmp_program::Page* pPage = pProgram->at( (unsigned int)i );
+		if ( !pPage || !pPage->m_pDecoder || !pPage->m_pDecoder->m_pDoc )
+			continue;
+		const bool bPageChanged = pPage->m_pDecoder->m_pDoc->setViewport( dblW, dblH, true );
+		if ( pPage->m_uIndex == pProgram->currentIndex() )
+			bChanged = bPageChanged;
+	}
+	return bChanged;
 }
 
 bool HMLIB_API hm_wcmp_render( hm_uiroot* pUIRoot ) {
-	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pUIRoot );
+	hm_wcmp_program* pProgram = pUIRoot ? hm_wcmp_program::find( pUIRoot ) : NULL;
+	return pProgram ? hm_wcmp_render_at( pUIRoot, pProgram->currentIndex() ) : false;
+}
+
+bool HMLIB_API hm_wcmp_render_at( hm_uiroot* pUIRoot, unsigned int uPageIndex ) {
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder_at( pUIRoot, uPageIndex );
 	if ( !pDecoder || !pDecoder->m_pDoc || !pUIRoot )
 		return false;
 	hm_wcmp_sync_viewport( pUIRoot );   // whatever asked for it: laid out for the window the page has now
@@ -602,7 +638,7 @@ bool HMLIB_API hm_wcmp_render( hm_uiroot* pUIRoot ) {
 		return false;
 	// the root's decoder lays the tree out again and writes every rect ( only
 	// what moved notifies )
-	hm_keel_obj* pRootKeelObj = pUIRoot->m_pKeelObjFactory->getObj( HM_WCMP_KEELOBJID_BASE );
+	hm_keel_obj* pRootKeelObj = pUIRoot->m_pKeelObjFactory->getObj( pDecoder->m_pDoc->rootId() );
 	if ( pRootKeelObj && pRootKeelObj->getLayoutObj() )
 		pRootKeelObj->getLayoutObj()->calcPosition();
 	// something may have appeared, moved or vanished: the whole page again

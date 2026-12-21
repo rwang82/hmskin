@@ -117,7 +117,7 @@ static POINT _ClientPoint( CWPSTRUCT* pWP ) {
 	return pt;
 }
 
-hm_wmp_page::hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEventListener )
+hm_wmp_page::hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEventListener, unsigned int uPageIndex )
 : hm_wndmsgprocessor_i( pEventListener )
 , m_uDragView( 0 )
 , m_bDragging( false )
@@ -127,8 +127,10 @@ hm_wmp_page::hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEvent
 , m_uPressed( 0 )
 , m_uFocusedInput( 0 )
 , m_pUIRoot( pUIRoot )
+, m_uPageIndex( uPageIndex )
 , m_bRenderPending( false )
-, m_hWndRenderPending( NULL ) {}
+, m_hWndRenderPending( NULL )
+, m_bSyncDeliver( false ) {}
 //
 hm_wmp_page::~hm_wmp_page() {
 	_StopFling();
@@ -170,14 +172,32 @@ HWND hm_wmp_page::_PageWnd() {
 }
 //
 hm_css_node* hm_wmp_page::_Node( unsigned int uId ) {
-	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( m_pUIRoot );
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder_at( m_pUIRoot, m_uPageIndex );
 	return ( uId && pDecoder && pDecoder->m_pDoc ) ? pDecoder->m_pDoc->findNode( uId ) : NULL;
+}
+
+// the page goes behind another one: nothing of it is in flight any more
+void hm_wmp_page::deactivate() {
+	_StopFling();
+	if ( ::GetCapture() == _PageWnd() )
+		::ReleaseCapture();
+	m_bDragging = false;
+	m_uDragView = 0;
+	m_uPressed = 0;
+	m_aryDragSamples.clear();
+	// only the page in front may hold the focus: the blur is delivered now
+	m_bSyncDeliver = true;
+	_SetFocus( NULL );
+	m_bSyncDeliver = false;
+	m_bRenderPending = false;
 }
 //
 void hm_wmp_page::_OnPageRender( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
 {
+	if ( (unsigned int)pWP->wParam != m_uPageIndex )
+		return;   // another page's request: every controller sees the message, its page answers
 	m_bRenderPending = false;
-	hm_wcmp_render( m_pUIRoot );
+	hm_wcmp_render_at( m_pUIRoot, m_uPageIndex );
 	// the focused input may have left the tree, be hidden or disabled meanwhile
 	hm_css_node* pInput = _Node( m_uFocusedInput );
 	if ( pInput && ( !hm_wcmp_node_shown( pInput ) || pInput->m_bDisabled ) )
@@ -185,7 +205,7 @@ void hm_wmp_page::_OnPageRender( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink
 	if ( !pInput && m_uFocusedInput )
 		_SetFocus( NULL );
 	// the scroll-view numbers that left the tree take their throttle times with them
-	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( m_pUIRoot );
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder_at( m_pUIRoot, m_uPageIndex );
 	hm_wcmp_doc* pDoc = pDecoder ? pDecoder->m_pDoc : NULL;
 	if ( pDoc ) {
 		std::map< unsigned int, DWORD >::iterator it = m_mapLowerTick.begin();
@@ -213,7 +233,7 @@ void hm_wmp_page::_OnPageRender( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink
 //
 void hm_wmp_page::_Deliver( void* pEventData ) {
 	hm_page_event_data* pEvent = ( hm_page_event_data* )pEventData;
-	HWND hWnd = _PageWnd();
+	HWND hWnd = m_bSyncDeliver ? NULL : _PageWnd();   // deactivate's blur: not posted, the page is about to be invisible
 	if ( hWnd ) {
 		m_containerPending.push_back( pEvent );
 		if ( !::PostMessage( hWnd, HMWM_PAGE_EVENT, 0, (LPARAM)pEvent ) ) {
@@ -249,7 +269,7 @@ void hm_wmp_page::_OnLButtonDown( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 {
 	hm_css_node* pUnclipped = NULL;
 	POINT pt = _ClientPoint( pWP );
-	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, pt, &pUnclipped );
+	hm_css_node* pTarget = hm_wcmp_hit_test_at( m_pUIRoot, m_uPageIndex, pt, &pUnclipped );
 	_CutIfNoControl( pTarget, pUnclipped, pParamWndProc );
 	m_uPressed = pTarget ? pTarget->m_uId : 0;
 	// the press may drag the scroll-view it sits in; a fling in flight ends here
@@ -302,7 +322,7 @@ void hm_wmp_page::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_
 		return;
 	}
 	hm_css_node* pUnclipped = NULL;
-	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, pt, &pUnclipped );
+	hm_css_node* pTarget = hm_wcmp_hit_test_at( m_pUIRoot, m_uPageIndex, pt, &pUnclipped );
 	_CutIfScrolledOut( pTarget, pUnclipped, pParamWndProc );
 	hm_css_node* pPressed = _Node( m_uPressed );
 	m_uPressed = 0;
@@ -359,7 +379,7 @@ void hm_wmp_page::_OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_
 		return;
 	}
 	hm_css_node* pUnclipped = NULL;
-	hm_css_node* pTarget = hm_wcmp_hit_test( m_pUIRoot, pt, &pUnclipped );
+	hm_css_node* pTarget = hm_wcmp_hit_test_at( m_pUIRoot, m_uPageIndex, pt, &pUnclipped );
 	_CutIfNoControl( pTarget, pUnclipped, pParamWndProc );
 	if ( m_uPressed && !( pWP->wParam & MK_LBUTTON ) ) {
 		m_uPressed = 0;   // released outside the window: no tap left pending
@@ -449,7 +469,7 @@ void hm_wmp_page::_ScrollTo( hm_css_node* pView, double dblTop ) {
 	// the root's decoder writes the rects again ( only what moved notifies )
 	// - the layout itself did not change, so it does not run again: measuring
 	// every text costs far too much for a wheel notch; then the box is painted
-	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( m_pUIRoot );
+	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder_at( m_pUIRoot, m_uPageIndex );
 	if ( pDecoder )
 		pDecoder->applyScroll();
 	if ( pView->m_pUser ) {
@@ -609,14 +629,14 @@ void hm_wmp_page::requestRender() {
 	if ( m_bRenderPending && m_hWndRenderPending == hWnd )
 		return;
 	if ( !hWnd ) {
-		hm_wcmp_render( m_pUIRoot );   // no page window: nothing can be dispatching a mouse message
+		hm_wcmp_render_at( m_pUIRoot, m_uPageIndex );   // no page window: nothing can be dispatching a mouse message
 		return;
 	}
 	m_bRenderPending = true;
 	m_hWndRenderPending = hWnd;
-	if ( !::PostMessage( hWnd, HMWM_PAGE_RENDER, 0, 0 ) ) {
+	if ( !::PostMessage( hWnd, HMWM_PAGE_RENDER, (WPARAM)m_uPageIndex, 0 ) ) {   // which page asks: every controller sees the message
 		m_bRenderPending = false;
-		hm_wcmp_render( m_pUIRoot );
+		hm_wcmp_render_at( m_pUIRoot, m_uPageIndex );
 	}
 }
 //

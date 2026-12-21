@@ -23,17 +23,28 @@ class hm_uiroot;
 // as HMSKIN_EVENT_PAGE_INPUT - posted too ( WeChat delivers its events
 // asynchronously as well ), never inside the mouse message. and it follows the
 // window: when the page window gets another size the viewport changes ( every
-// rpx / vw / vh of the page ), which asks for a render the same way.
+// rpx / vw / vh of the page ), which asks for a render the same way. one
+// controller per page of the program ( doc/WCMP.md section 10 ): it answers
+// for its own page's document, and only while that page is in front ( a
+// page behind is invisible, so its keelobj chain sees no message )
 class HMLIB_API hm_wmp_page : public hm_wndmsgprocessor_i
 {
 public:
-	hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEventListener );
+	hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEventListener, unsigned int uPageIndex = 0 );
 	virtual ~hm_wmp_page();
 	DECLARE_MSGBIND()
 public:
+	unsigned int pageIndex() const { return m_uPageIndex; }
 	// posts ONE HMWM_PAGE_RENDER to the page window ( further requests
 	// merge into it ); without a window the render runs at once
 	void requestRender();
+	// the page goes behind another one ( hm_page_show ): its fling, press,
+	// drag and focus end here - the blur reaches the host at once, for a
+	// posted event would land on an invisible page and be lost
+	void deactivate();
+	// a render of this page ran without the posted message ( hm_page_show ):
+	// a request still pending is answered
+	void clearRenderPending() { m_bRenderPending = false; }
 	// what the user typed into the focused <input> ( the host brings it in,
 	// hm_page_input_text / hm_page_input_confirm ): shown at once, reported
 	// to the input's bindinput / bindconfirm. false = no input is focused
@@ -81,8 +92,10 @@ private:
 	unsigned int m_uPressed;                 // where the button went down ( its number ): a tap ends on the same element
 	unsigned int m_uFocusedInput;            // the <input> holding the keyboard focus ( its number, 0 = none )
 	hm_uiroot* m_pUIRoot;
+	unsigned int m_uPageIndex;               // the page's slot of the number space
 	bool m_bRenderPending;
 	HWND m_hWndRenderPending;    // the window the pending render was posted to
+	bool m_bSyncDeliver;         // _Deliver hands the event to the host now ( deactivate's blur )
 };
 
 #endif //__HM_WMP_PAGE_H__

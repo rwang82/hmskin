@@ -62,7 +62,8 @@ struct hm_wcmp_wmp {
 	const TCHAR* m_szClsName;
 	std::vector< hm_wcmp_district > m_districts;
 	bool m_bDisabled;                            // a control that starts disabled
-	hm_wcmp_wmp() : m_uId( 0 ), m_szClsName( NULL ), m_bDisabled( false ) {}
+	unsigned int m_uPageIndex;                   // the page's slot ( the page controller's, doc/WCMP.md section 10 )
+	hm_wcmp_wmp() : m_uId( 0 ), m_szClsName( NULL ), m_bDisabled( false ), m_uPageIndex( 0 ) {}
 };
 //
 class hm_wmp_loader_base {

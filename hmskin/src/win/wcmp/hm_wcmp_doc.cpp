@@ -270,7 +270,8 @@ struct _BindCtx {
 	std::vector< unsigned int >* m_pIdsGone;
 	const hm_js_value* m_pStandIn;
 	const hm_js_value* m_pTabBar;
-	_BindCtx() : m_pIdsGone( NULL ), m_pStandIn( NULL ), m_pTabBar( NULL ) {}
+	unsigned int* m_pNextLoopId;   // the page's loop-instance counter ( a scratch tree: a local one )
+	_BindCtx() : m_pIdsGone( NULL ), m_pStandIn( NULL ), m_pTabBar( NULL ), m_pNextLoopId( NULL ) {}
 };
 
 static const hm_js_value* _StandInFrame( unsigned int uStandIn, const _BindCtx& ctx ) {
@@ -330,13 +331,6 @@ static void _StandInNavBar( hm_js_value& frame, const hm_wcmp_device& dev ) {
 
 static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _BindCtx& ctx );
 
-// loop instances are numbered as they are cloned, never reused ( a page
-// skin is the only skin of its process )
-static unsigned int _NextLoopId() {
-	static unsigned int s_uNext = HM_WCMP_ID_LOOP_BASE;
-	return s_uNext++;
-}
-
 // an element the engine keeps a keelobj and a surface for
 static bool _HasEngineBox( const hm_css_node* pNode ) {
 	return !pNode->m_bTransparent && !pNode->m_bLoopTpl;
@@ -350,11 +344,13 @@ static void _ForgetIds( hm_css_node* pNode, _BindCtx& ctx ) {
 		_ForgetIds( pNode->m_containerChildren[ i ], ctx );
 }
 
-static void _AssignLoopIds( hm_css_node* pNode ) {
+// loop instances are numbered as they are cloned, never reused: out of the
+// page's own slot ( a scratch tree counts from the loop base )
+static void _AssignLoopIds( hm_css_node* pNode, _BindCtx& ctx ) {
 	if ( _HasEngineBox( pNode ) )
-		pNode->m_uId = _NextLoopId();
+		pNode->m_uId = ( *ctx.m_pNextLoopId )++;
 	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
-		_AssignLoopIds( pNode->m_containerChildren[ i ] );
+		_AssignLoopIds( pNode->m_containerChildren[ i ], ctx );
 }
 
 static hm_css_node::container_type::iterator _ChildPos( hm_css_node* pParent, hm_css_node* pKid ) {
@@ -402,7 +398,7 @@ static void _ExpandLoop( hm_css_node* pTpl, hm_wxss_scope& scope, _BindCtx& ctx 
 		pIns->m_bLoopIns = true;
 		pIns->m_bLoopTpl = false;
 		pIns->m_pParent = pTpl->m_pParent;
-		_AssignLoopIds( pIns );
+		_AssignLoopIds( pIns, ctx );
 		kids.insert( _ChildPos( pTpl->m_pParent, pTpl ), pIns );
 		ins.push_back( pIns );
 	}
@@ -688,8 +684,10 @@ bool HMLIB_API hm_wcmp_bind_tree( hm_css_node* pRoot, const hm_wxss_sheet* pShee
 	if ( !pRoot )
 		return false;
 	std::vector< unsigned int > idsGone;   // a scratch tree: nobody owns engine objects for it
+	unsigned int uNextLoopId = HM_WCMP_ID_LOOP_BASE;
 	_BindCtx ctx;
 	ctx.m_pIdsGone = &idsGone;
+	ctx.m_pNextLoopId = &uNextLoopId;
 	_RunBind( pRoot, pSheet, pData, dblDesignWidth, dblViewportH, pDevice, ctx );
 	return true;
 }
@@ -707,6 +705,10 @@ bool HMLIB_API hm_wcmp_node_shown( const hm_css_node* pNode ) {
 hm_wcmp_doc::hm_wcmp_doc()
 : m_pRoot( NULL )
 , m_nStaticIds( 0 )
+, m_uPageIndex( 0 )
+, m_uIdBase( HM_WCMP_KEELOBJID_BASE )
+, m_uLoopBase( HM_WCMP_ID_LOOP_BASE )
+, m_uNextLoopId( HM_WCMP_ID_LOOP_BASE )
 , m_dViewportW( HM_WCMP_WINDOW_W )
 , m_dViewportH( HM_WCMP_WINDOW_H )
 , m_bViewportFromWindow( false ) {
@@ -720,17 +722,24 @@ hm_wcmp_doc::~hm_wcmp_doc() {
 
 // the static elements are numbered once, in document order; loop instances
 // carry numbers of their own and never shift them
-static void _AssignStaticIds( hm_css_node* pNode, size_t& nCount ) {
+static void _AssignStaticIds( hm_css_node* pNode, unsigned int uIdBase, size_t& nCount ) {
 	if ( _HasEngineBox( pNode ) )
-		pNode->m_uId = HM_WCMP_KEELOBJID_BASE + (unsigned int)nCount++;
+		pNode->m_uId = uIdBase + (unsigned int)nCount++;
 	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
-		_AssignStaticIds( pNode->m_containerChildren[ i ], nCount );
+		_AssignStaticIds( pNode->m_containerChildren[ i ], uIdBase, nCount );
 }
 
-bool hm_wcmp_doc::load( const TCHAR* szPagePath ) {
+bool hm_wcmp_doc::load( const TCHAR* szPagePath, unsigned int uPageIndex ) {
 	hm_wxml_page page;
 	if ( !hm_wxml_load_page( szPagePath, page ) )
 		return false;
+	// the page's slot of the number space: every id it hands out sits in it
+	if ( uPageIndex >= HM_WCMP_MAX_PAGES )
+		return false;   // no slot left: a page beyond it would share another's numbers
+	m_uPageIndex = uPageIndex;
+	m_uIdBase = hm_wcmp_page_id_base( m_uPageIndex );
+	m_uLoopBase = hm_wcmp_page_loop_base( m_uPageIndex );
+	m_uNextLoopId = m_uLoopBase;
 	m_strPageDir = page.m_strPageDir;
 	m_strRoot = page.m_strRoot;
 	hm_wxss_parse( s_szBuiltinWxss, m_sheet, hm_wxss_origin( 0, true, true ) );   // the builtin styles are never gated
@@ -751,7 +760,7 @@ bool hm_wcmp_doc::load( const TCHAR* szPagePath ) {
 			pTabBar->m_uStandIn = HM_WCMP_STANDIN_TAB_BAR;
 	}
 	size_t nCount = 0;
-	_AssignStaticIds( m_pRoot, nCount );
+	_AssignStaticIds( m_pRoot, m_uIdBase, nCount );
 	m_nStaticIds = nCount;
 	bind();
 	return true;
@@ -761,6 +770,7 @@ void hm_wcmp_doc::bind() {
 	_BindCtx ctx;
 	ctx.m_pIdsGone = &m_idsGone;
 	ctx.m_pTabBar = &m_tabBarData;
+	ctx.m_pNextLoopId = &m_uNextLoopId;
 	_RunBind( m_pRoot, &m_sheet, &m_data, m_dViewportW, m_dViewportH, &m_device, ctx );
 	reindex();
 }
@@ -844,9 +854,9 @@ hm_css_node* hm_wcmp_doc::findNode( unsigned int uId ) const {
 }
 
 bool hm_wcmp_doc::isNodeId( unsigned int uId ) const {
-	if ( uId >= HM_WCMP_ID_LOOP_BASE )
-		return true;   // a loop instance's number
-	return ( uId >= HM_WCMP_KEELOBJID_BASE ) && ( uId - HM_WCMP_KEELOBJID_BASE < m_nStaticIds );
+	if ( uId >= m_uLoopBase && uId - m_uLoopBase < HM_WCMP_PAGE_SLOT )
+		return true;   // a loop instance's number, this page's
+	return ( uId >= m_uIdBase ) && ( uId - m_uIdBase < m_nStaticIds );   // another page's numbers are never this page's
 }
 
 void hm_wcmp_doc::takeGoneIds( std::vector< unsigned int >& ids ) {

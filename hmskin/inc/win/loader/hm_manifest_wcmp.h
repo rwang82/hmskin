@@ -7,17 +7,22 @@
 class hm_uiroot;
 class hm_wcmp_doc;
 //
-// a WeChat mini-program PAGE as the skin ( doc/WCMP.md ). the counterpart
+// a WeChat mini-program page as the skin ( doc/WCMP.md ). the counterpart
 // of hm_manifest_json: only the DOCUMENT - hm_wcmp_doc, the page as a css
 // tree with its stylesheet and its data. it knows no section: every loader
 // reads what its own section needs from the document in
 // load( hm_manifest_wcmp*, hm_uiroot* ); ids a page file does not carry are
-// derived, see hm_wcmp_ids.h.
+// derived, see hm_wcmp_ids.h. three entries ( doc/WCMP.md section 10 ): the
+// program's app.json - the entry page, pages[0], is built as page 0; a page
+// file - a one-page program; a page a program adds while it runs, by its slot.
 
 class hm_manifest_wcmp : public hm_manifest_base {
 public:
-	// the page file: read on the first visit
+	// a page file, or app.json: read on the first visit
 	hm_manifest_wcmp( const TCHAR* szManifestFilePath );
+	// a page the program adds while it runs: uPageIndex is its slot of the
+	// number space ( the caller booked it in the program )
+	hm_manifest_wcmp( const TCHAR* szPageFilePath, unsigned int uPageIndex );
 	// a document that is loaded already ( a page skin re-rendering ): the
 	// manifest BORROWS it, nothing is read and nothing is owned
 	explicit hm_manifest_wcmp( hm_wcmp_doc* pLoadedDoc );
@@ -36,11 +41,13 @@ public:
 	hm_wcmp_doc* detachDocument();
 
 private:
-	bool _prepare();
+	bool _prepare( hm_uiroot* pHMUIRoot );
 
 private:
 	std::basic_string< TCHAR > m_strPagePath;
 	bool m_bAvailable;
+	bool m_bProgram;    // app.json: the entry page is read on the first visit
+	unsigned int m_uPageIndex;
 	bool m_bPrepared;
 	bool m_bPreparedOk;
 	bool m_bBorrowed;   // the document is not this object's to delete or hand over

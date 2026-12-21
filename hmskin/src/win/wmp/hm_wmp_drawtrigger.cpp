@@ -87,6 +87,7 @@ void hm_wmp_drawtrigger::_OnPaint( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_si
 	hm_layout_obj* pLayoutObj = NULL;
 	HWND hWndCanvas;
 	RECT rcCanvas;
+	SIZE newSize;
 
 	pParamWndProc->m_flagEatMsg = EATMSGFLAG_DISABLE_OLD_WNDPROC | EATMSGFLAG_DISABLE_OTHER_MSGSINK | EATMSGFLAG_DISABLE_OTHER_MSGOBSRV;
 	pParamWndProc->m_bValidRes = true;
@@ -101,6 +102,11 @@ void hm_wmp_drawtrigger::_OnPaint( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_si
 	if ( (rcCanvas.left >= rcCanvas.right) || (rcCanvas.top >= rcCanvas.bottom) )
 		return;
 
+	// a page that was behind another through a resize never heard the size: its
+	// canvas catches up here ( no-op when it fits already )
+	newSize.cx = rcCanvas.right - rcCanvas.left;
+	newSize.cy = rcCanvas.bottom - rcCanvas.top;
+	m_hmCanvas.updateMemBitmapSize( newSize );
 	hPaintDC = ::BeginPaint( pWP->hwnd, &ps );
 	// dirty-rect optimization: the OS already computed the update region
 	// ( ps.rcPaint ) - cull the drawtree walk to intersecting keelobjs and

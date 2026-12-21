@@ -36,6 +36,9 @@
 #include "win\wmp\hm_wmp_page.h"
 #include "win\loader\hm_wcmp_ids.h"
 #include "win\loader\hm_wcmp_runtime.h"
+#include "win\loader\hm_wcmp_program.h"
+#include "win\loader\hm_manifest_loader.h"
+#include "win\loader\hm_manifest_wcmp.h"
 #include "win\wcmp\hm_wcmp_doc.h"
 #include <vector>
 #include "win\hook_system\hm_hs_apihook.h"
@@ -152,6 +155,7 @@ bool hm_lib_startup( hm_startup_param* pParam, const TCHAR* szResFilePath, hm_ui
 	pHMUIRootNew->m_cfg.m_uPageWndPropId = pParam->m_uPageWndPropId;
 	g_dblLayoutScale = pHMUIRootNew->m_cfg.m_dblLayoutScale;
 
+	hm_wcmp_program::release( pHMUIRootNew );   // the program of a session is new ( doc/WCMP.md section 10 )
 	if ( !ParseUIManifest( szResFilePath, pHMUIRootNew ) )
 		return false;
 
@@ -215,6 +219,8 @@ void hm_lib_shutdown( hm_uiroot* pHMUIRoot )
 	// A/B perf counters outlast everything else ( plain statics, no engine
 	// state ) - dump first thing so even a crashy teardown never eats them.
 	hm_perf_dump();
+	// the program's page table points at decoders that die with the tree
+	hm_wcmp_program::release( pHMUIRoot );
 
 	// a popup that outlived its modal pump must not outlive the engine.
 	if ( hm_tpm_destroy_live_popup( pHMUIRoot ) )
@@ -496,6 +502,17 @@ HMLIB_API bool hm_wcmp_query_node( hm_uiroot* pHMUIRoot, const TCHAR* szClass, i
 //////////////////////////////////////////////////////////////////////////
 // page skins, step 3 ( doc/WCMP.md ): the data. a JSON object whose keys may
 // be data paths ( "parkingList[0].price" ), merged the setData way
+// the controller of the page in slot uPageIndex, or of the page in front (
+// doc/WCMP.md section 10 ): every page-skin API without a page names that one
+static hm_wmp_page* _PageController( hm_uiroot* pHMUIRoot, unsigned int uPageIndex ) {
+	return pHMUIRoot ? dynamic_cast< hm_wmp_page* >( pHMUIRoot->m_pWMPFactory->getObj( hm_wcmp_page_wmp_id( uPageIndex, HM_WCMP_PAGE_WMP_CONTROLLER ) ) ) : NULL;
+}
+
+static hm_wmp_page* _CurrentController( hm_uiroot* pHMUIRoot ) {
+	hm_wcmp_program* pProgram = pHMUIRoot ? hm_wcmp_program::find( pHMUIRoot ) : NULL;
+	return pProgram ? _PageController( pHMUIRoot, pProgram->currentIndex() ) : NULL;
+}
+
 HMLIB_API bool hm_page_set_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson ) {
 	if ( !pHMUIRoot || !szJson )
 		return false;
@@ -506,19 +523,113 @@ HMLIB_API bool hm_page_set_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson ) {
 		return false;
 	// only the data changed: the render itself runs from a posted message,
 	// never inside a mouse message ( a handler may call this synchronously )
-	hm_wmp_page* pPage = dynamic_cast< hm_wmp_page* >( pHMUIRoot->m_pWMPFactory->getObj( HM_WCMP_WMPID_PAGE ) );
+	hm_wmp_page* pPage = _CurrentController( pHMUIRoot );
 	if ( pPage )
 		pPage->requestRender();
 	return true;
 }
 
+//////////////////////////////////////////////////////////////////////////
+// page skins, section 10 ( doc/WCMP.md ): the program's pages. a page that was
+// not built yet goes through the first-load chain in the next free slot of the
+// number space, hidden until it is in front; the page in front goes behind it
+struct _PageIdScan {
+	unsigned int m_uPageIndex;
+	std::vector< unsigned int > m_ids;
+};
+
+static void __cdecl _OnPageKeelObjOfPage( hm_keel_obj* pKeelObj, void* pParam ) {
+	_PageIdScan* pScan = ( _PageIdScan* )pParam;
+	if ( hm_wcmp_page_owns_id( pScan->m_uPageIndex, pKeelObj->getId() ) )
+		pScan->m_ids.push_back( pKeelObj->getId() );
+}
+
+// a page whose first load failed halfway: the engine objects built so far go
+static void _ReleasePage( hm_uiroot* pHMUIRoot, unsigned int uPageIndex ) {
+	_PageIdScan scan;
+	scan.m_uPageIndex = uPageIndex;
+	pHMUIRoot->m_pKeelObjFactory->enumObjs( _OnPageKeelObjOfPage, &scan );
+	for ( size_t i = 0; i < scan.m_ids.size(); ++i ) {
+		pHMUIRoot->m_pKeelObjFactory->destroyObj( scan.m_ids[ i ] );
+		pHMUIRoot->m_pWMPFactory->destroyObj( hm_wcmp_surface_id( scan.m_ids[ i ] ) );
+	}
+	for ( int k = 0; k < 3; ++k )
+		pHMUIRoot->m_pWMPFactory->destroyObj( hm_wcmp_page_wmp_id( uPageIndex, k ) );
+}
+
+static hm_keel_obj* _PageRoot( hm_uiroot* pHMUIRoot, hm_wcmp_program::Page* pPage ) {
+	return ( pPage && pPage->m_pDecoder && pPage->m_pDecoder->m_pDoc )
+	       ? pHMUIRoot->m_pKeelObjFactory->getObj( pPage->m_pDecoder->m_pDoc->rootId() ) : NULL;
+}
+
+HMLIB_API bool hm_page_show( hm_uiroot* pHMUIRoot, const TCHAR* szPagePath ) {
+	if ( !pHMUIRoot || !szPagePath )
+		return false;
+	hm_wcmp_program& program = hm_wcmp_program::of( pHMUIRoot );
+	const hm_wxss_string strPath = hm_wcmp_program::normalize( szPagePath );
+	hm_wcmp_program::Page* pPage = program.find( strPath );
+	if ( !pPage ) {
+		unsigned int uIndex = 0;
+		if ( !program.add( strPath, uIndex ) )
+			return false;   // alive already, or the program is full
+		hm_manifest_wcmp page( program.pageFile( strPath ).c_str(), uIndex );
+		hm_manifest_loader loaders( NULL );
+		if ( !loaders.load( &page, pHMUIRoot ) ) {
+			_ReleasePage( pHMUIRoot, uIndex );
+			program.removeLast();
+			return false;   // no such page file, or its objects could not be built
+		}
+		pPage = program.at( uIndex );
+	}
+	hm_keel_obj* pRoot = _PageRoot( pHMUIRoot, pPage );
+	if ( !pRoot )
+		return false;
+	const unsigned int uIndex = pPage->m_uIndex;
+	if ( uIndex != program.currentIndex() ) {
+		// the page in front goes behind: nothing of it is in flight any more
+		hm_wcmp_program::Page* pOld = program.current();
+		hm_wmp_page* pOldCtl = pOld ? _PageController( pHMUIRoot, pOld->m_uIndex ) : NULL;
+		if ( pOldCtl )
+			pOldCtl->deactivate();
+		hm_keel_obj* pOldRoot = _PageRoot( pHMUIRoot, pOld );
+		if ( pOldRoot )
+			pOldRoot->setVisible( FALSE );
+		program.setCurrent( uIndex );
+		pRoot->setVisible( TRUE );
+	}
+	// laid out and painted now: a page that slept through a resize has stale
+	// units, and one just built has never been laid out for this window
+	hm_wcmp_sync_viewport( pHMUIRoot );
+	hm_wcmp_render_at( pHMUIRoot, uIndex );
+	hm_wmp_page* pCtl = _PageController( pHMUIRoot, uIndex );
+	if ( pCtl )
+		pCtl->clearRenderPending();   // a request it posted while behind is answered
+	return true;
+}
+
+HMLIB_API bool hm_page_set_data_at( hm_uiroot* pHMUIRoot, const TCHAR* szPagePath, const TCHAR* szJson ) {
+	if ( !pHMUIRoot || !szPagePath || !szJson )
+		return false;
+	hm_wcmp_program* pProgram = hm_wcmp_program::find( pHMUIRoot );
+	hm_wcmp_program::Page* pPage = pProgram ? pProgram->find( hm_wcmp_program::normalize( szPagePath ) ) : NULL;
+	if ( !pPage || !pPage->m_pDecoder || !pPage->m_pDecoder->m_pDoc )
+		return false;
+	if ( !pPage->m_pDecoder->m_pDoc->setData( szJson, NULL ) )
+		return false;
+	// in front: the posted render; behind: the request waits for hm_page_show
+	hm_wmp_page* pCtl = _PageController( pHMUIRoot, pPage->m_uIndex );
+	if ( pCtl )
+		pCtl->requestRender();
+	return true;
+}
+
 HMLIB_API bool hm_page_input_text( hm_uiroot* pHMUIRoot, const TCHAR* szValue ) {
-	hm_wmp_page* pPage = pHMUIRoot ? dynamic_cast< hm_wmp_page* >( pHMUIRoot->m_pWMPFactory->getObj( HM_WCMP_WMPID_PAGE ) ) : NULL;
+	hm_wmp_page* pPage = _CurrentController( pHMUIRoot );
 	return pPage ? pPage->inputText( szValue, false ) : false;
 }
 
 HMLIB_API bool hm_page_input_confirm( hm_uiroot* pHMUIRoot, const TCHAR* szValue ) {
-	hm_wmp_page* pPage = pHMUIRoot ? dynamic_cast< hm_wmp_page* >( pHMUIRoot->m_pWMPFactory->getObj( HM_WCMP_WMPID_PAGE ) ) : NULL;
+	hm_wmp_page* pPage = _CurrentController( pHMUIRoot );
 	return pPage ? pPage->inputText( szValue, true ) : false;
 }
 
@@ -528,15 +639,21 @@ HMLIB_API bool hm_page_input_confirm( hm_uiroot* pHMUIRoot, const TCHAR* szValue
 HMLIB_API bool hm_page_set_device( hm_uiroot* pHMUIRoot, const TCHAR* szJson ) {
 	if ( !pHMUIRoot )
 		return false;
-	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder( pHMUIRoot );
-	if ( !pDecoder || !pDecoder->m_pDoc )
+	hm_wcmp_program* pProgram = hm_wcmp_program::find( pHMUIRoot );
+	if ( !pProgram || pProgram->pageCount() == 0 )
 		return false;
-	if ( !pDecoder->m_pDoc->setDevice( szJson, NULL ) )
-		return false;
-	hm_wmp_page* pPage = dynamic_cast< hm_wmp_page* >( pHMUIRoot->m_pWMPFactory->getObj( HM_WCMP_WMPID_PAGE ) );
-	if ( pPage )
-		pPage->requestRender();
-	return true;
+	bool bOk = true;   // the device is the program's: every alive page takes it
+	for ( size_t i = 0; i < pProgram->pageCount(); ++i ) {
+		hm_wcmp_program::Page* pPage = pProgram->at( (unsigned int)i );
+		if ( !pPage || !pPage->m_pDecoder || !pPage->m_pDecoder->m_pDoc )
+			continue;
+		if ( !pPage->m_pDecoder->m_pDoc->setDevice( szJson, NULL ) )
+			bOk = false;
+		hm_wmp_page* pCtl = _PageController( pHMUIRoot, pPage->m_uIndex );
+		if ( pCtl )
+			pCtl->requestRender();
+	}
+	return bOk;
 }
 
 // page skins, step 4-3 ( doc/WCMP.md 8.7 ): the custom tab bar's data, what
@@ -550,7 +667,7 @@ HMLIB_API bool hm_page_set_tab_bar_data( hm_uiroot* pHMUIRoot, const TCHAR* szJs
 		return false;
 	if ( !pDecoder->m_pDoc->setTabBarData( szJson, NULL ) )
 		return false;
-	hm_wmp_page* pPage = dynamic_cast< hm_wmp_page* >( pHMUIRoot->m_pWMPFactory->getObj( HM_WCMP_WMPID_PAGE ) );
+	hm_wmp_page* pPage = _CurrentController( pHMUIRoot );
 	if ( pPage )
 		pPage->requestRender();
 	return true;

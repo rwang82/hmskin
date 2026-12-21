@@ -2313,9 +2313,40 @@ int wmain( int argc, wchar_t** argv ) {
 		       "loopcase a number loops that many times ( the item is the index ), an object over its key-value pairs" );
 	}
 
+	// ---- a program's pages ( doc/WCMP.md section 10 ): every page's numbers sit in its own slot of the
+	// number space - page 0 keeps the plain base, another page's statics and loop instances never meet it,
+	// and a document answers only for its own numbers ( one page's orphan scan leaves another's alone )
+	{
+		printf( "pagecase: begin\n" );
+		hm_wcmp_doc a, b, c;
+		const bool bLoad = a.load( L"wcmp\\pages\\mine\\mine.wxml", 0 ) && b.load( L"wcmp\\pages\\mine\\mine.wxml", 3 )
+		                   && !c.load( L"wcmp\\pages\\mine\\mine.wxml", HM_WCMP_MAX_PAGES );   // no slot left: refused, never shared
+		hm_wxss_string strErr;
+		const bool bData = a.setData( L"{ \"menuList\": [ 1, 2 ] }", &strErr ) && b.setData( L"{ \"menuList\": [ 1, 2 ] }", &strErr );
+		a.bind();
+		b.bind();
+		unsigned int uLoopA = 0, uLoopB = 0;
+		for ( size_t i = 0; i < a.getNodeCount() && !uLoopA; ++i )
+			uLoopA = ( a.getNode( i )->m_bLoopIns && a.getNode( i )->m_uId ) ? a.getNode( i )->m_uId : 0;
+		for ( size_t i = 0; i < b.getNodeCount() && !uLoopB; ++i )
+			uLoopB = ( b.getNode( i )->m_bLoopIns && b.getNode( i )->m_uId ) ? b.getNode( i )->m_uId : 0;
+		const bool bRoots = bLoad && a.getRoot() && b.getRoot() && a.rootId() == HM_WCMP_KEELOBJID_BASE && a.getRoot()->m_uId == a.rootId()
+		                    && b.rootId() == HM_WCMP_KEELOBJID_BASE + 3u * HM_WCMP_PAGE_SLOT && b.getRoot()->m_uId == b.rootId()
+		                    && a.pageIndex() == 0 && b.pageIndex() == 3;
+		const bool bLoop = bData && uLoopA >= HM_WCMP_ID_LOOP_BASE && uLoopA < HM_WCMP_ID_LOOP_BASE + HM_WCMP_PAGE_SLOT
+		                   && uLoopB >= HM_WCMP_ID_LOOP_BASE + 3u * HM_WCMP_PAGE_SLOT && uLoopB < HM_WCMP_ID_LOOP_BASE + 4u * HM_WCMP_PAGE_SLOT;
+		const bool bOwn = bLoop && a.isNodeId( a.rootId() ) && a.isNodeId( uLoopA ) && !a.isNodeId( b.rootId() ) && !a.isNodeId( uLoopB )
+		                  && b.isNodeId( b.rootId() ) && b.isNodeId( uLoopB ) && !b.isNodeId( a.rootId() ) && !b.isNodeId( uLoopA );
+		printf( "      roots %u / %u, loop ids %08x / %08x, data %d\n", a.rootId(), b.rootId(), uLoopA, uLoopB, (int)bData );
+		CHECK( bRoots && bLoop, "pagecase two pages' numbers: page 0 at the plain base ( the root 1000 ), page 3 at base + 3 slots; loop instances count inside the page's own loop slot; a page beyond the 16th is refused" );
+		CHECK( bOwn, "pagecase isNodeId answers for the page's own statics and loop instances only - another page's numbers are never its ( the orphan scan spares them )" );
+	}
+
 	// ---- a page as the skin: the ordinary startup path ( parking by default;
-	// "--page <path>" loads another page - the gate runs the button page too ) ----
-	const TCHAR* szPage = _T( "wcmp\\pages\\parking\\parking.wxml" );
+	// "--page <path>" loads another page - the gate runs the button page too;
+	// "--program" starts the program on wcmp\app.json, whose entry page is parking ) ----
+	const bool bProgram = ( argc >= 2 && wcscmp( argv[ 1 ], L"--program" ) == 0 );
+	const TCHAR* szPage = bProgram ? _T( "wcmp\\app.json" ) : _T( "wcmp\\pages\\parking\\parking.wxml" );
 	if ( argc >= 3 && wcscmp( argv[ 1 ], L"--page" ) == 0 )
 		szPage = argv[ 2 ];
 	// "--device-first <name>": the host names the device BEFORE the page has a
@@ -4126,6 +4157,146 @@ int wmain( int argc, wchar_t** argv ) {
 	CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_parking.png" ) ),
 	       "wcmpcase page painted to wcmp_parking.png" );
 	}   // not the button page
+
+	// ---- the program ( doc/WCMP.md section 10 ): "--program" started on wcmp\app.json, the entry
+	// page ( pages[0] ) is parking - the parking gate above ran on it as on any startup. now what
+	// the host does on switchTab: hm_page_show builds the page on its first use and brings it to
+	// the front; the page behind keeps its data, its scroll and its objects, paints nothing and
+	// takes no pointer; each page's tab bar is its own
+	if ( bProgram ) {
+		printf( "programcase: begin\n" );
+		const unsigned int uIdMine = HM_WCMP_KEELOBJID_BASE + HM_WCMP_PAGE_SLOT;
+		hm_get_keelobj( pRoot, HM_WCMP_KEELOBJID_BASE, &pKeelObjRoot );
+		hm_keel_obj* pRootMine = NULL;
+		const bool bNotBuiltYet = !hm_get_keelobj( pRoot, uIdMine, &pRootMine ) || !pRootMine;
+		// parking's state before the switch: the full sample ( the gate above left a filtered
+		// list that fits ), its list at the top, then one notch down; the filter bar's place
+		RECT rcCard, rcFilter, rcUser, rcTab, rcText, rcItem, rcEmpty;
+		POINT ptList = { _px( W / 2.0 ), _px( H / 2.0 ) };
+		std::wstring strParking;
+		if ( _read_utf8_file( L"wcmp\\pages\\parking\\parking.sample.json", strParking ) )
+			hm_page_set_data( pRoot, strParking.c_str() );
+		hm_page_set_data( pRoot, L"{ \"activeType\": 0 }" );
+		_pump( hWnd );
+		for ( int i = 0; i < 12; ++i )
+			_wheel( hWnd, ptList, WHEEL_DELTA );
+		_pump( hWnd );
+		const int nTopP0 = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard ) ? rcCard.top : -1;
+		_wheel( hWnd, ptList, -WHEEL_DELTA );
+		_pump( hWnd );
+		const int nTopP1 = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard ) ? rcCard.top : -1;
+		const bool bFilter = hm_wcmp_query_rect( pRoot, _T( "filter-item" ), 0, &rcFilter ) != NULL;
+		const POINT ptFilter = _center( rcFilter );
+		const int nFontsP0 = _count_page_fonts();
+		hm_layoutdecoder_css* pDec0 = hm_wcmp_page_decoder_at( pRoot, 0 );
+		const bool bEntry = bNotBuiltYet && pDec0 && pDec0->m_pDoc && pDec0->m_pDoc->rootId() == HM_WCMP_KEELOBJID_BASE
+		                    && pKeelObjRoot && pKeelObjRoot->isVisible() && nTopP0 != nTopP1;   // the list scrolled: parking is live
+		// the switch, then what the host does in the page's onShow: its data, its bar's highlight
+		std::wstring strMine;
+		const bool bHaveMine = _read_utf8_file( L"wcmp\\pages\\mine\\mine.sample.json", strMine );
+		const bool bShown = hm_page_show( pRoot, L"/pages/mine/mine" );
+		if ( bHaveMine )
+			hm_page_set_data( pRoot, strMine.c_str() );
+		hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 4 }" );
+		_pump( hWnd );
+		const bool bMineRoot = hm_get_keelobj( pRoot, uIdMine, &pRootMine ) && pRootMine != NULL;
+		const bool bSwitched = bShown && bHaveMine && bMineRoot && !pKeelObjRoot->isVisible() && pRootMine->isVisible();
+		int nPainted = -1;
+		{
+			_Dib dib( hWnd, pKeelObjRoot );
+			if ( dib.m_bOk ) {
+				nPainted = 0;
+				for ( int y = 0; y < dib.m_cy; ++y ) for ( int x = 0; x < dib.m_cx; ++x ) {
+					if ( dib.At( x, y ) != RGB( 255, 0, 255 ) )
+						++nPainted;
+				}
+			}
+		}
+		CHECK( bEntry, "programcase app.json starts the program: the entry page ( pages[0] ) is the page in front, its numbers at the plain base, its list scrolls" );
+		CHECK( bSwitched && nPainted == 0, "programcase hm_page_show builds a page on its first use and brings it to the front: the entry page's root is invisible and its subtree paints nothing ( 0 pixels )" );
+		// the front page is mine, with the mine gate's numbers
+		COLORREF clr = 0;
+		const bool bMineRects = hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcUser ) && hm_wcmp_query_rect( pRoot, _T( "tab-bar" ), 0, &rcTab );
+		const bool bMinePixels = bMineRects && _pixel_at( hWnd, pRootMine, rcUser.left + 1, ( rcUser.top + rcUser.bottom ) / 2, clr )
+		                         && _near( clr, RGB( 240, 251, 245 ), 12 );
+		CHECK( bMineRects && _qr2( rcUser, 16, 56, 344, 100 ) && _qr2( rcTab, 0, 618, 376, 50 ) && bMinePixels,
+		       "programcase the front page answers the queries and the pixels: mine's card (16,56) 344x100 with its border, its tab bar at the bottom" );
+		// the pointer reaches the front page only; the bar's highlight is this page's own
+		int nRed = 0, nGreen4 = 0, nSat = 0, nGreen0 = 0;
+		if ( bMineRects && hm_wcmp_query_rect( pRoot, _T( "tabbar_text" ), 4, &rcText ) )
+			_count_hues( hWnd, pRootMine, rcText, nRed, nGreen4, nSat );
+		if ( bMineRects && hm_wcmp_query_rect( pRoot, _T( "tabbar_text" ), 0, &rcText ) )
+			_count_hues( hWnd, pRootMine, rcText, nRed, nGreen0, nSat );
+		const int nMarkA = listener.m_nPageEvent;
+		_click_pt( hWnd, ptFilter );   // where the hidden page's filter bar is
+		const int nMarkB = listener.m_nPageEvent;
+		_click_pt( hWnd, _center( rcUser ) );   // mine's card
+		const bool bHits = bFilter && bMineRects && _count_handlers( listener, nMarkA, L"onTypeChange" ) == 0
+		                   && _count_handlers( listener, nMarkB, L"onEditProfile" ) == 1;
+				CHECK( bHits, "programcase a tap reaches the page in front only: where the hidden page's filter bar is nothing answers, mine's card reports its tap" );
+		CHECK( nGreen4 >= 10 && nGreen0 <= 2, "programcase the tab bar's data is the front page's own: mine's bar shows the fifth item green, the first grey" );
+		// the pages keep their own state: mine scrolls; mine re-renders release nothing of parking's
+		const int nKeelobjs = _count_keelobjs( pRoot ), nFontsM0 = _count_page_fonts();
+		const int nTopM0 = hm_wcmp_query_rect( pRoot, _T( "menu-item" ), 0, &rcItem ) ? rcItem.top : -1;
+		_wheel( hWnd, ptList, -WHEEL_DELTA );
+		_pump( hWnd );
+		const int nTopM1 = hm_wcmp_query_rect( pRoot, _T( "menu-item" ), 0, &rcItem ) ? rcItem.top : -1;
+		hm_page_set_data( pRoot, L"{ \"isLoggedIn\": true }" );
+		_pump( hWnd );
+		hm_page_set_data( pRoot, L"{ \"isLoggedIn\": true }" );
+		_pump( hWnd );
+		const bool bNoOrphans = _count_keelobjs( pRoot ) == nKeelobjs;
+		hm_page_show( pRoot, L"pages/parking/parking" );
+		hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 0 }" );
+		_pump( hWnd );
+		const int nTopP2 = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard ) ? rcCard.top : -1;
+		const int nFontsP2 = _count_page_fonts();
+		int nGreenP0 = 0, nGreenP4 = 0;
+		if ( hm_wcmp_query_rect( pRoot, _T( "tabbar_text" ), 0, &rcText ) )
+			_count_hues( hWnd, pKeelObjRoot, rcText, nRed, nGreenP0, nSat );
+		if ( hm_wcmp_query_rect( pRoot, _T( "tabbar_text" ), 4, &rcText ) )
+			_count_hues( hWnd, pKeelObjRoot, rcText, nRed, nGreenP4, nSat );
+		const int nMarkC = listener.m_nPageEvent;
+		_click_pt( hWnd, ptFilter );
+		hm_page_show( pRoot, L"/pages/mine/mine" );
+		_pump( hWnd );
+		const int nTopM2 = hm_wcmp_query_rect( pRoot, _T( "menu-item" ), 0, &rcItem ) ? rcItem.top : -1;
+		const int nFontsM2 = _count_page_fonts();
+		printf( "      parking card top %d -> %d -> %d, mine item top %d -> %d -> %d, keelobjs %d, fonts parking %d -> %d, mine %d -> %d\n",
+		        nTopP0, nTopP1, nTopP2, nTopM0, nTopM1, nTopM2, nKeelobjs, nFontsP0, nFontsP2, nFontsM0, nFontsM2 );
+		CHECK( bNoOrphans && nTopP1 != nTopP0 && nTopP2 == nTopP1 && nTopM1 != nTopM0 && nTopM2 == nTopM1,
+		       "programcase pages keep their own state: back on parking its list is where it was left ( not where mine's went ), mine's is still scrolled; re-renders of one page release nothing of the other" );
+		CHECK( _count_handlers( listener, nMarkC, L"onTypeChange" ) == 1 && nGreenP0 >= 10 && nGreenP4 == 0,
+		       "programcase back on parking its filter answers again and its own bar shows the first item green, the fifth grey - the bars are the pages'" );
+		CHECK( nFontsP2 >= nFontsP0 && nFontsM2 >= nFontsM0, "programcase the pages' fonts survive each other's renders ( the prune is the program's )" );
+		// the data of a page behind
+		hm_page_set_data_at( pRoot, L"pages/parking/parking", L"{ \"parkingList\": [] }" );
+		const bool bFrontKept = hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcUser ) != NULL;
+		hm_page_show( pRoot, L"pages/parking/parking" );
+		_pump( hWnd );
+		const bool bEmptied = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcCard ) == false
+		                      && hm_wcmp_query_rect( pRoot, _T( "empty-state" ), 0, &rcEmpty ) != NULL;
+		CHECK( bFrontKept && bEmptied, "programcase hm_page_set_data_at changes a page behind without touching the front one; shown next, the page has the new data ( parking's empty state )" );
+		// a page whose file is not there
+		hm_page_show( pRoot, L"/pages/mine/mine" );
+		_pump( hWnd );
+		const int nKeelobjs3 = _count_keelobjs( pRoot );
+		const bool bMissing = hm_page_show( pRoot, L"pages/index/index" ) == false
+		                      && hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcUser ) && pRootMine && pRootMine->isVisible()
+		                      && _count_keelobjs( pRoot ) == nKeelobjs3;
+		CHECK( bMissing, "programcase hm_page_show of a page whose file is not there: false, nothing built, the front page unchanged" );
+		// the tree dump names both roots; the picture for the eye
+		const unsigned int nDump = hm_keelobj_dump_tree( pRoot, hWnd, L"wcmp_program_tree.json" );
+		std::wstring strDump;
+		int nRoots = -1;
+		if ( _read_utf8_file( L"wcmp_program_tree.json", strDump ) ) {
+			nRoots = 0;
+			for ( size_t q = strDump.find( L"\"parentId\": -1" ); q != std::wstring::npos; q = strDump.find( L"\"parentId\": -1", q + 1 ) )
+				++nRoots;
+		}
+		CHECK( nDump == (unsigned int)_count_keelobjs( pRoot ) && nRoots == 2, "programcase the tree dump lists every keelobj with two roots - the two pages" );
+		CHECK( _save_png( hWnd, pRootMine, _T( "wcmp_program_mine.png" ) ), "programcase mine in front painted to wcmp_program_mine.png" );
+	}
 
 	CHECK( hm_wndpropid_disconnect( pRoot, hWnd, 258 ) == true, "wcmpcase disconnect" );
 	::DestroyWindow( hWnd );

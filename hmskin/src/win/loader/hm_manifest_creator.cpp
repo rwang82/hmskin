@@ -20,8 +20,8 @@
 hm_manifest_base* CreateManifestData( const TCHAR* szManifestFilePath ) {
 	CHECK_MANIFEST_BEGIN();
 
+	CHECK_MANIFEST_FORMAT( hm_manifest_wcmp )   // first: a mini program's app.json is JSON too
 	CHECK_MANIFEST_FORMAT( hm_manifest_json )
-	CHECK_MANIFEST_FORMAT( hm_manifest_wcmp )
 	
 	CHECK_MANIFEST_END();
 }

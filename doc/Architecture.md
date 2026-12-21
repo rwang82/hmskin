@@ -52,7 +52,7 @@
 │  │ hm_event_defs.h（17 个事件,全部 observer 总线 id,p1/p2 逐条注释）                        │   │
 │  │ hmskin_event_listener_base（宿主事件监听面）                       │   │
 │  └────────────────────────────────────────────────────────────────────┘   │
-│  公共 API: hmskin.h 24 函数正门（宿主只说 manifest id,不碰引擎内部）      │
+│  公共 API: hmskin.h 32 函数正门（宿主只说 manifest id,不碰引擎内部）      │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -60,6 +60,8 @@
 
 ```
 宿主: hm_lib_startup( &param(实例/监听器/DPI), "demo.hm.manifest", &pRoot )
+  （页面皮肤: 清单是一个 .wxml = 单页程序, 或小程序的 app.json = 程序, 入口页 pages[0];
+   运行期 hm_page_show 按需建页、常驻——doc/WCMP.md §10）
   ├─ 单会话守卫（第二次 startup 拒绝）
   ├─ new hm_uiroot → 工厂/表 + hm_uicfg 就位（m_cfg.m_dblLayoutScale 按 DPI 定标；
   │   m_pEventListener 仅供 WMP 装载期注入,uiroot 自身不调用）  hm_uiroot.cpp:12
@@ -414,6 +416,7 @@ align、margin/padding/box-sizing、relative、scroll-view 内容 extent），�
 - **`<image mode>`（路线图 ②，2026-12-20）**：`HM_CSS_IMG_MODE` + `hm_css_node::m_eImgMode / m_dImgW / m_dImgH`；`hm_wcmp_sync_pics` 建图后把 `fetchSize` 的固有尺寸写进节点（布局之前）；`_ApplyDefaults` 对 widthFix / heightFix 留开一个边，`_Intrinsic` 的 `_IsLeaf` 分支按比例算它（比例未知 → 组件默认 240 / 320），`_CrossDefinite` 把它当确定值；画法 = `hm_wcmp_imgfit_of( mode )` → showobj 的 `m_bgfit`（aspectFit = contain、aspectFill = cover 都居中，九个裁剪 = auto + 百分比位置，其余拉伸），走背景图那条绘制链。详见 doc/WCMP.md §9.2。
 - **border / linear-gradient / 结构伪类（路线图 ③，2026-12-20，接 mine 页带出的三个缺口）**：`hm_css_border`（四边宽 / 色 / 样式，`hm_css_style::m_border`；简写任意顺序、1~4 值铺开、单边与 longhand、`var()`；dashed / dotted 先按 solid 画）——**布局只改一处**：`_Padding` 把边框宽折进内边距（内容盒 = 边框盒 − 边框 − 内边距，content-box / border-box / 百分比全都自动对），文字层的内缩含边框宽；画是独立 uires `hm_rs_uires_border`（语义是描边不是填充；drawtool `draw( hDC, rc, nWidths[4], colour, radius )`：无圆角四条矩形、四边等宽的圆角环 = 内缩 w/2 的圆角路径 + `Pen` + `DrawPath` 抗锯齿；单边边框遇圆角先按矩形画）。`hm_css_gradient`（角度 deg + 停 `[色, 位置 %]`；`background` / `background-image: linear-gradient(..)`，`to` 关键字、未写位置均分）→ uires `hm_rs_uires_gradient`（drawtool `draw( hDC, rc, gradient, radius )`：GDI+ `LinearGradientBrush` 两端点按 CSS 公式（过中心、长 |W sin θ| + |H cos θ|）+ `SetInterpolationColors`；画在背景色之上、背景图之下）。选择器加 `:first-child / :last-child / :nth-child( an+b ) / :nth-last-child`（compound 带 nth 字段，特异性同 class；序号 = 父元素**渲染中的**子元素里的位置——跳过 wx:for 模板和 wx:if 隐藏的，`<block>` 透明，`display: none` 算）。顺带：app.json `"style": "v2"` → 内置样式表再解析一段 v2 按钮（`font-size 17 / bold / line-height 1.41 / padding 8px 24px`）；文字层按 css 行高留半行距（`line-height` 大于字体自身行高时上下各加 ( 行高 − 字高 ) / 2，`<input>` 的居中不加）。**box-sizing 的默认值仍是 content-box**（实测纠正过一次，见 doc/WCMP.md §9.3）。顺带：页面皮肤里盖在别的元素底下的控件不再被鼠标「穿过」——`hm_wmp_page` 命中测试后目标不在 `<button>` 里就把消息切给后面的 keelobj（`DISABLE_OTHER_MSGOBSRV`），`hm_wmp_button` 对页面皮肤改为失效自己的矩形经绘制树重画、不再 `GetDC` 直画窗口（JSON 皮肤不变）。详见 doc/WCMP.md §9.3。
 
+- **程序 + 多页常驻（§10，2026-12-20）**：`hm_lib_startup` 可以吃小程序的 `app.json`（`CreateManifestData` 先探 wcmp：`.wxml` = 单页程序、有 `pages` 数组的 `.json` = 程序清单；入口页 = `pages[0]`）；`hm_wcmp_program`（`loader/hm_wcmp_program.*`，每 uiroot 一个 static 表，shutdown 释放）持 app.json 信息与常驻页表 `{ 规范化路径, 页号, 解码器 }`；节点号按页分段（`1000 + (p<<24) + n`，循环实例 `0x40000000 + (p<<24) + 计数`，页级三件 WMP p=0 仍 2000~2002、p≥1 = `0x0F000000 + 16(p−1) + kind`，`isNodeId` 只认本页——否则一页的孤儿扫描会放掉另一页的循环实例）；`hm_page_show( root, path )`：未知页走首建链（`hm_manifest_wcmp( file, p )` + `hm_manifest_loader(NULL).load()`，根的可见性来自程序对象 → 建出来就是隐藏的）、旧页控制器 `deactivate()`（停滑行 / 清按下拖动 / ReleaseCapture / 同步投递 blur / 清 pending）、旧根 `setVisible(FALSE)`、新根 `TRUE`、`sync_viewport` + `render_at`；页面根各自是 keelobj 树的根（多根，隐藏的整棵不画不收消息），各带自己的 drawtrigger / layouttrigger / 控制器（drawtrigger 画时自适配画布）；`HMWM_PAGE_RENDER` 的 wParam 带页号，控制器只应答自己的；字体 / emoji 的 used 集合按页分桶，prune 是程序级的；`hm_page_set_data` / `set_tab_bar_data` / 查询 / 输入 = 前台页，`hm_page_set_data_at` = 后台页，`hm_page_set_device` = 全部页。**立场：机制在引擎（按需建、常驻、显示 / 隐藏、每页自己的数据 / 事件 / 状态），策略在宿主（switchTab 只是页面事件）**；非 tab 页的栈另立。
 - **设备（④-1，2026-12-13）**：`hm_wcmp_device`——宿主经 `hm_page_set_device( root, json )` 交的 JSON（platform / statusBarHeight / safeArea / menuButton / safeAreaInsets，逻辑 px），存在文档里，不传 = 桌面默认档。`env( safe-area-inset-* )` 经 `hm_wxss_ctx` 的四边取值（`hm_wxss_compute*` 的 ctx 重载）。组件脚本不跑——**脚本替身**：`_SpawnComponent` 按组件标记读到的数据名判定是哪个组件（WeUI navigation-bar），bind 时按设备算出它的 attached() 会 set 的四个值，作为该组件子树最内层的作用域帧（props 之外）。微信的胶囊（客户端自己的菜单 / 关闭按钮）**不画**：它只以「导航栏右边让多少位」存在——手机有、桌面没有（标题居中）。顺带：盒子不窄于自己的内边距（CSS 规则，主轴 / 侧轴）。
 - **圆角 `border-radius`（2026-12-13）**：`hm_css_style::m_radius[4]`（CSS 1~4 个值的铺法，px / rpx 成逻辑 px、`%` 留到画的时候）→ `hm_wcmp_showobj::m_radius` → uires 的 `setRadius()`。`hm_box_radius`（`paint_system/hm_ps_drawtool_i.h`）由矩形在画的时候解析（`hm_ps_roundrect.*`：缩放、百分比、相邻半径之和超边长时同比缩小）。GDI+：颜色 `FillPath`（抗锯齿）、整图 `TextureBrush` + `FillPath`；drawtool 接口的两个圆角重载带默认实现（GDI 后端照旧画矩形，JSON 皮肤不变）。`overflow: hidden`（任一轴）或滚动容器的 keelobj：`setClipChildren( TRUE )` + `setClipRadius()`——子元素裁到圆角（GDI 区域，按矩形缓存）；命中测试同步。详见 doc/WCMP.md §8.2。
 - **视口（④-2a，2026-12-13）**：`hm_wcmp_doc` 带视口（逻辑 px；窗口没有尺寸之前 = 设备档案的窗口尺寸，否则 375×667），`bind()` 用它换算 rpx / vw / vh。`hm_wcmp_sync_viewport()` 读页面窗口的客户区，`hm_wcmp_render()` 开头先调它；`hm_wmp_page` 绑 `WM_SIZE` / `WM_WINDOWPOSCHANGED`，视口变了才 `requestRender()`（仍是「只从投递的消息重渲染」）。页面建的原始字体有登记，重渲染末尾把没人用的释放；DirectWrite 的 TextFormat 缓存有上限。两个 drawtrigger 的 `_OnSize` 失效整个客户区（见 §3.5）。详见 doc/WCMP.md §8.3。
@@ -445,7 +448,7 @@ align、margin/padding/box-sizing、relative、scroll-view 内容 extent），�
 - RegEvts 数值 = hm_event_defs 的 (HM_EVENT_BEGIN+N) 值（如 6=DRAWSELF, 11=KEELOBJ_POSCHANGED）
 - 几何键一律素名（`AvatarLen`/`WheelStep`…）,整份 manifest 都是 96 基准,由 loader 咽喉点缩放
 
-## 6. 公共 API 正门（hmskin.h,24 函数）
+## 6. 公共 API 正门（hmskin.h,32 函数）
 
 ```
 会话:     hm_lib_startup / hm_lib_shutdown / hm_wndpropid_connect / disconnect
@@ -456,6 +459,9 @@ align、margin/padding/box-sizing、relative、scroll-view 内容 extent），�
 消息列表: hm_msgout_append_text / append_item(宿主条目类) / append_image(路径|HBITMAP)
           / hm_msgout_clear / hm_msgout_get_scroll_top
 渲染:     hm_set_drawtool_all / hm_lib_warm_render(首绘预热) / hm_layout_scale(转发)
+页面皮肤: hm_page_set_data / set_data_at(后台页) / hm_page_show(程序的页: 按需建、常驻、切到前台)
+          / hm_page_input_text / input_confirm / hm_page_set_device / hm_page_set_tab_bar_data
+          / hm_wcmp_query_rect / hm_wcmp_query_node   （doc/WCMP.md §6 ~ §10）
 ```
 
 高级面（过渡形态）: getWMP 指针配置流（setValRange 等）、invlog 诊断——  

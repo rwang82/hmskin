@@ -190,6 +190,18 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 
+rem the program ( doc/WCMP.md 10 ): startup on wcmp\app.json, the entry page, then
+rem hm_page_show building the mine page and bringing it to the front - the page
+rem behind keeps its state, paints nothing, takes no pointer
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --program > ..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
 rem the parking page on the devices the host names BEFORE the page has a
 rem window ( step 4: the first frame already follows the device )
 pushd "%OUTDIR%"

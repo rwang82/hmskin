@@ -1392,5 +1392,5 @@ hm_wndmsgprocessor_i* hm_wmp_page_loader::_createWMP( const Json::Value& valWMP,
 }
 
 hm_wndmsgprocessor_i* hm_wmp_page_loader::_createWMP( const hm_wcmp_wmp& wmp, hm_uiroot* pHMUIRoot ) {
-	return pHMUIRoot->m_pWMPFactory->createObj< hm_wmp_page, hm_uiroot*, hmskin_event_listener_base* >( wmp.m_uId, pHMUIRoot, pHMUIRoot->m_pEventListener );
+	return pHMUIRoot->m_pWMPFactory->createObj< hm_wmp_page, hm_uiroot*, hmskin_event_listener_base*, unsigned int >( wmp.m_uId, pHMUIRoot, pHMUIRoot->m_pEventListener, wmp.m_uPageIndex );
 }

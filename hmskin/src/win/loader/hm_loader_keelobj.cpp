@@ -2,6 +2,7 @@
 #include "win\loader\hm_loader_keelobj.h"
 #include "win\loader\hm_manifest_wcmp.h"
 #include "win\loader\hm_wcmp_ids.h"
+#include "win\loader\hm_wcmp_program.h"
 #include "win\wcmp\hm_wcmp_doc.h"
 #include "win\loader\hm_wcmp_runtime.h"
 #include "win\wmp\hm_wmp_display.h"
@@ -215,7 +216,11 @@ BOOL hm_loader_keelobj::_CreateLayoutObj( hm_uiroot* pHMUIRoot, hm_css_node* pNo
 
 // the page root's decoder: ONE css decoder lays the whole tree out. it owns
 // the document from here - the manifest dies as soon as the load returned
-BOOL hm_loader_keelobj::_CreateLayoutDecoderCSS( hm_manifest_wcmp* pManifestData, hm_layout_obj* pLayoutOutObj, hm_layoutdecoder_i** ppLayoutDecoder ) {
+// the page root's decoder: ONE css decoder per page lays its whole tree out.
+// it owns the document from here - the manifest dies as soon as the load
+// returned - and the program knows it as the page's ( doc/WCMP.md section 10 )
+BOOL hm_loader_keelobj::_CreateLayoutDecoderCSS( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot, hm_layout_obj* pLayoutOutObj,
+                                                 hm_layoutdecoder_i** ppLayoutDecoder ) {
 	if ( !pManifestData || !pLayoutOutObj || !ppLayoutDecoder )
 		return FALSE;
 	hm_layoutdecoder_css* pLayoutDecoderNew = new hm_layoutdecoder_css( pLayoutOutObj );
@@ -225,6 +230,11 @@ BOOL hm_loader_keelobj::_CreateLayoutDecoderCSS( hm_manifest_wcmp* pManifestData
 	if ( !pLayoutDecoderNew->m_pDoc ) {
 		assert( FALSE );
 		return FALSE;
+	}
+	if ( pHMUIRoot ) {
+		hm_wcmp_program::Page* pPage = hm_wcmp_program::of( pHMUIRoot ).at( pLayoutDecoderNew->m_pDoc->pageIndex() );
+		if ( pPage )
+			pPage->m_pDecoder = pLayoutDecoderNew;
 	}
 	//
 	fpkDelLayoutDecoder.Cancel();
@@ -259,12 +269,14 @@ BOOL hm_loader_keelobj::_CreatePageKeelObj( hm_uiroot* pHMUIRoot, hm_css_node* p
 
 // the keelobj a page element's hangs under: that of the nearest box above it
 // in the document - except a fixed element's: it lies against the viewport,
-// so it is the page root's own ( off any scroll-view's clip, painted last )
-static hm_keel_obj* _WantedKeelObjParent( hm_uiroot* pHMUIRoot, hm_css_node* pNode ) {
-	if ( pNode->m_uId == HM_WCMP_KEELOBJID_BASE )
-		return NULL;   // the page root has nobody above it
+// so it is its page's root ( off any scroll-view's clip, painted last ). a
+// page root has nobody above it: the pages are the roots of the tree, the one
+// in front visible ( doc/WCMP.md section 10 )
+static hm_keel_obj* _WantedKeelObjParent( hm_uiroot* pHMUIRoot, hm_css_node* pNode, hm_wcmp_doc* pDoc ) {
+	if ( pNode == pDoc->getRoot() )
+		return NULL;
 	if ( pNode->m_style.m_ePosition == HM_CSS_POSITION_FIXED )
-		return pHMUIRoot->m_pKeelObjFactory->getObj( HM_WCMP_KEELOBJID_BASE );
+		return pHMUIRoot->m_pKeelObjFactory->getObj( pDoc->rootId() );
 	for ( hm_css_node* pUp = pNode->m_pParent; pUp; pUp = pUp->m_pParent ) {
 		if ( pUp->m_uId )
 			return pHMUIRoot->m_pKeelObjFactory->getObj( pUp->m_uId );
@@ -296,7 +308,7 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 		if ( !pNode->m_uId )
 			continue;
 		hm_keel_obj* pNewKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( pNode->m_uId );
-		hm_keel_obj* pParentKeelObj = _WantedKeelObjParent( pHMUIRoot, pNode );
+		hm_keel_obj* pParentKeelObj = _WantedKeelObjParent( pHMUIRoot, pNode, pDoc );
 		const bool bFixed = ( pParentKeelObj != NULL && pNode->m_style.m_ePosition == HM_CSS_POSITION_FIXED );
 		if ( !pNewKeelObj ) {
 			if ( !_CreatePageKeelObj( pHMUIRoot, pNode, pParentKeelObj, &pNewKeelObj ) )
@@ -304,7 +316,7 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 			// its surface WMP: the wmp loader's, it runs before this one
 			hm_wcmp_attach_surface( pHMUIRoot, pNewKeelObj, pNode->m_uId );
 			// whatever joins the page root directly lands behind the fixed ones
-			if ( bFixed || pParentKeelObj == pHMUIRoot->m_pKeelObjFactory->getObj( HM_WCMP_KEELOBJID_BASE ) )
+			if ( bFixed || pParentKeelObj == pHMUIRoot->m_pKeelObjFactory->getObj( pDoc->rootId() ) )
 				bReorderFixed = true;
 		} else if ( pParentKeelObj != pNewKeelObj->getParent() ) {
 			pNewKeelObj->setParent( pParentKeelObj );   // the data turned it fixed, or back
@@ -313,7 +325,14 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 		}
 		if ( bFixed )
 			fixedObjs.push_back( pNewKeelObj );
-		pNewKeelObj->setVisible( ( hm_wcmp_node_shown( pNode ) && !pNode->m_bNoPaint ) ? TRUE : FALSE );   // css opacity 0 / visibility hidden: not painted, the layout kept
+		if ( pNode == pDoc->getRoot() ) {
+			// a page root shows what the program says: the page in front, or one behind it
+			// ( css visibility is its elements' matter )
+			hm_wcmp_program* pProgram = hm_wcmp_program::find( pHMUIRoot );
+			pNewKeelObj->setVisible( ( !pProgram || pProgram->currentIndex() == pDoc->pageIndex() ) ? TRUE : FALSE );
+		} else {
+			pNewKeelObj->setVisible( ( hm_wcmp_node_shown( pNode ) && !pNode->m_bNoPaint ) ? TRUE : FALSE );   // css opacity 0 / visibility hidden: not painted, the layout kept
+		}
 		// a scroll-view is a viewport ( scroll-y may be bound ); so is any box
 		// that hides its overflow - and then its children stop at its corners too
 		const bool bClip = pNode->m_bScrollY || pNode->m_style.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN
@@ -326,18 +345,18 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 			hm_layout_obj* pLayOutObj = pNewKeelObj->getLayoutObj();
 			hm_layoutdecoder_i* pLayOutDecoder = NULL;
 			if ( pLayOutObj && !pLayOutObj->hasLayoutDecoder() ) {
-				if ( !_CreateLayoutDecoderCSS( pManifestData, pLayOutObj, &pLayOutDecoder ) )
+				if ( !_CreateLayoutDecoderCSS( pManifestData, pHMUIRoot, pLayOutObj, &pLayOutDecoder ) )
 					HM_LOADER_FAIL( false );
 				pLayOutObj->setLayoutDecoder( pLayOutDecoder );
-				_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_LAYOUTTRIGGER, true );
-				_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_DRAWTRIGGER, true );
-				_AttachWMP( pHMUIRoot, pNewKeelObj, HM_WCMP_WMPID_PAGE, true );
+				_AttachWMP( pHMUIRoot, pNewKeelObj, hm_wcmp_page_wmp_id( pDoc->pageIndex(), HM_WCMP_PAGE_WMP_LAYOUTTRIGGER ), true );
+				_AttachWMP( pHMUIRoot, pNewKeelObj, hm_wcmp_page_wmp_id( pDoc->pageIndex(), HM_WCMP_PAGE_WMP_DRAWTRIGGER ), true );
+				_AttachWMP( pHMUIRoot, pNewKeelObj, hm_wcmp_page_wmp_id( pDoc->pageIndex(), HM_WCMP_PAGE_WMP_CONTROLLER ), true );
 			}
 		}
 	}
 	if ( bReorderFixed ) {
 		// off and on again: setParent alone does not move a child to the end
-		hm_keel_obj* pRootKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( HM_WCMP_KEELOBJID_BASE );
+		hm_keel_obj* pRootKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( pDoc->rootId() );
 		for ( size_t i = 0; i < fixedObjs.size(); ++i ) {
 			fixedObjs[ i ]->setParent( NULL );
 			fixedObjs[ i ]->setParent( pRootKeelObj );

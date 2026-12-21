@@ -25,8 +25,14 @@ public:
 	~hm_wcmp_doc();
 
 	// reads the page ( wxml + wxss -> the tree, bound without data ). false =
-	// the page's own wxml cannot be read
-	bool load( const TCHAR* szPagePath );
+	// the page's own wxml cannot be read. uPageIndex: the page's slot of the
+	// number space ( doc/WCMP.md section 10 ) - the entry page is 0
+	bool load( const TCHAR* szPagePath, unsigned int uPageIndex = 0 );
+	// where this page's numbers start ( the page root's keelobj id ) and which page it is
+	unsigned int rootId() const { return m_uIdBase; }
+	unsigned int pageIndex() const { return m_uPageIndex; }
+	// the next number of a loop instance cloned into this page ( never reused )
+	unsigned int nextLoopId() { return m_uNextLoopId++; }
 
 	// one render pass over the whole tree ( see the class comment )
 	void bind();
@@ -86,6 +92,10 @@ private:
 	std::map< unsigned int, hm_css_node* > m_mapIds;
 	std::vector< unsigned int > m_idsGone;
 	size_t m_nStaticIds;
+	unsigned int m_uPageIndex;             // the page's slot of the number space
+	unsigned int m_uIdBase;                // HM_WCMP_KEELOBJID_BASE + the slot: the page root's own number
+	unsigned int m_uLoopBase;              // HM_WCMP_ID_LOOP_BASE + the slot
+	unsigned int m_uNextLoopId;            // the next loop instance's number
 	hm_wxss_string m_strPageDir;           // trailing separator
 	hm_wxss_string m_strRoot;              // the directory holding app.json
 	double m_dViewportW;

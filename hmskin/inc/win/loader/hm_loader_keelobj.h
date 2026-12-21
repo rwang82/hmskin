@@ -32,7 +32,7 @@ private:
 	// alone and takes the document over from the manifest ( it has no
 	// Json::Value to read, so it is not in the DecoderType chain above )
 	BOOL _CreateLayoutObj( hm_uiroot* pHMUIRoot, hm_css_node* pNode, hm_layout_obj** ppLayoutObj );
-	BOOL _CreateLayoutDecoderCSS( hm_manifest_wcmp* pManifestData, hm_layout_obj* pLayoutOutObj, hm_layoutdecoder_i** ppLayoutDecoder );
+	BOOL _CreateLayoutDecoderCSS( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot, hm_layout_obj* pLayoutOutObj, hm_layoutdecoder_i** ppLayoutDecoder );
 	BOOL _CreatePageKeelObj( hm_uiroot* pHMUIRoot, hm_css_node* pNode, hm_keel_obj* pParentKeelObj, hm_keel_obj** ppKeelObj );
 
 	//

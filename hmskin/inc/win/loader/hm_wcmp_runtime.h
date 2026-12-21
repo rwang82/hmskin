@@ -45,16 +45,23 @@ bool HMLIB_API hm_wcmp_attach_surface( hm_uiroot* pUIRoot, hm_keel_obj* pKeelObj
 // shows only what lies inside its own box. a fixed box lies on top of
 // everything and is never cut by a scroll-view: asked first. ppUnclipped (
 // optional ) gets the deepest box ignoring that, i.e. the one a scroll hides
-// there. NULL = none
+// there. NULL = none. asked of the page in front ( doc/WCMP.md section 10 ),
+// or of the page in slot uPageIndex
 HMLIB_API hm_css_node* hm_wcmp_hit_test( hm_uiroot* pUIRoot, const POINT& ptClient, hm_css_node** ppUnclipped = NULL );
-// the page root's decoder: the one holding the document ( NULL = no page )
+HMLIB_API hm_css_node* hm_wcmp_hit_test_at( hm_uiroot* pUIRoot, unsigned int uPageIndex, const POINT& ptClient,
+                                            hm_css_node** ppUnclipped = NULL );
+// the page root's decoder: the one holding the document - the page in front's,
+// or the one in slot uPageIndex ( NULL = no such page )
 HMLIB_API hm_layoutdecoder_css* hm_wcmp_page_decoder( hm_uiroot* pUIRoot );
+HMLIB_API hm_layoutdecoder_css* hm_wcmp_page_decoder_at( hm_uiroot* pUIRoot, unsigned int uPageIndex );
 // the page window tells its size ( client px -> logical ): the viewport every
-// rpx / vw / vh of the page resolves against. true = it changed ( the styles
-// are stale until the next bind ); false = no page window, a minimized one, or
-// the size the page already has
+// rpx / vw / vh of every alive page resolves against. true = the page in
+// front's changed ( its styles are stale until the next bind ); false = no
+// page window, a minimized one, or the size it already has
 bool HMLIB_API hm_wcmp_sync_viewport( hm_uiroot* pUIRoot );
-// a re-render: bind, resources, visibility, surfaces, the layout, the repaint
+// a re-render of the page in front, or of the page in slot uPageIndex: bind,
+// resources, visibility, surfaces, the layout, the repaint
 bool HMLIB_API hm_wcmp_render( hm_uiroot* pUIRoot );
+bool HMLIB_API hm_wcmp_render_at( hm_uiroot* pUIRoot, unsigned int uPageIndex );
 
 #endif //__HM_WCMP_RUNTIME_H__

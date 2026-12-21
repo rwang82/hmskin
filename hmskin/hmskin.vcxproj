@@ -392,6 +392,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClCompile Include="src\win\loader\hm_manifest_json.cpp" />
     <ClCompile Include="src\win\loader\hm_manifest_loader.cpp" />
     <ClCompile Include="src\win\loader\hm_manifest_wcmp.cpp" />
+    <ClCompile Include="src\win\loader\hm_wcmp_program.cpp" />
     <ClCompile Include="src\win\loader\hm_wcmp_ids.cpp" />
     <ClCompile Include="src\win\keelobjs\hm_keelobj_canvas.cpp" />
   </ItemGroup>
@@ -499,6 +500,7 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
     <ClInclude Include="inc\win\loader\hm_manifest_json.h" />
     <ClInclude Include="inc\win\loader\hm_manifest_loader.h" />
     <ClInclude Include="inc\win\loader\hm_manifest_wcmp.h" />
+    <ClInclude Include="inc\win\loader\hm_wcmp_program.h" />
     <ClInclude Include="inc\win\loader\hm_wcmp_ids.h" />
     <ClInclude Include="inc\win\keelobjs\hm_keelobj_canvas.h" />
   </ItemGroup>
