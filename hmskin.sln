@@ -7,6 +7,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "demo", "demo\demo.vcxproj",
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "hmskin", "hmskin\hmskin.vcxproj", "{EFEEC9CA-33FB-4949-97AB-0320F7075C15}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "demo_wcmp", "demo_wcmp\demo_wcmp.vcxproj", "{2C7E5C70-3639-435F-87AC-859A1DE91ABE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Win32 = Debug|Win32
@@ -41,6 +43,18 @@ Global
 		{EFEEC9CA-33FB-4949-97AB-0320F7075C15}.Debug|ARM64.Build.0 = Debug|ARM64
 		{EFEEC9CA-33FB-4949-97AB-0320F7075C15}.Release|ARM64.ActiveCfg = Release|ARM64
 		{EFEEC9CA-33FB-4949-97AB-0320F7075C15}.Release|ARM64.Build.0 = Release|ARM64
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Debug|Win32.ActiveCfg = Debug|Win32
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Debug|Win32.Build.0 = Debug|Win32
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Release|Win32.ActiveCfg = Release|Win32
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Release|Win32.Build.0 = Release|Win32
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Debug|x64.ActiveCfg = Debug|x64
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Debug|x64.Build.0 = Debug|x64
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Release|x64.ActiveCfg = Release|x64
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Release|x64.Build.0 = Release|x64
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Debug|ARM64.Build.0 = Debug|ARM64
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Release|ARM64.ActiveCfg = Release|ARM64
+		{2C7E5C70-3639-435F-87AC-859A1DE91ABE}.Release|ARM64.Build.0 = Release|ARM64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

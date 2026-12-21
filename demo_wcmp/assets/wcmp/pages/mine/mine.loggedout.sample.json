@@ -1,0 +1,14 @@
+{
+  "isLoggedIn": false,
+  "userInfo": { "avatar": "", "nick": "未登录", "mobile": "", "avatarError": false },
+  "menuList": [
+    { "id": "my_favorite", "title": "我的收藏", "icon": "", "path": "/pages/my-favorite/my-favorite", "show_arrow": true },
+    { "id": "my_parking", "title": "我的车位", "icon": "", "path": "/pages/my-parking/my-parking", "show_arrow": true },
+    { "id": "my_market", "title": "我的集市", "icon": "", "path": "/pages/my-market/my-market", "show_arrow": true }
+  ],
+  "settingList": [
+    { "id": "settings", "title": "设置", "icon": "", "path": "/pages/settings/settings", "show_arrow": true },
+    { "id": "feedback", "title": "意见反馈", "icon": "", "path": "/pages/feedback/feedback", "show_arrow": true },
+    { "id": "about", "title": "关于", "icon": "", "path": "/pages/about/about", "show_arrow": true }
+  ]
+}

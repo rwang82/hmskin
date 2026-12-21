@@ -1,0 +1,52 @@
+demo_wcmp - 用微信小程序工程当窗口的皮肤
+==========================================
+
+这个工程只做一件事：用最短的初始化代码教宿主怎么把一个小程序工程接到自己的窗口上。
+没有测试代码，全部宿主代码在 main.cpp（约 250 行，分五步，每步有注释）。
+设计文档：doc/WCMP.md（§6 事件、§10 程序与页面）；API 说明：hmskin/inc/hmskin.h。
+
+assets\wcmp 是小程序本身（和微信开发者工具里的工程一模一样，构建时拷到 exe 旁）：
+  app.json                      程序：有哪几页、哪几页是 tab 页（tabBar.custom = 开发者自绘的栏）
+  app.wxss                      全局样式
+  custom-tab-bar\               开发者写的自定义 tab bar（一个组件）
+  components\navigation-bar\   导航栏组件
+  pages\parking, pages\mine    lllclient 的两个真实页面（wxml / wxss / json + .sample.json 数据）
+  pages\market, pages\community 占位页（「待开发…」，路线图 ⑤ / ⑨ 接真页面时替换文件即可）
+  image\                        用到的图片
+引擎直接读 wxml / wxss，不生成任何中间代码。
+
+运行：ARM64\Release\demo_wcmp.exe（或双击 tools\demo_wcmp.cmd）。
+
+五步（main.cpp 里的五段）
+------------------------
+1. 启动：hm_lib_startup( &param, L"wcmp\\app.json", &pRoot )
+   清单是程序的 app.json；入口页 = pages[0]（微信规则），在这里建好。
+   144 = 150%：页面里所有长度是逻辑 px，引擎按比例放大。
+2. 开窗：CreateWindow（375×667 逻辑 × 比例）→ hm_wndpropid_connect( pRoot, hWnd, 258 )
+   → hm_lib_warm_render → ShowWindow。258 是启动参数里指定的「页面窗口」id。
+3. 数据：hm_page_set_data( pRoot, "<页>.sample.json" 的内容 )   （= Page 的 data / setData，页面自己重渲染）
+   hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 0 }" )  （= getTabBar().setData，tab 页 onShow 里做的事）
+   窗口存在之前调，首帧就带着数据和高亮。
+4. 事件（监听器只接两种）：
+   HMSKIN_EVENT_PAGE_EVENT：页面上每个被触发的处理函数名 + 该元素的 dataset（JSON）。
+     switchTab  → hm_page_show( pRoot, dataset 里的 path )：第一次到的页在这里建，之后只是切到前台
+                  （tab 页常驻：数据、滚动位置、焦点都在）；然后像 onShow 一样交 selected 和数据。
+     onTypeChange → 宿主按类型挑出列表，hm_page_set_data 交回去（= setData），页面自己重渲染。
+     其它处理函数 → 这里只 OutputDebugString；宿主自己的页面跳转写在这一点。
+   HMSKIN_EVENT_PAGE_INPUT：<input> 得到 / 失去焦点。输入由宿主提供：把一个无边框 EDIT 挪到
+     输入框的矩形上（字体 = 通知里的字号 × 比例，底色 = 页面在它下面画的颜色），
+     打字经 hm_page_input_text 喂回（触发 bindinput），回车 hm_page_input_confirm（bindconfirm）。
+5. 退出：窗口销毁后 hm_lib_shutdown( pRoot )。
+
+微信概念 ↔ 宿主 API
+-------------------
+  Page( { data } ) / this.setData( {...} )     hm_page_set_data( pRoot, json )
+  另一个不在前台的页的 setData                   hm_page_set_data_at( pRoot, "pages/x/x", json )
+  wx.switchTab( { url } )                       hm_page_show( pRoot, "pages/x/x" )（"/pages/x/x" 也行）
+  this.getTabBar().setData( { selected } )      hm_page_set_tab_bar_data( pRoot, json )
+  bindtap="onXxx"                               HMSKIN_EVENT_PAGE_EVENT（处理函数名 + dataset，策略在宿主）
+  <input> 的输入                                HMSKIN_EVENT_PAGE_INPUT + hm_page_input_text / hm_page_input_confirm
+  wx.getWindowInfo / 设备信息                   hm_page_set_device( pRoot, json )（不传 = 桌面默认档）
+  查页面里某个元素的位置                          hm_wcmp_query_rect( pRoot, L"class", n, &rc )
+  页面常驻（tab 页切回状态都在）                  引擎默认：一次 hm_page_show 建页，之后只切前台
+  页面栈（navigateTo / back）、app.js、生命周期   宿主策略，引擎不做（doc/WCMP.md §10）

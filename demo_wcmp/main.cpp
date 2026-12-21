@@ -1,0 +1,311 @@
+// demo_wcmp - a WeChat mini-program PROJECT as the skin of a window.
+//
+// everything a host writes is in this file, in five steps:
+//   1. startup     - the program's app.json is the manifest; pages[0] is the entry page
+//   2. the window  - connected to the skin, its first frame painted before it shows
+//   3. the data    - what Page( { data } ) holds, and the custom tab bar's highlight
+//   4. the events  - the page's handlers are the host's: switchTab shows another page,
+//                    a filter tap is answered with data, an <input>'s typing is the host's
+//   5. shutdown
+// the pages are the mini program itself ( assets\wcmp, copied next to the exe at build
+// time ): app.json, app.wxss, custom-tab-bar\, components\navigation-bar\, pages\.
+// the engine reads wxml / wxss as they are - nothing is generated ( doc/WCMP.md ).
+
+#include "stdafx.h"
+#include "hmskin.h"
+#include "hmskin_event_listener_base.h"
+#include "hmskin_event_defs.h"
+#include "win\wcmp\hm_wxss_expr.h"   // hm_js_value: the host's copy of a page's list
+#include <string>
+#include <algorithm>
+
+static const TCHAR* s_szProgram = _T( "wcmp\\app.json" );   // the skin: the mini program
+static const unsigned int s_uPageWndPropId = 258;           // the window the page skin binds to
+
+// a UTF-8 text file as TCHAR text ( a sample's JSON )
+static bool _ReadTextFile( const TCHAR* szPath, std::wstring& strOut ) {
+	FILE* fp = _tfopen( szPath, _T( "rb" ) );
+	if ( !fp )
+		return false;
+	std::string strBytes;
+	char szBuf[ 4096 ];
+	size_t n;
+	while ( ( n = fread( szBuf, 1, sizeof( szBuf ), fp ) ) > 0 )
+		strBytes.append( szBuf, n );
+	fclose( fp );
+	if ( strBytes.compare( 0, 3, "\xef\xbb\xbf" ) == 0 )
+		strBytes.erase( 0, 3 );   // the byte order mark
+	int nWide = ::MultiByteToWideChar( CP_UTF8, 0, strBytes.c_str(), (int)strBytes.size(), NULL, 0 );
+	if ( nWide <= 0 )
+		return false;
+	strOut.resize( nWide );
+	::MultiByteToWideChar( CP_UTF8, 0, strBytes.c_str(), (int)strBytes.size(), &strOut[ 0 ], nWide );
+	return true;
+}
+
+// a number / a string out of a dataset's JSON: small flat objects as the engine
+// prints them, { "index": 1, "path": "/pages/market/market" } without the spaces
+static int _JsonNumber( const TCHAR* szJson, const TCHAR* szKey ) {
+	std::wstring strKey = std::wstring( L"\"" ) + szKey + L"\":";
+	const TCHAR* p = szJson ? wcsstr( szJson, strKey.c_str() ) : NULL;
+	return p ? _wtoi( p + strKey.size() ) : -1;
+}
+
+static bool _JsonString( const TCHAR* szJson, const TCHAR* szKey, std::wstring& strOut ) {
+	std::wstring strKey = std::wstring( L"\"" ) + szKey + L"\":\"";
+	const TCHAR* p = szJson ? wcsstr( szJson, strKey.c_str() ) : NULL;
+	if ( !p )
+		return false;
+	p += strKey.size();
+	const TCHAR* e = wcschr( p, L'"' );
+	if ( !e )
+		return false;
+	strOut.assign( p, (size_t)( e - p ) );
+	return true;
+}
+
+//---------------------------------------------------------------- the host
+// what a host does about a page's events. the page's script is not run: its
+// handlers are the host's ( doc/WCMP.md section 6 )
+class page_host : public hmskin_event_listener_base {
+public:
+	page_host() : m_pRoot( NULL ), m_hWndPage( NULL ), m_hInst( NULL ), m_hWndEdit( NULL ), m_pfnEditProc( NULL ),
+	               m_hFont( NULL ), m_nFontPx( 0 ), m_brBack( NULL ), m_clrBack( CLR_INVALID ), m_nActiveType( 0 ) {}
+
+	// step 3 + 4: a page shown - the entry page at the startup, or the one a tab
+	// bar's switchTab names. hm_page_show builds it on its first use and brings it
+	// to the front afterwards ( a tab page stays alive: its data, its scroll and
+	// its focus are as they were ). then what a tab page's onShow does: the bar's
+	// highlight ( getTabBar().setData ), and the data the page starts with
+	// ( Page( { data } ) - here the page's "<page>.sample.json" when there is one )
+	void showPage( const TCHAR* szPagePath, int nTab ) {
+		if ( !m_pRoot || !hm_page_show( m_pRoot, szPagePath ) )
+			return;   // no such page file: nothing changed
+		TCHAR szBar[ 48 ];
+		swprintf_s( szBar, 48, L"{ \"selected\": %d }", nTab );
+		hm_page_set_tab_bar_data( m_pRoot, szBar );
+		std::wstring strPage( szPagePath );
+		if ( !strPage.empty() && strPage[ 0 ] == L'/' )
+			strPage.erase( 0, 1 );
+		std::replace( strPage.begin(), strPage.end(), L'/', L'\\' );
+		std::wstring strData;
+		if ( !_ReadTextFile( ( std::wstring( L"wcmp\\" ) + strPage + L".sample.json" ).c_str(), strData ) )
+			return;
+		hm_page_set_data( m_pRoot, strData.c_str() );   // the page re-renders from a posted message
+		// the list the page shows is the host's to answer from ( a filter tap picks from it )
+		hm_wxss_string strErr;
+		hm_js_value data;
+		m_sample.SetUndefined();
+		m_nActiveType = 0;
+		if ( hm_js_parse_json( strData.c_str(), data, &strErr ) ) {
+			const hm_js_value* pList = data.Member( _T( "parkingList" ) );
+			if ( pList )
+				m_sample = *pList;
+			const hm_js_value* pActive = data.Member( _T( "activeType" ) );
+			if ( pActive )
+				m_nActiveType = (int)pActive->ToNumber();
+		}
+	}
+
+	// step 4: the page's events. every listener the tap reaches is one event with the
+	// handler's NAME and the element's dataset - the host decides what each name does
+	virtual void onHKSkinEvent( unsigned int uEvent, void* pParam1, void* ) {
+		if ( uEvent == HMSKIN_EVENT_PAGE_EVENT ) {
+			const hm_page_event* pEvent = ( const hm_page_event* )pParam1;   // valid during this call only
+			if ( !pEvent->m_szHandler || !pEvent->m_szDataset )
+				return;
+			if ( wcscmp( pEvent->m_szHandler, L"switchTab" ) == 0 ) {
+				// the custom tab bar's item: the component's script would highlight the
+				// item and call wx.switchTab - both are the host's here
+				std::wstring strPath;
+				if ( _JsonString( pEvent->m_szDataset, L"path", strPath ) )
+					showPage( strPath.c_str(), _JsonNumber( pEvent->m_szDataset, L"index" ) );
+				return;
+			}
+			if ( wcscmp( pEvent->m_szHandler, L"onTypeChange" ) == 0 ) {
+				// parking's filter bar: the type tapped is the dataset's; the active one
+				// reloads nothing, else the list becomes what the host has for the type
+				// ( 0 = every item ) - setData, and the page re-renders by itself
+				const int nType = _JsonNumber( pEvent->m_szDataset, L"type" );
+				if ( nType < 0 || nType == m_nActiveType )
+					return;
+				hm_js_value answer;
+				answer.SetObject();
+				answer.ObjectSet( _T( "activeType" ) )->SetNumber( (double)nType );
+				answer.ObjectSet( _T( "hasMore" ) )->SetBool( true );
+				hm_js_value* pList = answer.ObjectSet( _T( "parkingList" ) );
+				pList->SetArray();
+				for ( size_t i = 0; i < m_sample.Size(); ++i ) {
+					const hm_js_value* pItem = m_sample.Index( i );
+					const hm_js_value* pItemType = ( pItem && nType != 0 ) ? pItem->Member( _T( "type" ) ) : NULL;
+					if ( nType == 0 || ( pItemType && pItemType->ToNumber() == (double)nType ) )
+						*pList->ArrayAppend() = *pItem;
+				}
+				hm_page_set_data( m_pRoot, hm_js_to_json( answer ).c_str() );
+				m_nActiveType = nType;
+				return;
+			}
+			// every other handler ( a card, a menu item, the publish button ... ): the
+			// host's own navigation would go here - this demo only notes them
+			TCHAR szNote[ 256 ];
+			swprintf_s( szNote, 256, L"demo_wcmp: page event %ls -> %ls dataset %ls\n", pEvent->m_szType ? pEvent->m_szType : L"",
+			            pEvent->m_szHandler, pEvent->m_szDataset );
+			::OutputDebugString( szNote );
+		} else if ( uEvent == HMSKIN_EVENT_PAGE_INPUT ) {
+			const hm_page_input* pInput = ( const hm_page_input* )pParam1;
+			if ( wcscmp( pInput->m_szType, L"focus" ) == 0 )
+				_editOver( pInput );
+			else if ( m_hWndEdit )
+				::ShowWindow( m_hWndEdit, SW_HIDE );   // blur: the editor goes away
+		}
+	}
+
+	hm_uiroot* m_pRoot;
+	HWND m_hWndPage;
+	HINSTANCE m_hInst;
+	HWND m_hWndEdit;        // the editor over the focused <input>, NULL while none
+	HBRUSH m_brBack;        // WM_CTLCOLOREDIT: the editor paints the page's colour under the input
+	COLORREF m_clrBack;
+
+private:
+	// typing is the host's ( the engine only draws the input ): a borderless EDIT
+	// over the focused <input>, moved to its rect, in its font over the colour the
+	// page paints under it; what the user types goes back through
+	// hm_page_input_text, Enter is hm_page_input_confirm - the page's bindinput /
+	// bindconfirm follow
+	void _editOver( const hm_page_input* pInput ) {
+		if ( !m_hWndEdit ) {
+			// multiline only for EM_SETRECT: the line sits in the middle of the box, where the page's own text sits
+			m_hWndEdit = ::CreateWindowEx( 0, L"EDIT", L"", WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL, 0, 0, 0, 0, m_hWndPage, NULL, m_hInst, NULL );
+			::SetWindowLongPtr( m_hWndEdit, GWLP_USERDATA, (LONG_PTR)this );
+			m_pfnEditProc = (WNDPROC)::SetWindowLongPtr( m_hWndEdit, GWLP_WNDPROC, (LONG_PTR)_EditProc );
+		}
+		const int nPx = (int)( pInput->m_dFontSize * hm_layout_scale() + 0.5 );   // logical px -> device px
+		if ( nPx != m_nFontPx ) {
+			if ( m_hFont )
+				::DeleteObject( m_hFont );
+			m_hFont = ::CreateFontW( -nPx, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, L"Microsoft YaHei UI" );
+			m_nFontPx = nPx;
+			::SendMessage( m_hWndEdit, WM_SETFONT, (WPARAM)m_hFont, FALSE );
+		}
+		if ( m_clrBack != pInput->m_clrBack ) {
+			m_clrBack = pInput->m_clrBack;
+			if ( m_brBack )
+				::DeleteObject( m_brBack );
+			m_brBack = ::CreateSolidBrush( m_clrBack );
+		}
+		::SendMessage( m_hWndEdit, EM_SETLIMITTEXT, (WPARAM)( pInput->m_nMaxLength < 0 ? 0 : pInput->m_nMaxLength ), 0 );
+		::SetWindowText( m_hWndEdit, pInput->m_szValue );
+		const int nW = pInput->m_rc.right - pInput->m_rc.left, nH = pInput->m_rc.bottom - pInput->m_rc.top;
+		::SetWindowPos( m_hWndEdit, HWND_TOP, pInput->m_rc.left, pInput->m_rc.top, nW, nH, SWP_SHOWWINDOW );
+		HDC hDC = ::GetDC( m_hWndEdit );
+		HGDIOBJ hOld = ::SelectObject( hDC, m_hFont ? m_hFont : ::GetStockObject( DEFAULT_GUI_FONT ) );
+		TEXTMETRIC tm;
+		::GetTextMetrics( hDC, &tm );
+		::SelectObject( hDC, hOld );
+		::ReleaseDC( m_hWndEdit, hDC );
+		RECT rcFmt = { 0, ( nH - tm.tmHeight ) / 2, nW, ( nH - tm.tmHeight ) / 2 + tm.tmHeight };
+		::SendMessage( m_hWndEdit, EM_SETRECT, 0, (LPARAM)&rcFmt );
+		::InvalidateRect( m_hWndEdit, NULL, TRUE );
+		::SetFocus( m_hWndEdit );
+	}
+	static LRESULT CALLBACK _EditProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
+		page_host* pSelf = ( page_host* )::GetWindowLongPtr( hWnd, GWLP_USERDATA );
+		if ( !pSelf )
+			return ::DefWindowProc( hWnd, uMsg, wParam, lParam );
+		if ( uMsg == WM_KEYDOWN && wParam == VK_RETURN ) {
+			wchar_t sz[ 256 ];
+			::GetWindowText( hWnd, sz, 256 );
+			hm_page_input_confirm( pSelf->m_pRoot, sz );
+			return 0;
+		}
+		if ( uMsg == WM_CHAR && wParam == VK_RETURN )
+			return 0;   // handled above: no beep
+		LRESULT lRes = ::CallWindowProc( pSelf->m_pfnEditProc, hWnd, uMsg, wParam, lParam );
+		if ( uMsg == WM_CHAR && wParam != VK_TAB ) {
+			wchar_t sz[ 256 ];
+			::GetWindowText( hWnd, sz, 256 );
+			hm_page_input_text( pSelf->m_pRoot, sz );
+		}
+		return lRes;
+	}
+	WNDPROC m_pfnEditProc;
+	HFONT m_hFont;
+	int m_nFontPx;
+	hm_js_value m_sample;   // the parking list the host holds
+	int m_nActiveType;      // the filter the page shows now
+};
+
+static LRESULT CALLBACK _wndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
+	if ( uMsg == WM_CTLCOLOREDIT ) {   // the editor over the page's input paints the page's colour under it
+		page_host* pHost = ( page_host* )::GetWindowLongPtr( hWnd, GWLP_USERDATA );
+		if ( pHost && (HWND)lParam == pHost->m_hWndEdit && pHost->m_brBack ) {
+			::SetBkColor( (HDC)wParam, pHost->m_clrBack );
+			::SetTextColor( (HDC)wParam, RGB( 0x33, 0x33, 0x33 ) );
+			return (LRESULT)pHost->m_brBack;
+		}
+	}
+	if ( uMsg == WM_DESTROY ) {
+		::PostQuitMessage( 0 );
+		return 0;
+	}
+	return ::DefWindowProc( hWnd, uMsg, wParam, lParam );
+}
+
+int APIENTRY _tWinMain( HINSTANCE hInstance, HINSTANCE, LPTSTR, int nCmdShow ) {
+	::SetProcessDPIAware();
+	static page_host host;   // outlives the session: the events reach it until the shutdown
+
+	// 1. startup - the PROGRAM's app.json is the manifest; the entry page ( pages[0] )
+	//    is built now. 144 = 150 percent: every length of the page is logical px, the
+	//    engine scales it; the id is the window the page skin binds to ( step 2 )
+	hm_startup_param param( hInstance, &host, 144, s_uPageWndPropId );
+	hm_uiroot* pRoot = NULL;
+	if ( !hm_lib_startup( &param, s_szProgram, &pRoot ) || !pRoot ) {
+		::MessageBox( NULL, _T( "hm_lib_startup failed - wcmp\\app.json next to the exe?" ), _T( "demo_wcmp" ), MB_ICONERROR );
+		return 1;
+	}
+	host.m_pRoot = pRoot;
+	host.m_hInst = hInstance;
+	// 3. the entry page's data and highlight before the window exists: its first frame
+	//    has them ( the same call a tab bar's switchTab answers to )
+	host.showPage( L"pages/parking/parking", 0 );
+
+	// 2. the window - 375 x 667 logical ( a phone page ) at the engine's scale; the
+	//    skin paints every pixel, so the class has no background brush
+	WNDCLASS wc;
+	::ZeroMemory( &wc, sizeof( wc ) );
+	wc.lpfnWndProc = _wndProc;
+	wc.hInstance = hInstance;
+	wc.hCursor = ::LoadCursor( NULL, IDC_ARROW );
+	wc.hbrBackground = NULL;
+	wc.lpszClassName = _T( "hm_demo_wcmp_page" );
+	::RegisterClass( &wc );
+	const double dblScale = hm_layout_scale();
+	RECT rc = { 0, 0, (LONG)( 375.0 * dblScale ), (LONG)( 667.0 * dblScale ) };
+	::AdjustWindowRectEx( &rc, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, FALSE, 0 );
+	HWND hWnd = ::CreateWindowEx( 0, _T( "hm_demo_wcmp_page" ), _T( "demo_wcmp - a mini program as the skin" ),
+	                              WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
+	                              rc.right - rc.left, rc.bottom - rc.top, NULL, NULL, hInstance, NULL );
+	if ( !hWnd ) {
+		hm_lib_shutdown( pRoot );
+		return 1;
+	}
+	::SetWindowLongPtr( hWnd, GWLP_USERDATA, (LONG_PTR)&host );
+	host.m_hWndPage = hWnd;
+	hm_wndpropid_connect( pRoot, hWnd, s_uPageWndPropId );   // the page skin takes this window over
+	hm_lib_warm_render( pRoot, hWnd );                        // the cold first paint offscreen: no flash when it shows
+	::ShowWindow( hWnd, nCmdShow );
+	::UpdateWindow( hWnd );
+
+	// the message loop - the page's taps, scrolling and typing are the engine's; what
+	// they mean comes back through the host's events ( step 4 )
+	MSG msg;
+	while ( ::GetMessage( &msg, NULL, 0, 0 ) > 0 ) {
+		::TranslateMessage( &msg );
+		::DispatchMessage( &msg );
+	}
+	// 5. shutdown
+	hm_lib_shutdown( pRoot );
+	return (int)msg.wParam;
+}

@@ -1,0 +1,30 @@
+{
+  "pages": [
+    "pages/parking/parking",
+    "pages/market/market",
+    "pages/community/community",
+    "pages/mine/mine"
+  ],
+  "tabBar": {
+    "custom": true,
+    "color": "#7A7E83",
+    "selectedColor": "#07c160",
+    "borderStyle": "black",
+    "backgroundColor": "#ffffff",
+    "list": [
+      { "pagePath": "pages/parking/parking", "text": "车位" },
+      { "pagePath": "pages/market/market", "text": "集市" },
+      { "pagePath": "pages/community/community", "text": "浮生" },
+      { "pagePath": "pages/mine/mine", "text": "我的" }
+    ]
+  },
+  "window": {
+    "navigationStyle": "custom",
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#fff",
+    "navigationBarTitleText": "邻邻邻",
+    "navigationBarTextStyle": "black"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

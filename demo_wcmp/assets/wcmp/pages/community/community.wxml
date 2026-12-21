@@ -1,0 +1,7 @@
+<!--pages/community/community.wxml - a placeholder until the real page is ported ( doc/WCMP.md, roadmap step 5 / 9 )-->
+<page-meta>
+  <navigation-bar title="浮生" back="{{false}}" color="black" background="#FFF"></navigation-bar>
+</page-meta>
+<view class="placeholder">
+  <text class="placeholder-text">待开发…</text>
+</view>
