@@ -38,10 +38,10 @@ demo_wcmp\{Platform}\{Configuration}\         demo_wcmp.exe + wcmp\             
 HMSkinRegression\{Platform}\{Configuration}\  HMSkinRegression.exe + manifest + image\     （JSON 皮肤门禁）
 HMSkinRegressionWcmp\{Platform}\{Configuration}\  HMSkinRegressionWcmp.exe + wcmp\ + wxml\ （页面皮肤门禁 + 预览宿主；
                                                                                 wxml\ 是它自己的夹具）
-hmskin\lib\{Platform}\                        ← hmskin 导入库（hmskinD.dll 调试用）
 ```
 
-（{Platform} = Win32 | x64 | ARM64。）demo 运行需 `demo.exe + hmskin.dll + demo.hm.manifest + image\`
+（{Platform} = Win32 | x64 | ARM64。）别的工程要用引擎，就从 `hmskin\{Platform}\{Configuration}\` 取
+`hmskin.dll` + `hmskin.lib`（Debug 再带 `.pdb`）——和 demo、门禁链接 / 拷贝的是同一份文件；此外不再另发副本。demo 运行需 `demo.exe + hmskin.dll + demo.hm.manifest + image\`
 同目录（PostBuild 自动复制，命令行/VS 构建均生效）。
 
 ## 常见失败

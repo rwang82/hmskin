@@ -139,12 +139,6 @@
       <SubSystem>Windows</SubSystem>
       <TargetMachine>MachineX86</TargetMachine>
     </Link>
-    <PostBuildEvent>
-      <Command>if not exist .\lib\$(Platform) mkdir .\lib\$(Platform)
-copy /Y $(OutDir)$(ProjectName).dll .\lib\$(Platform)\$(ProjectName)D.dll
-copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName)D.lib
-</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
@@ -162,12 +156,6 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName)D.lib
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Windows</SubSystem>
     </Link>
-    <PostBuildEvent>
-      <Command>if not exist .\lib\$(Platform) mkdir .\lib\$(Platform)
-copy /Y $(OutDir)$(ProjectName).dll .\lib\$(Platform)\$(ProjectName)D.dll
-copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName)D.lib
-</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
@@ -190,12 +178,6 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName)D.lib
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <TargetMachine>MachineX86</TargetMachine>
     </Link>
-    <PostBuildEvent>
-      <Command>if not exist .\lib\$(Platform) mkdir .\lib\$(Platform)
-copy /Y $(OutDir)$(ProjectName).dll .\lib\$(Platform)\$(ProjectName).dll
-copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
-</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
@@ -217,12 +199,6 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
       <OptimizeReferences>true</OptimizeReferences>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
     </Link>
-    <PostBuildEvent>
-      <Command>if not exist .\lib\$(Platform) mkdir .\lib\$(Platform)
-copy /Y $(OutDir)$(ProjectName).dll .\lib\$(Platform)\$(ProjectName).dll
-copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
-</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
     <ClCompile>
@@ -240,12 +216,6 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Windows</SubSystem>
     </Link>
-    <PostBuildEvent>
-      <Command>if not exist .\lib\$(Platform) mkdir .\lib\$(Platform)
-copy /Y $(OutDir)$(ProjectName).dll .\lib\$(Platform)\$(ProjectName)D.dll
-copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName)D.lib
-</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
     <ClCompile>
@@ -267,12 +237,6 @@ copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName)D.lib
       <OptimizeReferences>true</OptimizeReferences>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
     </Link>
-    <PostBuildEvent>
-      <Command>if not exist .\lib\$(Platform) mkdir .\lib\$(Platform)
-copy /Y $(OutDir)$(ProjectName).dll .\lib\$(Platform)\$(ProjectName).dll
-copy /Y $(OutDir)$(ProjectName).lib .\lib\$(Platform)\$(ProjectName).lib
-</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp">

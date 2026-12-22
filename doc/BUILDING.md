@@ -41,10 +41,11 @@ demo_wcmp\{Platform}\{Configuration}\         demo_wcmp.exe + wcmp\             
 HMSkinRegression\{Platform}\{Configuration}\  HMSkinRegression.exe + manifest + image\     ( the JSON skin gate )
 HMSkinRegressionWcmp\{Platform}\{Configuration}\  HMSkinRegressionWcmp.exe + wcmp\ + wxml\ ( the page skin gate and
                                                                                   its preview host; wxml\ = its fixtures )
-hmskin\lib\{Platform}\                        <- hmskin import library ( hmskinD.dll for debug )
 ```
 
-( {Platform} = Win32 | x64 | ARM64. ) Running the demo needs
+( {Platform} = Win32 | x64 | ARM64. ) Another project takes the engine from
+`hmskin\{Platform}\{Configuration}\` - `hmskin.dll` + `hmskin.lib` ( + the debug `.pdb` ) - the very
+files the demos and the gates link and copy; nothing else is published. Running the demo needs
 `demo.exe + hmskin.dll + demo.hm.manifest + image\` in one directory
 ( PostBuild copies automatically; works for command-line and VS builds alike ).
 
