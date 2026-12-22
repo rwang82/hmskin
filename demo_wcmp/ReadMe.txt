@@ -15,8 +15,9 @@ assets\wcmp 是小程序本身（和微信开发者工具里的工程一模一�
   image\                        用到的图片
 引擎直接读 wxml / wxss，不生成任何中间代码。
 
-运行：直接双击 ARM64\Release\demo_wcmp.exe（build.cmd Release ARM64 之后）或
-ARM64\Debug\demo_wcmp.exe（build.cmd Debug ARM64 之后）——和 demo.exe 一样是解决方案的产物。
+运行：直接双击 demo_wcmp\ARM64\Release\demo_wcmp.exe（build.cmd Release ARM64 之后）或
+demo_wcmp\ARM64\Debug\demo_wcmp.exe（build.cmd Debug ARM64 之后）——每个工程输出到自己的目录，
+和 demo\ARM64\...\demo.exe 一样是解决方案的产物。
 tools\demo_wcmp.cmd 只是一个双击启动器（优先 Release、没有就用 Debug），不构建任何东西。
 
 五步（main.cpp 里的五段）

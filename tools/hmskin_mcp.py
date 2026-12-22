@@ -44,7 +44,7 @@ import time
 
 MAC_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VM_REPO = os.environ.get("HMSKIN_VM_REPO", r"\\Mac\data_2T_990pro_samsung\win_dev\vm_data\hmskin")
-VM_OUTDIR = VM_REPO + r"\ARM64\Debug"
+VM_OUTDIR = VM_REPO + r"\demo\ARM64\Debug"   # the demo builds under its own directory
 VM_LIVE_TREE = VM_OUTDIR + r"\\hmskin_tree.live.json"
 VM_DUMP_TREE = VM_REPO + r"\\tools\\_mcp_tree.json"
 VM_SHOT = VM_OUTDIR + r"\\_mcp_shot.png"
@@ -55,7 +55,7 @@ VM_MARKER = VM_OUTDIR + r"\\hmskin.trace"
 # remote launches proved unreliable, so tools fail fast with this
 # reminder instead of trying to launch it themselves.
 DEMO_NOT_RUNNING = ("demo is not running - start it by double-clicking "
-                    "demo.exe ( ARM64\\Debug ) on the VM desktop, then retry"
+                    "demo.exe ( demo\\ARM64\\Debug ) on the VM desktop, then retry"
                     " ( 请在 VM 桌面双击启动 demo 后重试 )")
 
 

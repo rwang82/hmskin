@@ -42,12 +42,13 @@ if errorlevel 1 (
 )
 
 echo hmskin: REGRESS run begin (platform %PLAT%, headless)
-set "OUTDIR=%PLAT%\Release"
-if "%PLAT%"=="Win32" set "OUTDIR=Release"
-rem run from the output dir: the manifest + image\ are post-build copied
-rem next to the exe ( same layout the demo runs from ).
-pushd "%OUTDIR%"
-HMSkinRegression.exe > ..\..\regression_run.tmp 2>&1
+rem every project builds under its own directory ( <project>\<platform>\<configuration> ):
+rem the two gate exes are run from theirs, where the manifest, image\, wcmp\,
+rem wxml\ are post-build copied next to them ( the layout the demo runs from )
+set "OUTMAIN=HMSkinRegression\%PLAT%\Release"
+set "OUTDIR=HMSkinRegressionWcmp\%PLAT%\Release"
+pushd "%OUTMAIN%"
+HMSkinRegression.exe > ..\..\..\regression_run.tmp 2>&1
 set "RETCODE=%errorlevel%"
 popd
 type regression_run.tmp
@@ -63,7 +64,7 @@ if errorlevel 1 (
     exit /b 100
 )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -72,7 +73,7 @@ del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 rem the button page: button through hm_wmp_button ( four states, clicks )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\btntest\btntest.wxml > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\btntest\btntest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -82,7 +83,7 @@ set /a RETCODE+=%RETCODE2%
 rem the isolation page: WeChat\'s styleIsolation through the real loader chain
 rem ( three components, the three isolations; doc/WCMP.md 7.6 )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\isotest\isotest.wxml > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\isotest\isotest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -93,7 +94,7 @@ set /a RETCODE+=%RETCODE2%
 rem the border-radius specimens page: fills, pictures, a clipped card, a
 rem button ( css border-radius through the loader chain, pixels read back )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\rdtest\rdtest.wxml > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\rdtest\rdtest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -104,7 +105,7 @@ set /a RETCODE+=%RETCODE2%
 rem the fixed specimens page: position: fixed against the viewport, through
 rem the loader chain ( doc/WCMP.md 8.4 )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\fixedtest\fixedtest.wxml > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\fixedtest\fixedtest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -116,7 +117,7 @@ rem the svg background specimens page: inline svg icons placed by
 rem background-size / position / repeat, file pictures under the same rules
 rem ( the step before custom-tab-bar, doc/WCMP.md 8.6 )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\svgtest\svgtest.wxml > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\svgtest\svgtest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -129,7 +130,7 @@ rem custom-tab-bar/index itself; the highlight is the host's data ), on the
 rem desktop and on an iphone ( the safe-area padding under the items; step
 rem 4-3, doc/WCMP.md 8.7 )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\tabtest\tabtest.wxml > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\tabtest\tabtest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -137,7 +138,7 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\tabtest\tabtest.wxml --device-first ios > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\tabtest\tabtest.wxml --device-first ios > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -149,7 +150,7 @@ rem the transform specimen page: translate( -50%, -50 ) centring a dialog, a box
 rem moved inside its flow, nested translates, opacity 0 / visibility hidden /
 rem pointer-events none ( step 4-4, doc/WCMP.md 8.8 )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\xformtest\xformtest.wxml > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\xformtest\xformtest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -160,7 +161,7 @@ set /a RETCODE+=%RETCODE2%
 rem the font fallback specimen page: the emoji the primary face lacks drawn with
 rem the fallback face, alone / inside text / centred / right-aligned ( doc/WCMP.md 7.7 )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\fonttest\fonttest.wxml > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\fonttest\fonttest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -171,7 +172,7 @@ set /a RETCODE+=%RETCODE2%
 rem the image mode specimen page: scaleToFill / aspectFit / aspectFill, three crop
 rem modes, widthFix / heightFix boxes, a round avatar ( roadmap step 2 )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\imgtest\imgtest.wxml > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\imgtest\imgtest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -182,7 +183,7 @@ set /a RETCODE+=%RETCODE2%
 rem lllclient's mine page: a bordered user card with a gradient avatar ring, menu
 rem hairlines and :last-child, the tab bar's fifth item selected by the host ( roadmap step 3 )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --page wcmp\pages\mine\mine.wxml > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --page wcmp\pages\mine\mine.wxml > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -194,7 +195,7 @@ rem the program ( doc/WCMP.md 10 ): startup on wcmp\app.json, the entry page, th
 rem hm_page_show building the mine page and bringing it to the front - the page
 rem behind keeps its state, paints nothing, takes no pointer
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --program > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --program > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -205,7 +206,7 @@ set /a RETCODE+=%RETCODE2%
 rem the parking page on the devices the host names BEFORE the page has a
 rem window ( step 4: the first frame already follows the device )
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --device-first ios > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --device-first ios > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -213,7 +214,7 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --device-first android > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --device-first android > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp
@@ -224,7 +225,7 @@ set /a RETCODE+=%RETCODE2%
 rem the preview host path ( tools\show_wcmp.cmd ) driven headless: the
 rem window opens on the page and closes itself after 2 seconds.
 pushd "%OUTDIR%"
-HMSkinRegressionWcmp.exe --show 2 > ..\..\regression_wcmp.tmp 2>&1
+HMSkinRegressionWcmp.exe --show 2 > ..\..\..\regression_wcmp.tmp 2>&1
 set "RETCODE2=%errorlevel%"
 popd
 type regression_wcmp.tmp

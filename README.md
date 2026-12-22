@@ -262,7 +262,9 @@ build.cmd all                ← all 6 configurations
 ```
 
 All output is redirected to `build.log`; any failure yields a non-zero exit
-code. See `doc/BUILDING.md`.
+code. Every project builds under its own directory (`demo\ARM64\Debug\`,
+`demo_wcmp\ARM64\Debug\`, `HMSkinRegressionWcmp\ARM64\Release\`, ...),
+each with the assets it needs next to its exe. See `doc/BUILDING.md`.
 
 ### Visual Studio
 

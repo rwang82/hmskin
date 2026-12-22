@@ -32,7 +32,7 @@ import sys
 import time
 
 REPO   = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUTDIR = os.path.join(REPO, "ARM64", "Debug")
+OUTDIR = os.path.join(REPO, "demo", "ARM64", "Debug")   # the demo builds under its own directory
 GOLDEN = os.path.join(REPO, "tools", "golden")
 SHOT   = os.path.join(OUTDIR, "_mcp_shot.png")
 SHOT2  = os.path.join(OUTDIR, "_mcp_shot2.png")
@@ -40,7 +40,7 @@ LIVE   = os.path.join(OUTDIR, "hmskin_tree.live.json")
 PORT   = 9321
 
 DEMO_NOT_RUNNING = ("demo is not running - start it by double-clicking demo.exe "
-                    "( ARM64\\Debug ) on the desktop, then retry")
+                    "( demo\\ARM64\\Debug ) on the desktop, then retry")
 
 # main tab strip = keelobj K4, client (8,6)-(1072,40), four equal tabs
 TABS = [(141, 23), (407, 23), (673, 23), (939, 23)]

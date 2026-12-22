@@ -26,7 +26,7 @@ import os, sys, json, re, time, subprocess, argparse
 
 # ---- paths ----
 REPO   = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUTDIR = os.path.join(REPO, "ARM64", "Debug")
+OUTDIR = os.path.join(REPO, "demo", "ARM64", "Debug")   # the demo builds under its own directory
 TRACE  = os.path.join(OUTDIR, "hmskin_trace.log")
 MANIFESTS = [os.path.join(REPO, "demo", "assets", "demo.hm.manifest")]
 

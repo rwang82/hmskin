@@ -242,6 +242,8 @@ build.cmd all                ← 全 6 配置
 ### Visual Studio
 
 打开 `hmskin.sln`，配置矩阵 **{Win32, x64, ARM64} × {Debug, Release}**，直接生成。
+每个工程输出到自己的目录（`demo\ARM64\Debug\`、`demo_wcmp\ARM64\Debug\`、`HMSkinRegressionWcmp\ARM64\Release\`……），
+各自带着自己需要的素材。
 
 ### 前置
 

@@ -68,8 +68,9 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
-    <OutDir>$(SolutionDir)$(Platform)\$(Configuration)\</OutDir>
-    <IntDir>$(Platform)\$(Configuration)\</IntDir>
+    <!-- every project builds under its own directory: <project>\<platform>\<configuration>\ ( the obj files in obj\ ); the engine is hmskin\<platform>\<configuration>\hmskin.dll + .lib, every exe links the .lib there and copies the .dll ( and the debug .pdb ) next to itself in a post-build step -->
+    <OutDir>$(ProjectDir)$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)$(Platform)\$(Configuration)\obj\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
@@ -82,14 +83,17 @@
     </ClCompile>
     <Link>
       <AdditionalDependencies>hmskin.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(OutDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(SolutionDir)hmskin\$(Platform)\$(Configuration)\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
 copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
-xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"
+copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.dll" "$(OutDir)"
+if exist "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" "$(OutDir)"
+</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -103,14 +107,17 @@ xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </ClCompile>
     <Link>
       <AdditionalDependencies>hmskin.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(OutDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(SolutionDir)hmskin\$(Platform)\$(Configuration)\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
 copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
-xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"
+copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.dll" "$(OutDir)"
+if exist "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" "$(OutDir)"
+</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
@@ -124,14 +131,17 @@ xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </ClCompile>
     <Link>
       <AdditionalDependencies>hmskin.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(OutDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(SolutionDir)hmskin\$(Platform)\$(Configuration)\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
 copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
-xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"
+copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.dll" "$(OutDir)"
+if exist "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" "$(OutDir)"
+</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -145,14 +155,17 @@ xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </ClCompile>
     <Link>
       <AdditionalDependencies>hmskin.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(OutDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(SolutionDir)hmskin\$(Platform)\$(Configuration)\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
 copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
-xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"
+copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.dll" "$(OutDir)"
+if exist "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" "$(OutDir)"
+</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -166,14 +179,17 @@ xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </ClCompile>
     <Link>
       <AdditionalDependencies>hmskin.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(OutDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(SolutionDir)hmskin\$(Platform)\$(Configuration)\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
 copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
-xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"
+copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.dll" "$(OutDir)"
+if exist "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" "$(OutDir)"
+</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
@@ -187,14 +203,17 @@ xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
     </ClCompile>
     <Link>
       <AdditionalDependencies>hmskin.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(OutDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(SolutionDir)hmskin\$(Platform)\$(Configuration)\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /E /Y /I "$(ProjectDir)..\demo\assets\image" "$(OutDir)image"
 copy /Y "$(ProjectDir)..\demo\assets\demo.hm.manifest" "$(OutDir)"
-xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"</Command>
+xcopy /E /Y /I "$(ProjectDir)assets\wxss" "$(OutDir)wxss"
+copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.dll" "$(OutDir)"
+if exist "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" copy /Y "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" "$(OutDir)"
+</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>

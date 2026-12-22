@@ -32,14 +32,21 @@ usual.
 
 ## Artifact locations
 
+Every project builds under its own directory - nothing is mixed together:
+
 ```
-{Win32|x64|ARM64}\{Debug|Release}\    <- exe/dll/manifest/image family
-hmskin\lib\{Platform}\                <- hmskin import library ( hmskinD.dll for debug )
+hmskin\{Platform}\{Configuration}\            hmskin.dll + hmskin.lib ( the engine ), obj\ beside it
+demo\{Platform}\{Configuration}\              demo.exe + demo.hm.manifest + image\        ( the JSON skin demo )
+demo_wcmp\{Platform}\{Configuration}\         demo_wcmp.exe + wcmp\                        ( the mini-program demo )
+HMSkinRegression\{Platform}\{Configuration}\  HMSkinRegression.exe + manifest + image\     ( the JSON skin gate )
+HMSkinRegressionWcmp\{Platform}\{Configuration}\  HMSkinRegressionWcmp.exe + wcmp\ + wxml\ ( the page skin gate and
+                                                                                  its preview host; wxml\ = its fixtures )
+hmskin\lib\{Platform}\                        <- hmskin import library ( hmskinD.dll for debug )
 ```
 
-Running the demo needs `demo.exe + hmskin.dll + demo.hm.manifest + image\`
-in one directory ( PostBuild copies automatically; works for command-line
-and VS builds alike ).
+( {Platform} = Win32 | x64 | ARM64. ) Running the demo needs
+`demo.exe + hmskin.dll + demo.hm.manifest + image\` in one directory
+( PostBuild copies automatically; works for command-line and VS builds alike ).
 
 ## Common failures
 

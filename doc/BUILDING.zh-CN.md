@@ -29,13 +29,20 @@ build.cmd Release        rem Release ARM64（只给配置词时平台保持 ARM6
 
 ## 产物位置
 
+每个工程输出到自己的目录，互不混杂：
+
 ```
-{Win32|x64|ARM64}\{Debug|Release}\    ← exe/dll/manifest/image 全家
-hmskin\lib\{Platform}\                ← hmskin 导入库（hmskinD.dll 调试用）
+hmskin\{Platform}\{Configuration}\            hmskin.dll + hmskin.lib（引擎），obj\ 在旁边
+demo\{Platform}\{Configuration}\              demo.exe + demo.hm.manifest + image\        （JSON 皮肤 demo）
+demo_wcmp\{Platform}\{Configuration}\         demo_wcmp.exe + wcmp\                        （小程序 demo）
+HMSkinRegression\{Platform}\{Configuration}\  HMSkinRegression.exe + manifest + image\     （JSON 皮肤门禁）
+HMSkinRegressionWcmp\{Platform}\{Configuration}\  HMSkinRegressionWcmp.exe + wcmp\ + wxml\ （页面皮肤门禁 + 预览宿主；
+                                                                                wxml\ 是它自己的夹具）
+hmskin\lib\{Platform}\                        ← hmskin 导入库（hmskinD.dll 调试用）
 ```
 
-demo 运行需 `demo.exe + hmskin.dll + demo.hm.manifest + image\` 同目录
-（PostBuild 自动复制，命令行/VS 构建均生效）。
+（{Platform} = Win32 | x64 | ARM64。）demo 运行需 `demo.exe + hmskin.dll + demo.hm.manifest + image\`
+同目录（PostBuild 自动复制，命令行/VS 构建均生效）。
 
 ## 常见失败
 

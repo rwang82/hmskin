@@ -10,9 +10,9 @@ rem WeChat's capsule takes; the capsule itself is never drawn ), and --sample <f
 rem ( the page's data instead of <page>.sample.json, e.g. an empty list ). the exe is built by run_regression.cmd (
 rem Release ARM64 ); the events the page fires are echoed on this console.
 setlocal
-set "OUTDIR=%~dp0..\ARM64\Release"
+set "OUTDIR=%~dp0..\HMSkinRegressionWcmp\ARM64\Release"
 if not exist "%OUTDIR%\HMSkinRegressionWcmp.exe" (
-    echo hmskin: ARM64\Release\HMSkinRegressionWcmp.exe not built yet - run run_regression.cmd first
+    echo hmskin: HMSkinRegressionWcmp\ARM64\Release\HMSkinRegressionWcmp.exe not built yet - run run_regression.cmd first
     pause
     exit /b 1
 )
