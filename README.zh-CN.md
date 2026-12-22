@@ -11,8 +11,8 @@ hmskin 结合了 Windows 界面史上两条互不相通的路线：
 |---|---|---|---|
 | 接管已有程序 | ✓ hook + 子类化，宿主零改造 | ✗ 必须用它的框架重写 UI | ✓ **hook 已有窗口，宿主零改造** |
 | 控件渲染 | 皮肤位图模板，按标准控件类型逐一适配 | 完全自绘（无句柄逻辑控件） | ✓ **完全自绘**：keelobj 绘制树 + 控件状态机 |
-| 皮肤形态 | 二进制皮肤文件，外观只读 | XML 布局 + 代码驱动 | ✓ **JSON manifest**：外观/布局/行为全声明式 |
-| 控件行为 | 沿用系统控件逻辑 | 自绘控件类 | ✓ WMP 行为类 + 8 种事件回调 |
+| 皮肤形态 | 二进制皮肤文件，外观只读 | XML 布局 + 代码驱动 | ✓ **JSON manifest**，或**原样读取的微信小程序工程** |
+| 控件行为 | 沿用系统控件逻辑 | 自绘控件类 | ✓ WMP 行为类 + 12 种事件回调 |
 | Agent 内省 | ✗ 皮肤文件只读，无运行时视图 | 部分框架有调试检查器 | ✓ **内嵌 agent 服务**：实时控件树 / 截图 / 合成输入，封装为 MCP 工具 |
 
 > 一句话：**换肤方案的接入成本，DirectUI 的渲染与行为自由度**——这是两类传统路线
@@ -73,9 +73,26 @@ case WM_COMMAND:
 ]
 ```
 
-想像写网页一样写皮肤？`tools/htmlskin.py` 可把良构 HTML 皮肤（`demo/assets/demo.hm.html`，契约见
-`doc/HTMLSKIN.md`）转换成 manifest，且**字节一致**——HTML 语法 + CSS 风格几何
-（`style="left:16px; top:48px; width:150px; height:42px"`），构建期转换，引擎零改动；回归门禁断言往返一致。
+### 页面皮肤（用微信小程序工程当皮肤）
+
+第二种皮肤源：引擎**原样读一个小程序工程**——`app.json`、`.wxml`、`.wxss`、`.json`
+和组件，不生成任何代码。页面是一份活文档：flex 布局、`rpx` / `vh` / `env()`、
+按 JSON 树求值的数据绑定与 `wx:for` / `wx:if`、`bindtap` 以处理函数名 + dataset 报给宿主、
+scroll-view、输入框、带微信样式隔离的自定义组件、自定义 tab bar，以及一个页面常驻的程序
+（ `hm_page_show` ）。数据由宿主交（ `hm_page_set_data`，即 `setData` 的那一边 ），
+点击意味着什么由宿主定——页面的脚本从不运行。
+
+```cpp
+// 程序的 app.json 就是清单；pages[0] 是入口页
+hm_lib_startup( &param, L"wcmp\\app.json", &pRoot );
+// ... 开窗、接管，和任何皮肤一样（ hm_wndpropid_connect ）...
+hm_page_set_data( pRoot, L"{ \"parkingList\": [ ... ] }" );   // setData：页面自己重渲染
+// 点 tab bar 到达为 HMSKIN_EVENT_PAGE_EVENT { "handler": "switchTab", dataset: { "path": ... } }
+hm_page_show( pRoot, L"/pages/mine/mine" );                    // 宿主的回答：把这页切到前台
+```
+
+`demo_wcmp/` 是它的全部：约 250 行宿主代码（内有 ReadMe 逐步说明）；
+设计日志——每一条实测的微信行为、每一个决定和门禁——在 `doc/WCMP.md`。
 
 ### 组合式控件（一份状态机，多种控件）
 
@@ -184,7 +201,7 @@ loader 在咽喉点自动缩放到物理像素。GDI+ 点制字体由 Graphics �
 ## 工作原理
 
 ```
-hm_lib_startup( manifest )          ← 解析 JSON → 装配 keelobj 树 + WMP + 资源
+hm_lib_startup( manifest )          ← 解析清单（ JSON，或一个小程序 ）→ 装配 keelobj 树 + WMP + 资源
     ↓
 hm_wndpropid_connect( hWnd, id )    ← 把皮肤绑到已有 HWND
     ↓
@@ -194,7 +211,7 @@ Hook 拦截窗口消息                    ← WH_CALLWNDPROC / WH_MOUSE / API h
     ↓
 WMP 自绘替代默认渲染                 ← GDI/GDI+ 位图 + 文字 + 九宫格拉伸
     ↓
-交互回调宿主( onHKSkinEvent )        ← 观察者模式，8 种事件
+交互回调宿主( onHKSkinEvent )        ← 观察者模式，12 种事件（含页面皮肤的两个）
 ```
 
 ## 快速集成
@@ -206,7 +223,8 @@ WMP 自绘替代默认渲染                 ← GDI/GDI+ 位图 + 文字 + 九�
 // ① 实现事件监听器
 class my_listener : public hmskin_event_listener_base {
     virtual void onHKSkinEvent( unsigned int uEventId, void* lParam1, void* lParam2 ) {
-        // 8 种事件：BTN/CHK/RADIO/TAB/MENU-POP/MENU-BAR/SCROLLBAR/TRACKPOPUP
+        // 12 种事件：BTN/CHK/RADIO/TAB/MENU-POP/MENU-BAR/SCROLLBAR/TRACKPOPUP
+        // + MSGOUT_COPY + PAGE_EVENT / PAGE_INPUT（页面皮肤）
     }
 };
 
@@ -226,7 +244,8 @@ hm_lib_enable_trackpopupmenu_hook( g_pHMRoot, TRUE );
 hm_lib_shutdown( g_pHMRoot );
 ```
 
-详细指南见 **`doc/INTEGRATION.zh-CN.md`**（五步接入 / manifest 速查 / WMP 清单 / 事件表 / 已知坑）。
+详细指南见 **`doc/INTEGRATION.zh-CN.md`**（五步接入 / manifest 速查 / WMP 清单 / 事件表 / 页面皮肤 / 已知坑）。
+页面皮肤的接法一样，只是清单换成 `wcmp\app.json`——`demo_wcmp/ReadMe.txt` 逐步讲了一遍。
 
 ## 构建
 
@@ -263,7 +282,8 @@ python tools\e2e_test.py              # 交互 E2E（需 demo 已启动）
 run_regression.cmd                 # 无头引擎门禁（无需桌面会话）
 ```
 
-金图基线（`tools/golden/`）守护当前 D2D 渲染外观；`--perf` 模式自动
+金图基线（`tools/golden/`）守护 Debug demo 当前的外观（D2D 默认停用后文字是 GDI+；
+有意改了标题 / 章节 / 文字后端后：启动 demo，`python tools\e2e_test.py --gold`，再跑冒烟）；`--perf` 模式自动
 切后端跑滚轮场景，优雅退出后打印 `hmskin_perf.log`（count/avg/p50/p95/直方图）。
 E2E 套件经 demo 内嵌 agent 服务驱动运行中的 demo——章节金图 +
 按钮/开关/单选/菜单交互，按事件日志与像素 diff 断言。
@@ -274,8 +294,10 @@ E2E 套件经 demo 内嵌 agent 服务驱动运行中的 demo——章节金图 
 |---|---|
 | `hmskin/` | 核心 DLL（hook × DirectUI 换肤引擎） |
 | `demo/` | 集成示例（「基准台」Gallery：四章节控件标本 + 事件日志 + token 表） |
-| `tools/` | `gen_skin.py` 位图生成器 + `smoke_test.py` 冒烟测试 + `hmskin_mcp.py` agent 桥 + `htmlskin.py` HTML 皮肤转换器 |
-| `doc/` | `INTEGRATION.zh-CN.md` 集成指南 + `BUILDING.zh-CN.md` 构建指南 + `HTMLSKIN.md` HTML 皮肤契约 + `WCMP.md` 小程序皮肤源（进行中）（均有英文版）+ `img/` 截图 |
+| `demo_wcmp/` | 页面皮肤示例：一个小程序（lllclient 的车位 / 我的两页 + 两个占位页）当皮肤，约 250 行宿主代码分五步，`ReadMe.txt` 逐步说明 |
+| `HMSkinRegression/`、`HMSkinRegressionWcmp/` | 两个无头门禁（JSON 皮肤 / 页面皮肤，后者兼页面预览宿主） |
+| `tools/` | `smoke_test.py` + `e2e_test.py` GUI 套件 + `hmskin_mcp.py` agent 桥 + `gen_skin.py` 位图生成器 + `show_wcmp*.cmd` / `demo_wcmp.cmd` 启动器（`htmlskin.py` 已搁置，只为 selftest 留着） |
+| `doc/` | `INTEGRATION.zh-CN.md` 宿主指南 + `BUILDING.zh-CN.md` 构建指南 + `Architecture.md` 引擎内部 + `WCMP.md` 页面皮肤设计日志 + `MsgOutEditor.md` 聊天列表规格（均有英文版，Architecture / WCMP / MsgOutEditor 为中文）+ `img/` 截图 |
 | `tools/golden/` | 金图回归基线（冒烟守护的渲染外观） |
 | `DESIGN.zh-CN.md` | 设计系统（色板/字阶/布局/组件规范，[英文版](DESIGN.md)） |
 

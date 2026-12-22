@@ -12,8 +12,8 @@ hmskin combines two traditionally separate branches of Windows UI history:
 |---|---|---|---|
 | Takes over existing apps | ✓ hook + subclassing, zero host changes | ✗ must rewrite UI on its framework | ✓ **hooks existing windows, zero host changes** |
 | Control rendering | bitmap skin templates, adapted per standard control type | fully self-drawn (handle-less logical controls) | ✓ **fully self-drawn**: keelobj draw tree + control state machines |
-| Skin format | binary skin files, appearance read-only | XML layout + code-driven | ✓ **JSON manifest**: appearance/layout/behavior fully declarative |
-| Control behavior | reuses system control logic | self-drawn control classes | ✓ WMP behavior classes + 8 event callbacks |
+| Skin format | binary skin files, appearance read-only | XML layout + code-driven | ✓ **JSON manifest**, or a **WeChat mini-program project** read as written |
+| Control behavior | reuses system control logic | self-drawn control classes | ✓ WMP behavior classes + 12 event callbacks |
 | Agent introspection | ✗ skin file read-only, no runtime view | partial ( debug inspectors in some frameworks ) | ✓ **built-in agent service**: live control tree / screenshots / synthetic input as MCP tools |
 
 > In one sentence: **the integration cost of a skin library, the rendering
@@ -80,12 +80,30 @@ lives in JSON. Artists change skins without touching C++ or rebuilding the engin
 ]
 ```
 
-Prefer writing skins as a web page? `tools/htmlskin.py` converts a
-well-formed HTML skin (`demo/assets/demo.hm.html`, profile in
-`doc/HTMLSKIN.md`) to the manifest **byte-identically** — HTML syntax with
-CSS-style geometry (`style="left:16px; top:48px; width:150px; height:42px"`),
-build-time conversion, zero engine change. The regression gate asserts the
-round-trip.
+### Page Skins ( a WeChat mini-program project as the skin )
+
+The second skin source: the engine reads a mini program **as it is written** -
+`app.json`, `.wxml`, `.wxss`, `.json` and the components - no code generation.
+A page becomes a living document: flex layout, `rpx` / `vh` / `env()`, data
+binding and `wx:for` / `wx:if` against a JSON tree, `bindtap` handlers
+reported to the host by name with their dataset, scroll views, inputs,
+custom components with WeChat's style isolation, the custom tab bar, and a
+program whose pages stay alive once shown ( `hm_page_show` ). The host hands
+the data over ( `hm_page_set_data`, what `setData` does ) and decides what a
+tap means - the page's script is never run.
+
+```cpp
+// the program's app.json is the manifest; pages[0] is the entry page
+hm_lib_startup( &param, L"wcmp\\app.json", &pRoot );
+// ... the window, connected like any skin ( hm_wndpropid_connect ) ...
+hm_page_set_data( pRoot, L"{ \"parkingList\": [ ... ] }" );   // setData: the page re-renders
+// a tab bar tap arrives as HMSKIN_EVENT_PAGE_EVENT { "handler": "switchTab", dataset: { "path": ... } }
+hm_page_show( pRoot, L"/pages/mine/mine" );                    // the host's answer: the page in front
+```
+
+`demo_wcmp/` is the whole thing in ~250 lines of host code ( ReadMe inside );
+the design log - every measured WeChat behaviour, every decision and gate -
+is `doc/WCMP.md`.
 
 ### Composable Controls (one state machine, several controls)
 
@@ -207,7 +225,7 @@ Graphics DPI.
 ## How It Works
 
 ```
-hm_lib_startup( manifest )          ← parse JSON → assemble keelobj tree + WMPs + resources
+hm_lib_startup( manifest )          ← parse the manifest ( JSON, or a mini program ) → assemble keelobj tree + WMPs + resources
     ↓
 hm_wndpropid_connect( hWnd, id )    ← bind the skin to an existing HWND
     ↓
@@ -217,7 +235,7 @@ Messages routed to WMPs             ← dispatched by message type to control ha
     ↓
 WMPs self-draw over default render  ← GDI/GDI+ bitmaps + text + 9-patch stretching
     ↓
-Interaction callbacks ( onHKSkinEvent )  ← observer pattern, 8 event kinds
+Interaction callbacks ( onHKSkinEvent )  ← observer pattern, 12 event kinds
 ```
 
 ## Quick Integration
@@ -229,7 +247,8 @@ Interaction callbacks ( onHKSkinEvent )  ← observer pattern, 8 event kinds
 // ① implement an event listener
 class my_listener : public hmskin_event_listener_base {
     virtual void onHKSkinEvent( unsigned int uEventId, void* lParam1, void* lParam2 ) {
-        // 8 event kinds: BTN/CHK/RADIO/TAB/MENU-POP/MENU-BAR/SCROLLBAR/TRACKPOPUP
+        // 12 event kinds: BTN/CHK/RADIO/TAB/MENU-POP/MENU-BAR/SCROLLBAR/TRACKPOPUP
+        // + MSGOUT_COPY + PAGE_EVENT / PAGE_INPUT ( page skins )
     }
 };
 
@@ -250,7 +269,9 @@ hm_lib_shutdown( g_pHMRoot );
 ```
 
 Full guide: **`doc/INTEGRATION.md`** (five-step integration / manifest
-reference / WMP catalog / event table / known pitfalls).
+reference / WMP catalog / event table / page skins / known pitfalls).
+A page skin hooks up the same way with `wcmp\\app.json` as the manifest -
+`demo_wcmp/ReadMe.txt` walks through it.
 
 ## Building
 
@@ -289,7 +310,10 @@ python tools\e2e_test.py              # interaction E2E ( demo must be running )
 run_regression.cmd                 # headless engine gate ( no desktop needed )
 ```
 
-The golden baseline (`tools/golden/`) guards the current D2D appearance;
+The golden baseline (`tools/golden/`) guards the Debug demo's current look
+( GDI+ text since the D2D default was set aside; after an intended change to
+the captions, chapters or text backend: start the demo, `python
+tools\\e2e_test.py --gold`, rerun the smoke test);
 `--perf` runs the wheel scenario per backend and prints `hmskin_perf.log`
 (count/avg/p50/p95/histogram) after a graceful exit. The E2E suite drives
 the running demo through its agent service — chapter goldens plus
@@ -301,8 +325,10 @@ button/toggle/radio/menu interactions asserted by event log and pixel diff.
 |---|---|
 | `hmskin/` | core DLL (hook × DirectUI skinning engine) |
 | `demo/` | integration sample (the "benchmark bench" gallery: four chapters of control specimens + event log + token table) |
-| `tools/` | `gen_skin.py` bitmap generator + `smoke_test.py` smoke tests + `hmskin_mcp.py` agent bridge + `htmlskin.py` HTML skin converter |
-| `doc/` | `INTEGRATION.md` integration guide + `BUILDING.md` build guide + `HTMLSKIN.md` HTML skin profile + `WCMP.md` mini-program skin source ( in progress ) + `img/` screenshots |
+| `demo_wcmp/` | the page-skin sample: a mini program ( lllclient's parking / mine pages, two placeholders ) as the skin, ~250 lines of host code in five steps, `ReadMe.txt` explains them |
+| `HMSkinRegression/`, `HMSkinRegressionWcmp/` | the two headless gates ( JSON skins / page skins, the latter also the page preview host ) |
+| `tools/` | `smoke_test.py` + `e2e_test.py` GUI suites + `hmskin_mcp.py` agent bridge + `gen_skin.py` bitmap generator + `show_wcmp*.cmd` / `demo_wcmp.cmd` launchers ( `htmlskin.py`, a route set aside, stays for its selftest ) |
+| `doc/` | `INTEGRATION.md` host guide + `BUILDING.md` build guide + `Architecture.md` engine internals + `WCMP.md` the page-skin design log + `MsgOutEditor.md` the chat list spec + `img/` screenshots |
 | `tools/golden/` | golden-image regression baseline (the appearance the smoke test guards) |
 | `DESIGN.md` | design system (palette / type scale / layout / component specs) |
 

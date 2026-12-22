@@ -84,7 +84,7 @@
 - 生命周期：css 树 / 度量接口必须活到 **shutdown 之后**（解码器随 layout obj 在 shutdown 销毁；提前删树会在 disconnect 触发 COORDSYS_CHANGE 重排时悬垂）
 - designWidth 在 `hm_wxss_compute` 时固定，重排不重算 rpx → 「窗口与 rpx 的关系」仍是 §5 的待定项（已定：④-2a 起文档带视口、窗口变了就重新 bind，见 §8.3）
 
-## 4. 第二步 `hm_manifest_wcmp`（已实现、门禁绿，等 code review；自审记录见 doc/WCMP_REVIEW.md）
+## 4. 第二步 `hm_manifest_wcmp`（已实现、门禁绿；2026-12-07 的自审记录已随收口删除，在 git 历史里）
 
 **入口**：`CreateManifestData` 依次尝试 `hm_manifest_json`、`hm_manifest_wcmp`（**`hm_manifest_xml` 删除**）。宿主用法不变：`hm_lib_startup(&param, ".../pages/parking/parking.wxml", &pRoot)` + `hm_wndpropid_connect(hWnd, 258)`。
 

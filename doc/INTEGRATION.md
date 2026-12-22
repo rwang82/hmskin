@@ -3,19 +3,20 @@
 [中文](INTEGRATION.zh-CN.md) | **English**
 
 hmskin is a Win32 skinning library: **hooks existing windows + GDI/GDI+
-bitmap self-drawing + JSON manifest driven**.
+bitmap self-drawing + a declarative skin** - a JSON manifest, or a WeChat
+mini-program project read as written ( section 9 ).
 This guide targets C++ integrators: minimal hookup, manifest syntax, the
-control (WMP) catalog, the event table and known pitfalls.
-A living example: the whole `demo/` application is a runnable integration
-sample.
+control (WMP) catalog, the event table, page skins and known pitfalls.
+Living examples: the whole `demo/` application ( JSON skin ) and `demo_wcmp/`
+( a page skin ) are runnable integration samples.
 
 ---
 
 ## 1. Minimal hookup ( five steps )
 
 ```cpp
-#include "hmskin_cpp.h"
-#include "hmskin_event_listener_base.h"
+#include "hmskin_cpp.h"                 // hmskin.h + the listener base + the helpers the demo uses;
+#include "hmskin_event_listener_base.h"  // hmskin.h + this + hmskin_event_defs.h alone is enough ( demo_wcmp, the gate )
 
 // (1) implement an event listener - every control interaction surfaces here
 class my_listener : public hmskin_event_listener_base {
@@ -66,6 +67,7 @@ manifest + the skin bitmap directory sit next to the exe.
 | Message list | `hm_msgout_append_text` / `hm_msgout_append_item` ( host item class deriving `hm_msgout_item_i`, the list owns it ) / `hm_msgout_append_image` ( file path or HBITMAP ) / `hm_msgout_clear` / `hm_msgout_get_scroll_top` |
 | Rendering | `hm_set_drawtool_all` ( `HM_DRAWTOL_GDI/GDIPLUS/D2D` backend swap for every WMP ) / `hm_lib_warm_render` ( offscreen first-render warm-up between connect and ShowWindow - kills the startup flash ) / `hm_layout_scale`, `hm_layout_scale_px` ( 96-baseline conversion ) |
 | Menus | `hm_lib_enable_trackpopupmenu_hook` / `hm_lib_popupmenu_show` |
+| Page skins ( section 9 ) | `hm_page_set_data` / `hm_page_set_data_at` / `hm_page_show` / `hm_page_set_tab_bar_data` / `hm_page_set_device` / `hm_page_input_text` / `hm_page_input_confirm` / `hm_wcmp_query_rect` / `hm_wcmp_query_node` |
 
 Common operations ( chapter switching, scroll containers, text, invalidation
 rects ) **never need an engine pointer** - ids in, results out;
@@ -141,6 +143,8 @@ rects; fixed ).
 | `hm_wmp_button_nca`/`bkgnd_nca`/`drawtrigger_nca` | the non-client trio | title-bar buttons / borders; NC tracking uses `TME_LEAVE\|TME_NONCLIENT` |
 | `hm_wmp_drawtrigger` | WM_PAINT taker | composites the tree offscreen, one blit; on WM_SIZE the whole client area is invalidated ( the host's window class need not carry `CS_HREDRAW` / `CS_VREDRAW` ); pair with `layouttrigger` for the relayout |
 | `hm_wmp_movewnd` | **layout drives a native window's position** | see section 6, pit 5 |
+| `hm_wmp_layouttrigger` | relayout on size | `WM_SIZE` / `WM_WINDOWPOSCHANGED` -> the layout decoder runs again ( every page root carries one, section 9 ) |
+| `hm_wmp_page` | page controller ( page skins ) | on a page's root: re-render on data, scroll / drag / fling, hit testing, the page events of section 9 |
 
 ### The advanced face ( pointer flows ), standard posture
 
@@ -211,6 +215,10 @@ button/tabheader snapshot pattern ( cache the drawn state, call
 | `HMSKIN_EVENT_POPUPMENU_CLICK` (6) | keelobj* ( the popup ) | command id ( the menu item id ) - the engine popup also posts native WM_COMMAND to the owner on selection |
 | `HMSKIN_EVENT_SCROLLBAR_CHANGED` (7) | keelobj* | current value |
 | `HMSKIN_EVENT_RADIO_CLICK` (8) | keelobj* | always TRUE ( radios do not flip ) |
+| `HMSKIN_EVENT_TRACKPOPUPMENU` (9) | `hm_trackpopupmenu_param*` ( menu, screen x/y, owner ) | - - open your skinned popup, the native menu is not shown |
+| `HMSKIN_EVENT_MSGOUT_COPY` (0xA) | - | copied char count ( Ctrl+C in the chat list ) |
+| `HMSKIN_EVENT_PAGE_EVENT` (0xB) | `hm_page_event*` ( type, handler name, dataset JSON, detail JSON ) | - - posted, section 9 |
+| `HMSKIN_EVENT_PAGE_INPUT` (0xC) | `hm_page_input*` ( focus / blur, rect, value, font, colour ) | - - posted, section 9 |
 
 Changing control state externally ( e.g. unchecking radio siblings ) goes
 through `setCheck` - it broadcasts the state event internally, the owning
@@ -336,3 +344,52 @@ Rules learned the hard way:
   handlers, shutdown ) are fine.
 - `WM_DESTROY` of the extra window is the single death path: disconnect
   there, null the global handle.
+
+---
+
+## 9. Page skins ( a WeChat mini-program project as the skin )
+
+The second skin source. The manifest handed to `hm_lib_startup` may be a
+mini program's `app.json` instead of a JSON skin: the engine then reads the
+pages' `.wxml` / `.wxss` / `.json` and their components **as written** - no
+code generation - and the five steps of section 1 stay the same ( listener,
+startup, connect, events, shutdown ). What changes is the vocabulary:
+
+| WeChat | Host side |
+| --- | --- |
+| `app.json` ( pages, tabBar, window, style ) | the manifest: `hm_lib_startup( &param, L"wcmp\\app.json", &pRoot )`; `pages[0]` is the entry page |
+| `Page( { data } )` / `this.setData( {...} )` | `hm_page_set_data( pRoot, json )` - merged the setData way, the page re-renders from a posted message ( safe inside an event handler ) |
+| another page's `setData` | `hm_page_set_data_at( pRoot, L"pages/x/x", json )` |
+| `wx.switchTab( { url } )` | `hm_page_show( pRoot, L"/pages/x/x" )` - built on first use, then brought to the front; a tab page stays alive ( data, scroll, focus as they were ); at most 16 pages |
+| `this.getTabBar().setData( { selected } )` | `hm_page_set_tab_bar_data( pRoot, json )` - the custom tab bar the engine instantiates on a tab page |
+| `wx.getWindowInfo()` / the device | `hm_page_set_device( pRoot, json )` - a phone profile ( platform, safe areas, the capsule's room ); omitted = the desktop default |
+| `bindtap="onXxx"` | `HMSKIN_EVENT_PAGE_EVENT` - the handler NAME + the element's dataset ( JSON ); what it means is the host's |
+| `<input>` typing | `HMSKIN_EVENT_PAGE_INPUT` ( focus / blur with the rect, font, colour ) - the host brings an editor, feeds text back with `hm_page_input_text` / `hm_page_input_confirm` |
+| where an element is | `hm_wcmp_query_rect( pRoot, L"class", n, &rc )` / `hm_wcmp_query_node( .. )` |
+
+A host answers a tab bar tap like this ( the dataset carries the path ):
+
+```cpp
+void onHKSkinEvent( unsigned int uEvent, void* p1, void* ) {
+    if ( uEvent == HMSKIN_EVENT_PAGE_EVENT ) {
+        const hm_page_event* e = ( const hm_page_event* )p1;   // valid during the call only
+        if ( wcscmp( e->m_szHandler, L"switchTab" ) == 0 ) {  // dataset: { "index": 1, "path": "/pages/market/market" }
+            int nTab = ...;  std::wstring strPath = ...;        // read "index" / "path" out of e->m_szDataset
+            hm_page_show( pRoot, strPath.c_str() );             // then, as the page's onShow would: the bar + the data
+            hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 1 }" );
+            hm_page_set_data( pRoot, strData );
+        }
+    }
+}
+```
+
+What the engine does not do ( the host's policy ): the page stack
+( `navigateTo` / `navigateBack` ), page lifecycles, `app.js`. Layout is a flex
+subset of what the pages use; the known gaps and the measured WeChat
+behaviours behind every rule are in `doc/WCMP.md` ( sections 9 and 10 for the
+roadmap and the program ).
+
+`demo_wcmp/` is the complete host - about 250 lines in five commented steps,
+its `ReadMe.txt` the walkthrough; `HMSkinRegressionWcmp` ( run by
+`run_regression.cmd` ) is the gate behind it, `tools\\show_wcmp.cmd` the
+page preview host.

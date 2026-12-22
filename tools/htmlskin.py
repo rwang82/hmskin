@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-hmskin htmlskin - HTML skin <-> manifest converter ( syntax layer, doc/HTMLSKIN.md )
+hmskin htmlskin - HTML skin <-> manifest converter ( a syntax layer the user set
+aside in favour of the mini-program source; the tool stays, its contract is the
+--selftest the regression gate runs )
 
 The HTML skin is well-formed XHTML-style markup ( every tag closed, every
 attribute quoted ) parsed with the stdlib ElementTree - no dependencies. It is
@@ -544,7 +546,7 @@ def parse_wmps(elem):
 # keelobj tree: <k id clip? msgsource parent? coord layout|style ref? wmp>
 #   - nested <k> implies ParentKeelObjId ( canonical position: after the
 #     message source ); a flat <k parent="N"> carries it at its attribute position
-#   - style -> layout decoder ( bijective, see doc/HTMLSKIN.md )
+#   - style -> layout decoder ( bijective )
 # ----------------------------------------------------------------------------
 
 _CORNER_KEYS = ['DecoderType', 'RefKeelObjId', 'm_eCornerType', 'm_width', 'm_height', 'm_space1', 'm_space2']

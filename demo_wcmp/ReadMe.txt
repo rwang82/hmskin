@@ -3,7 +3,7 @@ demo_wcmp - 用微信小程序工程当窗口的皮肤
 
 这个工程只做一件事：用最短的初始化代码教宿主怎么把一个小程序工程接到自己的窗口上。
 没有测试代码，全部宿主代码在 main.cpp（约 250 行，分五步，每步有注释）。
-设计文档：doc/WCMP.md（§6 事件、§10 程序与页面）；API 说明：hmskin/inc/hmskin.h。
+设计文档：doc/WCMP.md（§7.3 事件、§10 程序与页面）；宿主指南：doc/INTEGRATION.md §9；API 说明：hmskin/inc/hmskin.h。
 
 assets\wcmp 是小程序本身（和微信开发者工具里的工程一模一样，构建时拷到 exe 旁）：
   app.json                      程序：有哪几页、哪几页是 tab 页（tabBar.custom = 开发者自绘的栏）

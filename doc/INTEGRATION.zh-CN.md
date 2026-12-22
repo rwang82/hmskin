@@ -2,17 +2,18 @@
 
 **中文** | [English](INTEGRATION.md)
 
-hmskin 是 Win32 换肤库：**hook 已有窗口 + GDI/GDI+ 位图自绘 + JSON manifest 驱动**。
-本文面向 C++ 集成者，覆盖最小接入、manifest 语法、控件（WMP）清单、事件表与已知坑。
-活例子：`demo/` 整个演示程序就是一份可运行的集成样例。
+hmskin 是 Win32 换肤库：**hook 已有窗口 + GDI/GDI+ 位图自绘 + 声明式皮肤**——一份 JSON manifest，
+或一个原样读取的微信小程序工程（§9）。
+本文面向 C++ 集成者，覆盖最小接入、manifest 语法、控件（WMP）清单、事件表、页面皮肤与已知坑。
+活例子：`demo/` 整个演示程序（JSON 皮肤）和 `demo_wcmp/`（页面皮肤）都是可运行的集成样例。
 
 ---
 
 ## 1. 最小接入（五步）
 
 ```cpp
-#include "hmskin_cpp.h"
-#include "hmskin_event_listener_base.h"
+#include "hmskin_cpp.h"                 // = hmskin.h + 监听器基类 + demo 用到的几个助手；
+#include "hmskin_event_listener_base.h"  // 只含 hmskin.h + 这个 + hmskin_event_defs.h 也够（demo_wcmp、门禁就是这么写的）
 
 // ① 实现事件监听器（所有控件交互都从这里出）
 class my_listener : public hmskin_event_listener_base {
@@ -57,6 +58,7 @@ hm_lib_shutdown( pRoot );
 | 消息列表 | `hm_msgout_append_text` / `hm_msgout_append_item`（宿主条目类继承 `hm_msgout_item_i`，列表接管所有权）/ `hm_msgout_append_image`（文件路径或 HBITMAP）/ `hm_msgout_clear` / `hm_msgout_get_scroll_top` |
 | 渲染 | `hm_set_drawtool_all`（`HM_DRAWTOL_GDI/GDIPLUS/D2D` 全量换后端）/ `hm_lib_warm_render`（connect 与 ShowWindow 之间的离屏首绘预热，消启动白闪）/ `hm_layout_scale`、`hm_layout_scale_px`（96 基准换算） |
 | 菜单 | `hm_lib_enable_trackpopupmenu_hook` / `hm_lib_popupmenu_show` |
+| 页面皮肤（§9） | `hm_page_set_data` / `hm_page_set_data_at` / `hm_page_show` / `hm_page_set_tab_bar_data` / `hm_page_set_device` / `hm_page_input_text` / `hm_page_input_confirm` / `hm_wcmp_query_rect` / `hm_wcmp_query_node` |
 
 常用操作（章节切换/滚动容器/文字/失效矩形）**全程不需要引擎指针**——id 进、结果出；
 控件级与布局级配置走 §3「高级面」。
@@ -123,6 +125,8 @@ KeelObj          [{idKeelObj, WndMsgSource, ParentKeelObjId, LayoutObj{CSId, Lay
 | `hm_wmp_button_nca`/`bkgnd_nca`/`drawtrigger_nca` | 非客户区三件套 | 标题栏按钮/边框；NC 跟踪用 `TME_LEAVE\|TME_NONCLIENT` |
 | `hm_wmp_drawtrigger` | WM_PAINT 承接 | 整树离屏合成一次 blit；WM_SIZE 时失效整个客户区（宿主窗口类不必带 `CS_HREDRAW` / `CS_VREDRAW`）；配 `layouttrigger` 重排 |
 | `hm_wmp_movewnd` | **布局驱动原生窗口位置** | 见 §6 坑 5 |
+| `hm_wmp_layouttrigger` | 尺寸变化时重排 | `WM_SIZE` / `WM_WINDOWPOSCHANGED` → 布局解码器再跑一遍（页面皮肤的每个页根带一个，§9） |
+| `hm_wmp_page` | 页面控制器（页面皮肤） | 挂在页根上：按数据重渲染、滚动 / 拖动 / 惯性、命中测试、§9 的页面事件 |
 
 ### 高级面（指针流）标准姿势
 
@@ -185,7 +189,10 @@ InvalidateRect。
 | `HMSKIN_EVENT_POPUPMENU_CLICK` (6) | keelobj*（弹窗） | 命令 id（菜单项 id） |
 | `HMSKIN_EVENT_SCROLLBAR_CHANGED` (7) | keelobj* | 当前值 |
 | `HMSKIN_EVENT_RADIO_CLICK` (8) | keelobj* | 恒 TRUE（radio 不翻转） |
-| `HMSKIN_EVENT_POPUPMENU_CLICK` (6) | keelobj*（弹窗） | 命令 id（菜单项 id）——引擎弹窗选中时 WM_COMMAND 已同时投递属主 |
+| `HMSKIN_EVENT_TRACKPOPUPMENU` (9) | `hm_trackpopupmenu_param*`（菜单、屏幕 x/y、属主） | ——宿主弹自己的皮肤弹出菜单，原生菜单不显示 |
+| `HMSKIN_EVENT_MSGOUT_COPY` (0xA) | —— | 复制的字符数（聊天列表里 Ctrl+C） |
+| `HMSKIN_EVENT_PAGE_EVENT` (0xB) | `hm_page_event*`（类型、处理函数名、dataset JSON、detail JSON） | ——投递，§9 |
+| `HMSKIN_EVENT_PAGE_INPUT` (0xC) | `hm_page_input*`（focus / blur、矩形、值、字体、底色） | ——投递，§9 |
 
 外部改控件状态（如灭单选兄弟）调 `setCheck`——它内部广播状态事件，
 宿主 keelobj 自动作废矩形重画，**应用层不需要碰任何 InvalidateRect**。
@@ -264,3 +271,46 @@ InvalidateRect。
   （`hm_hs_wnd_msg_dispatch.cpp`）。显式路径（你自己的消息处理、shutdown）
   不受限。
 - 附加窗口的 `WM_DESTROY` 是唯一死亡路径：在那里断连 + 清全局句柄。
+
+---
+
+## 9. 页面皮肤（用微信小程序工程当皮肤）
+
+第二种皮肤源。交给 `hm_lib_startup` 的清单可以是一个小程序的 `app.json`，而不是 JSON 皮肤：
+引擎于是**原样读**各页的 `.wxml` / `.wxss` / `.json` 和组件——不生成代码——§1 的五步
+（监听器、启动、连接、事件、退出）原样成立，变的只是词汇：
+
+| 微信 | 宿主侧 |
+| --- | --- |
+| `app.json`（pages、tabBar、window、style） | 就是清单：`hm_lib_startup( &param, L"wcmp\\app.json", &pRoot )`；`pages[0]` 是入口页 |
+| `Page( { data } )` / `this.setData( {...} )` | `hm_page_set_data( pRoot, json )`——按 setData 的方式合并，页面从投递的消息重渲染（事件处理函数里同步调也安全） |
+| 给不在前台的页 setData | `hm_page_set_data_at( pRoot, L"pages/x/x", json )` |
+| `wx.switchTab( { url } )` | `hm_page_show( pRoot, L"/pages/x/x" )`——第一次到才建，之后只是切到前台；tab 页常驻（数据、滚动、焦点都在）；最多 16 页 |
+| `this.getTabBar().setData( { selected } )` | `hm_page_set_tab_bar_data( pRoot, json )`——tab 页上引擎自动实例化的自定义 tab bar |
+| `wx.getWindowInfo()` / 设备 | `hm_page_set_device( pRoot, json )`——一份手机档案（平台、安全区、胶囊让位）；不传 = 桌面默认档 |
+| `bindtap="onXxx"` | `HMSKIN_EVENT_PAGE_EVENT`——处理函数**名** + 该元素的 dataset（JSON）；它意味着什么由宿主定 |
+| `<input>` 的输入 | `HMSKIN_EVENT_PAGE_INPUT`（focus / blur，带矩形、字体、底色）——宿主自己放编辑框，用 `hm_page_input_text` / `hm_page_input_confirm` 把文字喂回 |
+| 某个元素在哪 | `hm_wcmp_query_rect( pRoot, L"class", n, &rc )` / `hm_wcmp_query_node( .. )` |
+
+宿主回答 tab bar 的点击（dataset 里带着路径）：
+
+```cpp
+void onHKSkinEvent( unsigned int uEvent, void* p1, void* ) {
+    if ( uEvent == HMSKIN_EVENT_PAGE_EVENT ) {
+        const hm_page_event* e = ( const hm_page_event* )p1;   // 只在这次调用内有效
+        if ( wcscmp( e->m_szHandler, L"switchTab" ) == 0 ) {  // dataset：{ "index": 1, "path": "/pages/market/market" }
+            int nTab = ...;  std::wstring strPath = ...;        // 从 e->m_szDataset 读 "index" / "path"
+            hm_page_show( pRoot, strPath.c_str() );             // 然后像页面 onShow 那样：交高亮和数据
+            hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 1 }" );
+            hm_page_set_data( pRoot, strData );
+        }
+    }
+}
+```
+
+引擎不做的（宿主的策略）：页面栈（`navigateTo` / `navigateBack`）、页面生命周期、`app.js`。
+布局是页面所用到的 flex 子集；已知缺口、每条规则背后实测的微信行为都在 `doc/WCMP.md`
+（§9 路线图、§10 程序与多页）。
+
+`demo_wcmp/` 是完整的宿主——约 250 行、五段带注释的代码，`ReadMe.txt` 逐步讲解；
+`HMSkinRegressionWcmp`（`run_regression.cmd` 跑）是它背后的门禁，`tools\\show_wcmp.cmd` 是页面预览宿主。

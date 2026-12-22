@@ -10,8 +10,8 @@ set "PLAT=%~1"
 if not defined PLAT set "PLAT=ARM64"
 cd /d "%~dp0"
 
-rem HTML skin syntax layer ( tools/htmlskin.py, doc/HTMLSKIN.md ): the HTML
-rem skin must round-trip the demo manifest byte-identically. stdlib only.
+rem HTML skin syntax layer ( tools/htmlskin.py, a route the user set aside; the
+rem tool stays and must round-trip the demo manifest byte-identically ). stdlib only.
 python tools\htmlskin.py --selftest > htmlskin_selftest.tmp 2>&1
 if errorlevel 1 (
     type htmlskin_selftest.tmp

@@ -316,9 +316,6 @@ if exist "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" copy /Y 
     <ResourceCompile Include="demo.rc" />
   </ItemGroup>
   <ItemGroup>
-    <Text Include="ReadMe.txt" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="..\hmskin\hmskin.vcxproj">
       <Project>{efeec9ca-33fb-4949-97ab-0320f7075c15}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
