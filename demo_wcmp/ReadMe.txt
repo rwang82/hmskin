@@ -12,7 +12,8 @@ assets\wcmp 是小程序本身（和微信开发者工具里的工程一模一�
   components\navigation-bar\   导航栏组件
   pages\parking, pages\mine    lllclient 的两个真实页面（wxml / wxss / json + .sample.json 数据）
   pages\market, pages\community 占位页（「待开发…」，路线图 ⑤ / ⑨ 接真页面时替换文件即可）
-  image\                        用到的图片
+  image\                        图片：车位卡片的三张车位照片和一个头像是画出来的示意（tools\render_demo_photos.swift
+                                 重新生成；真实接入时来自后端），default_parking / default_avatar / logo 是 lllclient 自己的
 引擎直接读 wxml / wxss，不生成任何中间代码。
 
 运行：直接双击 demo_wcmp\ARM64\Release\demo_wcmp.exe（build.cmd Release ARM64 之后）或

@@ -1,6 +1,6 @@
 {
   "isLoggedIn": true,
-  "userInfo": { "avatar": "/image/pic_quads.png", "nick": "邻邻邻", "mobile": "13800001234", "avatarError": false },
+  "userInfo": { "avatar": "/image/avatar.png", "nick": "邻邻邻", "mobile": "13800001234", "avatarError": false },
   "menuList": [
     { "id": "my_favorite", "title": "我的收藏", "icon": "", "path": "/pages/my-favorite/my-favorite", "show_arrow": true },
     { "id": "my_parking", "title": "我的车位", "icon": "", "path": "/pages/my-parking/my-parking", "show_arrow": true },
