@@ -93,6 +93,12 @@ hm_page_show( pRoot, L"/pages/mine/mine" );                    // 宿主的回�
 
 `demo_wcmp/` 是它的全部：约 250 行宿主代码（内有 ReadMe 逐步说明）；
 设计日志——每一条实测的微信行为、每一个决定和门禁——在 `doc/WCMP.md`。
+它的两个页面，由引擎从 lllclient 自己的 wxml / wxss 画出来（车位列表与「我的」页；
+底部 tab bar 是开发者写的组件）：
+
+| 车位 | 我的 |
+| --- | --- |
+| ![demo_wcmp - 车位页](doc/img/demo_wcmp_parking.png) | ![demo_wcmp - 我的页](doc/img/demo_wcmp_mine.png) |
 
 ### 组合式控件（一份状态机，多种控件）
 

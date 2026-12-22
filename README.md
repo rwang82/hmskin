@@ -103,7 +103,13 @@ hm_page_show( pRoot, L"/pages/mine/mine" );                    // the host's ans
 
 `demo_wcmp/` is the whole thing in ~250 lines of host code ( ReadMe inside );
 the design log - every measured WeChat behaviour, every decision and gate -
-is `doc/WCMP.md`.
+is `doc/WCMP.md`. Two of its pages, drawn by the engine from lllclient's own
+wxml / wxss ( the parking list and the "mine" page; the custom tab bar is
+the developer's component ):
+
+| parking | mine |
+| --- | --- |
+| ![demo_wcmp - the parking page](doc/img/demo_wcmp_parking.png) | ![demo_wcmp - the mine page](doc/img/demo_wcmp_mine.png) |
 
 ### Composable Controls (one state machine, several controls)
 
