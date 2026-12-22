@@ -49,7 +49,7 @@ static int s_nPass = 0;
 
 class regression_listener : public hmskin_event_listener_base {
 public:
-	regression_listener() : m_nBtnClick( 0 ), m_nPageEvent( 0 ), m_bVerbose( false ), m_pRoot( NULL ), m_szDataOnEvent( NULL ) {}
+	regression_listener() : m_nBtnClick( 0 ), m_nPageEvent( 0 ), m_bVerbose( false ), m_pRoot( NULL ), m_szDataOnEvent( NULL ), m_bSwitchOnTab( false ) {}
 	virtual ~regression_listener() {}
 	// what the host does about a focus change ( the preview host brings an
 	// editor up ), and about a page event ( the page's own script would )
@@ -76,6 +76,14 @@ public:
 			// a handler feeding data back at once ( step 3: this must be safe )
 			if ( m_pRoot && m_szDataOnEvent )
 				hm_page_set_data( m_pRoot, m_szDataOnEvent );
+			// the tab bar's switchTab answered right in the handler, the way the demo host
+			// does: the page the dataset names is shown from inside this dispatch
+			if ( m_pRoot && m_bSwitchOnTab && pEvent->m_szHandler && wcscmp( pEvent->m_szHandler, L"switchTab" ) == 0
+			     && pEvent->m_szDataset && wcsstr( pEvent->m_szDataset, L"\"path\":\"" ) ) {
+				std::wstring strPath( wcsstr( pEvent->m_szDataset, L"\"path\":\"" ) + 8 );
+				strPath.erase( strPath.find( L'"' ) );
+				hm_page_show( m_pRoot, strPath.c_str() );
+			}
 			_onPageEvent( pEvent );
 		} else if ( uEvent == HMSKIN_EVENT_PAGE_INPUT ) {
 			const hm_page_input* pInput = ( const hm_page_input* )pParam1;
@@ -108,6 +116,7 @@ public:
 	std::vector< COLORREF > m_aryInputBack;         // the colour the page paints under it
 	std::wstring m_strLastType, m_strLastDetail;
 	bool m_bVerbose;   // the preview host echoes the events on its console
+	bool m_bSwitchOnTab;   // the program gate: switchTab shows the page at once ( the demo host's way )
 	hm_uiroot* m_pRoot;
 	const TCHAR* m_szDataOnEvent;
 };
@@ -4285,6 +4294,23 @@ int wmain( int argc, wchar_t** argv ) {
 		                      && hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcUser ) && pRootMine && pRootMine->isVisible()
 		                      && _count_keelobjs( pRoot ) == nKeelobjs3;
 		CHECK( bMissing, "programcase hm_page_show of a page whose file is not there: false, nothing built, the front page unchanged" );
+		// the demo host's way: hm_page_show from INSIDE the tab bar's switchTab handler -
+		// the page is built while the message is still being dispatched, its keelobjs
+		// joining the window's observers mid-walk ( the demo's second tab asserted on
+		// that: a deque's iterators die on push_back )
+		listener.m_bSwitchOnTab = true;
+		RECT rcItem1, rcItem0, rcPh;
+		const bool bItems = hm_wcmp_query_rect( pRoot, _T( "tab-bar-item" ), 1, &rcItem1 ) && hm_wcmp_query_rect( pRoot, _T( "tab-bar-item" ), 0, &rcItem0 );
+		_click_pt( hWnd, _center( rcItem1 ) );   // the bar's second item: the market placeholder
+		hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 1 }" );
+		_pump( hWnd );
+		const bool bMarket = bItems && hm_wcmp_query_rect( pRoot, _T( "placeholder-text" ), 0, &rcPh )
+		                     && hm_wcmp_query_rect( pRoot, _T( "empty-state" ), 0, &rcEmpty ) == false;
+		_click_pt( hWnd, _center( rcItem0 ) );   // back to the first item: parking, its empty state as left
+		const bool bBack = hm_wcmp_query_rect( pRoot, _T( "empty-state" ), 0, &rcEmpty ) != NULL;
+		CHECK( bMarket && bBack, "programcase hm_page_show from inside a page event's handler ( the demo answers switchTab right there ): the page is built during the dispatch and shown at once, the way back works" );
+		hm_page_show( pRoot, L"/pages/mine/mine" );
+		_pump( hWnd );
 		// the tree dump names both roots; the picture for the eye
 		const unsigned int nDump = hm_keelobj_dump_tree( pRoot, hWnd, L"wcmp_program_tree.json" );
 		std::wstring strDump;
@@ -4294,7 +4320,7 @@ int wmain( int argc, wchar_t** argv ) {
 			for ( size_t q = strDump.find( L"\"parentId\": -1" ); q != std::wstring::npos; q = strDump.find( L"\"parentId\": -1", q + 1 ) )
 				++nRoots;
 		}
-		CHECK( nDump == (unsigned int)_count_keelobjs( pRoot ) && nRoots == 2, "programcase the tree dump lists every keelobj with two roots - the two pages" );
+		CHECK( nDump == (unsigned int)_count_keelobjs( pRoot ) && nRoots == 3, "programcase the tree dump lists every keelobj with a root per page - three pages" );
 		CHECK( _save_png( hWnd, pRootMine, _T( "wcmp_program_mine.png" ) ), "programcase mine in front painted to wcmp_program_mine.png" );
 	}
 

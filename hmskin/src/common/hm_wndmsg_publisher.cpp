@@ -95,15 +95,22 @@ void hm_wndmsg_publisher::notifyWndMsg( HWND hWnd, UINT message, WPARAM& wParam,
 	pParamWndProc->m_bValidRes = false;
 	pParamWndProc->m_lResult = 0;
 	bContinue = true;
-	iendObs = pObsContainer->end();
-	for ( itObs = pObsContainer->begin(); itObs!=iendObs; ++itObs )
+	// observers may JOIN while a message is dispatched - a page built from a page
+	// event's handler ( hm_page_show ) registers its keelobjs right here - so the
+	// walk is by index over the count there was at the entry: a deque's iterators
+	// die on push_back, and a newcomer is not told of the message that created it.
+	// an observer LEAVING the container during the walk stays forbidden ( lesson 18 )
 	{
-		(*itObs)->update( this, HM_EVENT_WND_MSG, (LPARAM)&wmsgParam, (LPARAM)pParamWndProc, &bContinue );
-		if ( !bContinue ) {
-			pParamWndProc->m_flagEatMsg |= EATMSGFLAG_DISABLE_OTHER_MSGOBSRV;
-		}
-		if ( pParamWndProc->m_flagEatMsg & EATMSGFLAG_DISABLE_OTHER_MSGOBSRV )	{
-			break;
+		const size_t nObservers = pObsContainer->size();
+		for ( size_t i = 0; i < nObservers; ++i )
+		{
+			(*pObsContainer)[ i ]->update( this, HM_EVENT_WND_MSG, (LPARAM)&wmsgParam, (LPARAM)pParamWndProc, &bContinue );
+			if ( !bContinue ) {
+				pParamWndProc->m_flagEatMsg |= EATMSGFLAG_DISABLE_OTHER_MSGOBSRV;
+			}
+			if ( pParamWndProc->m_flagEatMsg & EATMSGFLAG_DISABLE_OTHER_MSGOBSRV )	{
+				break;
+			}
 		}
 	}
 	

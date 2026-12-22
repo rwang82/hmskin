@@ -109,6 +109,8 @@ HWND 消息 → skin hook → MsgDispatcher（按 orderWndMsg 注册序遍历观
      ├─ _doWndMsg: 逐 WMP doWndMsg( pKeelObj, CWPSTRUCT*, WNDPROCPARAM* )
      └─ pParamWndProc->m_flagEatMsg & DISABLE_OTHER_MSGOBSRV → *pbContinue=false
         截断后续观察者（如滚动条拖动吃掉鼠标消息）
+  观察者按「进入派发时的数量」下标走: 派发中途可以有观察者加入（ hm_page_show 从页面
+  事件的处理函数里建页, 新页的 keelobj 就地注册——它们不收这条消息）, 离开仍禁止（教训 #18）
 ```
 
 `CWPSTRUCT*` = 原生消息五元组包；`WNDPROCPARAM*` = 处理回写通道  
