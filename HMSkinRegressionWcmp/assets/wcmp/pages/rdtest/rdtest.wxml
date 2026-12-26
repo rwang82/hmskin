@@ -18,4 +18,7 @@
   <view class="awh2"><view class="around"/></view>
   <view class="astrip"><text class="atext">Aa</text><text class="aclear">CLEAR</text></view>
   <view class="lhbox"><text class="lh">Ag</text></view>
+  <!-- text-overflow: ellipsis ( roadmap step 5 ): a nowrap text in a 90px box, and the line-clamp pair read the same way -->
+  <text class="eln">一二三四五六七八九十</text>
+  <text class="eln clamp">一二三四五六七八九十</text>
 </view>

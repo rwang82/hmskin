@@ -62,6 +62,13 @@ private:
 // not be released during static destruction
 HMLIB_API hm_css_text_metrics_i* hm_css_shared_metrics();
 
+// css text-overflow: ellipsis on one line: how many UTF-16 units of szText are
+// drawn before the dots - the longest prefix whose advance with L"..." is
+// within dblAvailW, cut at code point boundaries only; 0 when even the dots do
+// not fit, the whole text's length when it fits as it is
+HMLIB_API size_t hm_css_text_ellipsis_cut( hm_css_text_metrics_i* pMetrics, const TCHAR* szText, double dblFontPx, int nWeight,
+                                           bool bItalic, const TCHAR* szFace, double dblAvailW );
+
 // the face of a text whose font-family names nothing usable
 HMLIB_API const TCHAR* hm_css_default_font_family();
 // a css font stack ( "A, B, sans-serif" ) -> the first family installed on

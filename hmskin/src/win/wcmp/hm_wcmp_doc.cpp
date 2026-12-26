@@ -659,8 +659,13 @@ static void _DeriveTextRuns( hm_css_node* pNode, hm_css_text_metrics_i* pMetrics
 		}
 		i += nLen;
 	}
-	if ( !bAny )
+	if ( !bAny ) {
+		// nothing to split: the painter still needs the whole text's advance
+		// when it must cut it with an ellipsis ( text-overflow )
+		if ( pNode->m_style.m_bTextEllipsis )
+			pNode->m_dTextW = pMetrics->Measure( s.c_str(), dblPx, nWeight, -1.0, szFace, pNode->m_style.m_bItalic ).m_dW;
 		return;
+	}
 	size_t nFrom = 0, nFaceLen = 1;
 	const TCHAR* szRunFace = _FaceFor( pMetrics, szFace, dblPx, nWeight, _CodeAt( s, 0, nFaceLen ) );
 	double dX = 0.0;

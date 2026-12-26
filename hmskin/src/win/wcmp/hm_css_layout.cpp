@@ -849,6 +849,41 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 }
 
 //////////////////////////////////////////////////////////////////////////
+// text-overflow: ellipsis
+size_t HMLIB_API hm_css_text_ellipsis_cut( hm_css_text_metrics_i* pMetrics, const TCHAR* szText, double dblFontPx, int nWeight,
+                                           bool bItalic, const TCHAR* szFace, double dblAvailW ) {
+	if ( !szText || !pMetrics || dblAvailW < 0.0 )
+		return 0;
+	const size_t nLen = _tcslen( szText );
+	if ( pMetrics->Measure( szText, dblFontPx, nWeight, -1.0, szFace, bItalic ).m_dW <= dblAvailW + 1e-6 )
+		return nLen;   // it fits as it is
+	// the code point boundaries ( a surrogate pair is one character )
+	std::vector< size_t > bounds;
+	for ( size_t i = 0; i < nLen; ) {
+		bounds.push_back( i );
+		i += ( (unsigned short)szText[ i ] >= 0xD800 && (unsigned short)szText[ i ] <= 0xDBFF && i + 1 < nLen
+		       && (unsigned short)szText[ i + 1 ] >= 0xDC00 && (unsigned short)szText[ i + 1 ] <= 0xDFFF ) ? 2 : 1;
+	}
+	bounds.push_back( nLen );
+	hm_wxss_string strDots( szText, bounds[ 0 ] );
+	strDots += _T( "\x2026" );   // the dots alone
+	if ( pMetrics->Measure( strDots.c_str(), dblFontPx, nWeight, -1.0, szFace, bItalic ).m_dW > dblAvailW + 1e-6 )
+		return 0;
+	// binary search over the code points: the longest prefix that still fits
+	size_t lo = 0, hi = bounds.size() - 1;   // lo fits, hi is past the answer
+	while ( hi - lo > 1 ) {
+		const size_t mid = ( lo + hi ) / 2;
+		hm_wxss_string strTry( szText, bounds[ mid ] );
+		strTry += _T( "\x2026" );
+		if ( pMetrics->Measure( strTry.c_str(), dblFontPx, nWeight, -1.0, szFace, bItalic ).m_dW <= dblAvailW + 1e-6 )
+			lo = mid;
+		else
+			hi = mid;
+	}
+	return bounds[ lo ];
+}
+
+//////////////////////////////////////////////////////////////////////////
 // metrics
 hm_css_text_size hm_css_metrics_fake::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* /*szFace*/, bool /*bItalic*/ ) {
 	hm_css_text_size r;

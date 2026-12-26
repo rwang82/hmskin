@@ -475,6 +475,8 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 		so.m_nInsetB = _PadPx( s.m_padding.m_bottom ) + so.m_nBorder[ 2 ];
 		so.m_bClip = ( s.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN );
 		so.m_bVCenter = ( pNode->m_strTag == _T( "input" ) );   // a browser's input centers its line ( measured in the devtools )
+		// css: text-overflow applies to a box that clips its overflow; the cut is the painter's - the box's width is only known there
+		so.m_bEllipsis = ( s.m_bTextEllipsis && so.m_bClip && !so.m_bVCenter );
 		// a css line-height taller than the font's own line: the half leading sits
 		// above the glyphs ( measured in the devtools: a v2 button's text lies a
 		// pixel under its padding, not at the line box's centre )

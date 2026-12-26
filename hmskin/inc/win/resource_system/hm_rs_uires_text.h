@@ -61,6 +61,12 @@ public:
 	ENUMALGINMENT m_eAlginment;
 	int m_nAlignment;
 	double m_dTextW;                            // the whole text's advance in logical px ( the runs' sum )
+	// the ellipsis cut the painter made for an available width ( css
+	// text-overflow, computed at draw time where the box's width is known ):
+	// the width it was computed for ( -1 = none yet ) and how many units of the
+	// text it keeps
+	mutable double m_dEllipsisAvail;
+	mutable size_t m_nEllipsisCut;
 };
 
 class HMLIB_API hm_rs_uires_text: public hm_rs_uires_i{

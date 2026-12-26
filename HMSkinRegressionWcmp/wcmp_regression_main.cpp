@@ -2633,6 +2633,43 @@ int wmain( int argc, wchar_t** argv ) {
 		       "textstylecase an italic font is another raw font: its id differs from the upright and the bold ones, and the upright ids did not move ( the explicit false is the default )" );
 	}
 
+	// ---- text-overflow: ellipsis ( roadmap step 5 ): the cut is the longest prefix + the
+	// dots that fits, at code point boundaries; -webkit-line-clamp reads as ellipsis and
+	// display: -webkit-box as block; the bind keeps an ellipsizing text's whole advance
+	{
+		printf( "ellipsiscase: begin\n" );
+		hm_css_metrics_fake fake;   // ASCII 0.5 em, everything else 1 em
+		const TCHAR* szText = L"abcdef";   // 6 x 7 = 42 at 14px; the dots are 14
+		CHECK( hm_css_text_ellipsis_cut( &fake, szText, 14.0, 400, false, L"", 42.0 ) == 6 && hm_css_text_ellipsis_cut( &fake, szText, 14.0, 400, false, L"", 100.0 ) == 6,
+		       "ellipsiscase a text that fits is not cut ( the whole length )" );
+		CHECK( hm_css_text_ellipsis_cut( &fake, szText, 14.0, 400, false, L"", 36.0 ) == 3,
+		       "ellipsiscase the longest prefix whose advance with the dots fits: abc... ( 35 ) in 36, abcd... ( 42 ) does not" );
+		CHECK( hm_css_text_ellipsis_cut( &fake, szText, 14.0, 400, false, L"", 13.0 ) == 0,
+		       "ellipsiscase not even the dots fit: 0" );
+		const TCHAR* szPin = L"\U0001F4CDabc";   // a surrogate pair ( 1 em = 14 ) then three ASCII ( 7 each ): 35
+		CHECK( hm_css_text_ellipsis_cut( &fake, szPin, 14.0, 400, false, L"", 45.0 ) == 2 && hm_css_text_ellipsis_cut( &fake, szPin, 14.0, 400, false, L"", 41.0 ) == 0,
+		       "ellipsiscase the cut lands on code point boundaries: the fake counts a surrogate pair as 2 em ( 28 ), the pin + the dots ( 42 ) in 45 keeps the pair whole ( 2 units, never 1 ); in 41 even that does not fit - the dots alone" );
+		CHECK( hm_css_text_ellipsis_cut( &fake, NULL, 14.0, 400, false, L"", 36.0 ) == 0 && hm_css_text_ellipsis_cut( NULL, szText, 14.0, 400, false, L"", 36.0 ) == 0,
+		       "ellipsiscase no text or no metrics: nothing to draw ( 0 )" );
+		hm_css_node root;
+		hm_wxss_sheet sheet;
+		const bool bParsed = hm_wxss_parse( _T( ".t1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: break-all; }"
+		                                       " .t2 { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; } .t3 { -webkit-line-clamp: none; } .t4 { -webkit-line-clamp: 0; }" ), sheet );
+		hm_wxml_parse( _T( "<view class=\"page\"><text class=\"t1\">abc</text><text class=\"t2\">def</text><text class=\"t3\">ghi</text><text class=\"t4\">jkl</text></view>" ), &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
+		hm_css_node* page = _at( &root, 0 );
+		hm_css_node* et1 = page ? _at( page, 0 ) : NULL;
+		hm_css_node* et2 = page ? _at( page, 1 ) : NULL;
+		hm_css_node* et3 = page ? _at( page, 2 ) : NULL;
+		hm_css_node* et4 = page ? _at( page, 3 ) : NULL;
+		CHECK( bParsed && et1 && et2 && et3 && et4 && et1->m_style.m_eDisplay == HM_CSS_DISPLAY_BLOCK && et1->m_style.m_bTextEllipsis
+		       && et2->m_style.m_bTextEllipsis && !et3->m_style.m_bTextEllipsis && !et4->m_style.m_bTextEllipsis,
+		       "ellipsiscase -webkit-line-clamp: n reads as an ellipsis and display: -webkit-box as a block, none / 0 do not; text-overflow: ellipsis as before" );
+		CHECK( et1 && et2 && et3 && et4 && et1->m_dTextW > 0.0 && et2->m_dTextW > 0.0 && et3->m_dTextW == 0.0 && et4->m_dTextW == 0.0,
+		       "ellipsiscase the bind keeps an ellipsizing text's whole advance for the painter ( DirectWrite here ), a text that is not cut keeps 0" );
+		CHECK( sheet.m_containerDiagnostics.empty(), "ellipsiscase -webkit-box-orient and word-break are accepted silently" );
+	}
+
 	// ---- a program's pages ( doc/WCMP.md section 10 ): every page's numbers sit in its own slot of the
 	// number space - page 0 keeps the plain base, another page's statics and loop instances never meet it,
 	// and a document answers only for its own numbers ( one page's orphan scan leaves another's alone )
@@ -2968,6 +3005,22 @@ int wmain( int argc, wchar_t** argv ) {
 			const int nDown = bLh ? (int)( rcInk.top - rcLh.top ) : -1, nUp = bLh ? (int)( rcLh.bottom - rcInk.bottom ) : -1;
 			printf( "      line-height: box %ldx%ld, ink top %d down, bottom %d up\n", rcLh.right - rcLh.left, rcLh.bottom - rcLh.top, nDown, nUp );
 			CHECK( bLh && nDown >= 28 && nDown <= 46 && nUp >= 24 && nUp <= 46, "rdcase line-height 60px over a 12px font: the half leading sits above the glyphs ( the ink about 22px down, not at the top )" );
+		}
+		// ---- text-overflow: ellipsis ( roadmap step 5 ): ten 14px glyphs ( 140 ) in a 90px box are cut
+		// to five and the dots ( 84 ): the ink stops short of the box's right edge, nothing is drawn
+		// past it; the line-clamp pair ( -webkit-box + -webkit-line-clamp ) reads the same way
+		{
+			RECT rcE, rcC;
+			const bool bEllRects = _qro( pRoot, _T( "eln" ), 0, 140.0, 100.0, 90.0, 20.0, rcE ) && _qro( pRoot, _T( "clamp" ), 0, 140.0, 130.0, 90.0, 20.0, rcC );
+			RECT rcInkE = { rcE.left, rcE.top, rcE.left + _px( 84.0 ), rcE.bottom }, rcRestE = { rcE.left + _px( 84.0 ), rcE.top, rcE.right, rcE.bottom };
+			RECT rcInkC = { rcC.left, rcC.top, rcC.left + _px( 84.0 ), rcC.bottom }, rcRestC = { rcC.left + _px( 84.0 ), rcC.top, rcC.right, rcC.bottom };
+			RECT rcDotsE = { rcE.left + _px( 70.0 ), rcE.top, rcE.left + _px( 84.0 ), rcE.bottom }, rcDotsC = { rcC.left + _px( 70.0 ), rcC.top, rcC.left + _px( 84.0 ), rcC.bottom };
+			const int nInkE = bEllRects ? _count_dark( hWnd, pKeelObjRoot, rcInkE ) : -1, nRestE = bEllRects ? _count_dark( hWnd, pKeelObjRoot, rcRestE ) : -1;
+			const int nInkC = bEllRects ? _count_dark( hWnd, pKeelObjRoot, rcInkC ) : -1, nRestC = bEllRects ? _count_dark( hWnd, pKeelObjRoot, rcRestC ) : -1;
+			const int nDotsE = bEllRects ? _count_dark( hWnd, pKeelObjRoot, rcDotsE ) : -1, nDotsC = bEllRects ? _count_dark( hWnd, pKeelObjRoot, rcDotsC ) : -1;
+			printf( "      ellipsis: nowrap ink %d dots %d past the cut %d; clamp ink %d dots %d past the cut %d\n", nInkE, nDotsE, nRestE, nInkC, nDotsC, nRestC );
+			CHECK( bEllRects && nInkE >= 60 && nDotsE >= 6 && nRestE == 0, "rdcase text-overflow: ellipsis: a nowrap text wider than its box is cut with the dots, nothing is drawn in the room the cut leaves" );
+			CHECK( bEllRects && nInkC >= 60 && nDotsC >= 6 && nRestC == 0, "rdcase display: -webkit-box with -webkit-line-clamp is read as an ellipsis too ( one line here, where WeChat clamps to two )" );
 		}
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_rdtest.png" ) ), "rdcase page painted to wcmp_rdtest.png" );
 	} else if ( bImgPage ) {

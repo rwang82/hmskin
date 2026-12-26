@@ -40,10 +40,11 @@ struct hm_wcmp_showobj {
 	int m_nInsetL, m_nInsetT, m_nInsetR, m_nInsetB;   // TEXT: device px, all 0 = the district is the text's box
 	bool m_bClip;                                    // TEXT: the element clips its overflow ( css )
 	bool m_bVCenter;                                 // TEXT: the line in the middle of the box's height ( an <input>, as a browser does )
+	bool m_bEllipsis;                                // TEXT: text-overflow: ellipsis - the painter cuts the text with dots where the box ends
 	hm_box_radius m_radius;                          // COLOR / PIC: the element's corner radii ( css border-radius )
 	hm_bg_fit m_bgfit;                               // PIC: a background picture's placement ( css background-size / position / repeat ); an <image> stretches
 	hm_wcmp_showobj() : m_eType( COLOR ), m_uRawId( 0 ), m_uFontId( 0 ), m_uColorId( 0 ), m_nAlignment( 0 ),
-		m_bGradient( false ), m_nInsetL( 0 ), m_nInsetT( 0 ), m_nInsetR( 0 ), m_nInsetB( 0 ), m_bClip( false ), m_bVCenter( false ) {
+		m_bGradient( false ), m_nInsetL( 0 ), m_nInsetT( 0 ), m_nInsetR( 0 ), m_nInsetB( 0 ), m_bClip( false ), m_bVCenter( false ), m_bEllipsis( false ) {
 		for ( int i = 0; i < 4; ++i )
 			m_nBorder[ i ] = 0;
 	}

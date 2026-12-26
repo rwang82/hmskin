@@ -7,6 +7,7 @@
 #include "win\paint_system\hm_ps_roundrect.h"
 #include "hmskin.h"   // hm_layout_scale
 #include "win\wcmp\hm_emoji_raster.h"   // a colour emoji run's picture and its baseline
+#include "win\wcmp\hm_css_layout.h"   // the ellipsis cut ( DirectWrite advances, as the layout measured )
 #include <stdexcept>
 #include <math.h>
 #include <AtlConv.h>
@@ -239,7 +240,33 @@ static bool _drawRunPic( HDC hDC, const RECT& rcCanvas, const hm_uires_text_data
 
 bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_data* pText, hm_rs_rawres_font* pRawResFont, hm_rs_rawres_color* pRawResColor, bool bMultiLine ) {
 	if ( !pText || !pRawResFont || !pRawResColor ) return false;
-	if ( !pText->m_runs.empty() ) {   // css font fallback: a run per face, each where the runs place it
+	// css text-overflow: ellipsis - the text is wider than its box: the longest
+	// stretch that fits with the dots is drawn instead ( the runs give way: the
+	// cut text is one face ). the box's width is only known here ( the WMP layer
+	// is filled before the layout, a resize re-lays out without refilling ), so
+	// the cut is made per draw and kept for the width it was made for
+	bool bEllipsized = false;
+	hm_uires_text_data::tstring_type strEllipsis;
+	if ( ( pText->m_eTextFlag & hm_uires_text_data::TEXTFLAG_ELLIPSIS ) && pText->m_dTextW > 0.0 ) {
+		const double dblScaleE = hm_layout_scale();
+		const double dblAvail = ( rcCanvas.right - rcCanvas.left ) / dblScaleE;
+		if ( pText->m_dTextW > dblAvail + 0.01 && dblAvail > 0.0 ) {
+			if ( pText->m_dEllipsisAvail != dblAvail ) {
+				const hm_rs_font_param& fp = pRawResFont->getFontParam();
+				pText->m_nEllipsisCut = hm_css_text_ellipsis_cut( hm_css_shared_metrics(), pText->m_tstrData.c_str(),
+				                                                 (double)fp.m_uSize / dblScaleE,
+				                                                 ( fp.m_uFlagStyle & FONTSTYLE_BOLD ) ? 700 : 400,
+				                                                 ( fp.m_uFlagStyle & FONTSTYLE_ITALIC ) != 0, fp.m_strFaceName.c_str(), dblAvail );
+				pText->m_dEllipsisAvail = dblAvail;
+			}
+			if ( pText->m_nEllipsisCut < pText->m_tstrData.size() ) {
+				strEllipsis = pText->m_tstrData.substr( 0, pText->m_nEllipsisCut );
+				strEllipsis += _T( "\x2026" );
+				bEllipsized = true;
+			}
+		}
+	}
+	if ( !pText->m_runs.empty() && !bEllipsized ) {   // css font fallback: a run per face, each where the runs place it
 		const double dblScale = hm_layout_scale();
 		const double dblW = pText->m_dTextW * dblScale;
 		double dblX0 = rcCanvas.left;   // the whole text aligned in the district as one
@@ -277,10 +304,11 @@ bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_
 	Gdiplus::Graphics graph( hDC );
 	Gdiplus::RectF rcDraw( (Gdiplus::REAL)rcCanvas.left, (Gdiplus::REAL)rcCanvas.top, (Gdiplus::REAL)(rcCanvas.right - rcCanvas.left), (Gdiplus::REAL)(rcCanvas.bottom - rcCanvas.top) );
 	
-	sizeTextData = (int)_tcslen( pText->m_tstrData.c_str() ) + 1;
+	const TCHAR* szDraw = bEllipsized ? strEllipsis.c_str() : pText->m_tstrData.c_str();
+	sizeTextData = (int)_tcslen( szDraw ) + 1;
 	pTextData = new TCHAR[ sizeTextData ];
 	CFuncPack fpkDelBuf( ::gfnDelBuf< TCHAR >, pTextData );
-	_tcscpy_s( pTextData, sizeTextData, pText->m_tstrData.c_str() );
+	_tcscpy_s( pTextData, sizeTextData, szDraw );
 	const bool bExact = ( pText->m_eTextFlag & hm_uires_text_data::TEXTFLAG_EXACT_ADVANCE ) != 0;
 	const hm_uires_text_data::ENUMALGINMENT eAlign = pText->m_eAlginment;
 	// single-line labels: NoWrap ( never wrap ) and NO LineLimit - a line slightly taller

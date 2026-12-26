@@ -22,3 +22,5 @@
 .aclear { font-size: 36px; line-height: 40px; color: transparent; margin-left: 10px; }
 .lhbox { position: absolute; left: 300px; top: 100px; width: 70px; height: 60px; background: #ffffff; }
 .lh { display: block; font-size: 12px; line-height: 60px; color: #000000; }
+.eln { position: absolute; left: 140px; top: 100px; width: 90px; height: 20px; line-height: 20px; background: #ffffff; color: #333333; font-size: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.eln.clamp { top: 130px; white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

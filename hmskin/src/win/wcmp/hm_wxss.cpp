@@ -718,6 +718,25 @@ static hm_wxss_string _PxText( double dPx ) {
 // calc( a + b - c ): terms are lengths ( rpx / px / em / 0 / env() ) - a percent
 // term keeps the length a percent with the px terms as its offset ( lllclient's
 // two columns: calc(50% - 4px) )
+// a whole number and nothing else
+static bool _ParseInt( const hm_wxss_string& str, int& nOut ) {
+	hm_wxss_string v;
+	if ( !_ResolveVar( str, NULL, v ) )
+		return false;
+	_Trim( v );
+	if ( v.empty() )
+		return false;
+	size_t i = ( v[ 0 ] == _T('-') || v[ 0 ] == _T('+') ) ? 1 : 0;
+	if ( i >= v.size() )
+		return false;
+	for ( ; i < v.size(); ++i ) {
+		if ( !_istdigit( (unsigned char)v[ i ] ) )
+			return false;
+	}
+	nOut = _tstoi( v.c_str() );
+	return true;
+}
+
 static bool _ParseCalc( const hm_wxss_string& inner, const hm_wxss_ctx& ctx, hm_css_len& len ) {
 	hm_wxss_string expr = inner;
 	// env( ... ) -> its inset in px before the terms are split ( the name
@@ -1433,7 +1452,11 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		style.m_bInlineBlock = ( value == _T("inline-block") );
 		if ( value == _T("flex") ) style.m_eDisplay = HM_CSS_DISPLAY_FLEX;
 		else if ( value == _T("none") ) style.m_eDisplay = HM_CSS_DISPLAY_NONE;
-		else if ( value == _T("block") || value == _T("inline") || value == _T("inline-block") ) style.m_eDisplay = HM_CSS_DISPLAY_BLOCK;
+		else if ( value == _T("block") || value == _T("inline") || value == _T("inline-block") || value == _T("-webkit-box") ) {
+			// -webkit-box is the line-clamp pair's container: a block here ( its
+			// text gets one line and an ellipsis )
+			style.m_eDisplay = HM_CSS_DISPLAY_BLOCK;
+		}
 		else bOk = false;
 	} else if ( name == _T("flex-direction") ) {
 		if ( value == _T("row") ) style.m_eFlexDirection = HM_CSS_FLEX_ROW;
@@ -1523,6 +1546,17 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		if ( value == _T("ellipsis") ) style.m_bTextEllipsis = true;
 		else if ( value == _T("clip") ) style.m_bTextEllipsis = false;
 		else bOk = false;
+	} else if ( name == _T("-webkit-line-clamp") ) {
+		// the multi-line clamp ( display: -webkit-box ): the engine lays a text
+		// out on one line, so every clamp of one or more lines is an ellipsis
+		int nLines = 0;
+		if ( value == _T("none") ) {
+			style.m_bTextEllipsis = false;
+		} else if ( _ParseInt( value, nLines ) && nLines >= 0 ) {
+			style.m_bTextEllipsis = ( nLines >= 1 );   // 0 is none
+		} else {
+			bOk = false;
+		}
 	} else if ( name == _T("text-align") ) {
 		if ( value == _T("left") ) style.m_eTextAlign = HM_CSS_TEXT_ALIGN_LEFT;
 		else if ( value == _T("center") ) style.m_eTextAlign = HM_CSS_TEXT_ALIGN_CENTER;
@@ -1762,6 +1796,7 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		style.m_strBoxShadow = value;   // rendering only ( step 2 )
 	} else if ( name == _T("font-family") || name == _T("transition") || name == _T("animation")
 	            || name == _T("-webkit-mask") || name == _T("mask") || name == _T("mask-size")
+	            || name == _T("-webkit-box-orient") || name == _T("word-break")
 	            || name == _T("animation-fill-mode") || name == _T("animation-iteration-count") ) {
 		// known, not part of the layout: accepted silently ( kept out of the diagnostics )
 	} else {

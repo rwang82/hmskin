@@ -1334,6 +1334,8 @@ bool hm_wmp_display_loader::_fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor
 					nFlags |= hm_uires_text_data::TEXTFLAG_CLIP_BOX;
 				if ( showobj.m_bVCenter )
 					nFlags |= hm_uires_text_data::TEXTFLAG_VCENTER;
+				if ( showobj.m_bEllipsis )
+					nFlags |= hm_uires_text_data::TEXTFLAG_ELLIPSIS;
 				textData.m_eTextFlag = ( hm_uires_text_data::ENUMTEXTFALG )nFlags;
 				pUIRes = new hm_rs_uires_text( textData );
 			}

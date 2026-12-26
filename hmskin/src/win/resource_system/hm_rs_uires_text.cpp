@@ -11,7 +11,7 @@ hm_uires_text_data::hm_uires_text_data()
 , m_nAlignment( 0 )
 , m_eAlginment( EALGINMENT_LEFT )
 , m_eTextFlag( TEXTFLAG_SINGLELINE )
-, m_dTextW( 0.0 ) {
+, m_dTextW( 0.0 ), m_dEllipsisAvail( -1.0 ), m_nEllipsisCut( 0 ) {
 }
 //
 hm_uires_text_data::~hm_uires_text_data() {
@@ -115,6 +115,7 @@ void hm_rs_uires_text::setText( const tstring_type& tstrText ) {
 	// the runs were the old text's ( css font fallback ): the document splits the new one at its next bind
 	m_data.m_runs.clear();
 	m_data.m_dTextW = 0.0;
+	m_data.m_dEllipsisAvail = -1.0;   // another text: the cut is not its own
 	// observer broadcast: pixel caches ( and future consumers, e.g.
 	// re-layout on length change ) react without the caller knowing
 	Notify( HM_EVENT_UIRES_CONTENTCHANGED );
