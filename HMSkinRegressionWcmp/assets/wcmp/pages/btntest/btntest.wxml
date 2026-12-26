@@ -1,8 +1,9 @@
-<!--btntest.wxml - <button> through hm_wmp_button: four states, hover-class, disabled; taps as page events-->
+<!--btntest.wxml - <button> through hm_wmp_button: four states, hover-class ( a class nobody wrote: no change, as in WeChat; one with a rule: it shows ), disabled; taps as page events-->
 <view class="page">
   <button class="btn" hover-class="btn-hover" bindtap="onTap">OK</button>
   <button class="btn2" disabled bindtap="onNo">NO</button>
   <button class="pbtn">PLAIN</button>
+  <button class="hbtn" hover-class="hbtn-hover">HOVER</button>
   <text class="cnt">{{clicks}}</text>
   <view class="outer" bindtap="onOuter" data-id="7">
     <text class="lbl">outside</text>

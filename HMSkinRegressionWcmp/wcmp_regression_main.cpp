@@ -1465,7 +1465,10 @@ int wmain( int argc, wchar_t** argv ) {
 		                   " .ctr { width: 375px; } .ctr .it { width: 200px; margin-left: auto; margin-right: auto; }"
 		                   " .push { display: flex; width: 250px; justify-content: center; } .push .last { margin-left: auto; }"
 		                   " .mid { display: flex; width: 250px; } .mid .it { margin-left: auto; margin-right: auto; }"
-		                   " .over { display: flex; width: 100px; } .over .last { margin-left: auto; }" ), sheet );
+		                   " .over { display: flex; width: 100px; } .over .last { margin-left: auto; }"
+		                   " .padrel { position: relative; width: 300px; height: 100px; padding: 20px; }"
+		                   " .abs1 { position: absolute; left: 10px; top: 10px; width: 50%; height: 10px; }"
+		                   " .abs2 { position: absolute; right: 10px; bottom: 10px; width: 100px; height: 10px; }" ), sheet );
 		hm_wxml_parse( _T( "<view class=\"page\">"
 		                   "<view class=\"blk\"><view class=\"it\"/><view class=\"it\"/></view>"
 		                   "<view class=\"nfw\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
@@ -1478,6 +1481,7 @@ int wmain( int argc, wchar_t** argv ) {
 		                   "<view class=\"push\"><view class=\"it\"/><view class=\"it last\"/></view>"
 		                   "<view class=\"mid\"><view class=\"it\"/></view>"
 		                   "<view class=\"over\"><view class=\"it\"/><view class=\"it last\"/></view>"
+		                   "<view class=\"padrel\"><view class=\"abs1\"/><view class=\"abs2\"/></view>"
 		                   "</view>" ), &root, hm_wxml_ctx() );
 		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
 		hm_css_metrics_fake fake;
@@ -1496,6 +1500,7 @@ int wmain( int argc, wchar_t** argv ) {
 		hm_css_node* push = page ? _at( page, 8 ) : NULL;
 		hm_css_node* mid = page ? _at( page, 9 ) : NULL;
 		hm_css_node* over = page ? _at( page, 10 ) : NULL;
+		hm_css_node* padrel = page ? _at( page, 11 ) : NULL;
 		const bool bBlk = bLayout && blk && _box_is( blk, 0.0, 0.0, 250.0, 100.0 ) && _at( blk, 1 ) && _box_is( _at( blk, 1 ), 0.0, 50.0, 100.0, 50.0 )
 		                  && nfw && _box_is( nfw, 0.0, 100.0, 250.0, 150.0 ) && _at( nfw, 2 ) && _box_is( _at( nfw, 2 ), 0.0, 100.0, 100.0, 50.0 );
 		const bool bBtw = btw && _box_is( btw, 0.0, 250.0, 250.0, 50.0 ) && _at( btw, 1 ) && _box_is( _at( btw, 1 ), 150.0, 0.0, 100.0, 50.0 );
@@ -1524,6 +1529,14 @@ int wmain( int argc, wchar_t** argv ) {
 		CHECK( bCtr, "gapcase a block container: auto left / right margins centre a definite-width child ( the base library's button, devtools )" );
 		CHECK( bPush, "gapcase a row: an auto main margin takes the line's free space ( justify-content has none left ), both margins centre the item" );
 		CHECK( bOver, "gapcase no free space on the line: the auto margin is 0 and the item overflows as before" );
+		// an absolute box's containing block is the parent's PADDING box ( css ): left /
+		// top from its edges, percentages of its size, right / bottom anchored to its
+		// far edges - the rects are relative to the content origin, 20 in
+		const bool bAbs = padrel && _at( padrel, 0 ) && _box_is( _at( padrel, 0 ), -10.0, -10.0, 170.0, 10.0 )
+		                  && _at( padrel, 1 ) && _box_is( _at( padrel, 1 ), 210.0, 100.0, 100.0, 10.0 );
+		if ( !bAbs )
+			_print_box( "padrel", padrel );
+		CHECK( bAbs, "gapcase an absolute box is placed against its parent's padding box: left / top 10 from the padding edge ( -10 from the content origin ), width 50% of the padding box ( 170 ), right / bottom 10 from the far edges" );
 	}
 	// a box is never smaller than its own padding ( css: the content width
 	// cannot go below 0 ): width 0 with a 16px padding is 16px wide, on the
@@ -3429,6 +3442,29 @@ int wmain( int argc, wchar_t** argv ) {
 		::SendMessage( hWnd, WM_MOUSELEAVE, 0, 0 );
 		CHECK( _pixel_at( hWnd, pKeelObjRoot, rcDis.left + 6, rcDis.top + 6, clr ) && clr == RGB( 0xf7, 0xf7, 0xf7 ),
 		       "wcmpbtncase mouse over and out of the disabled button leaves it disabled" );
+		// a hover-class with a rule of its own: the author's look gives way to it
+		// while hovered and pressed ( the "OK" button above names a class nobody
+		// wrote: as in WeChat, nothing changes there - its look is the author's )
+		RECT rcH;
+		const COLORREF clrH = RGB( 0x00, 0xaa, 0x00 ), clrHHover = RGB( 0x00, 0x88, 0x00 );
+		const bool bH = hm_wcmp_query_rect( pRoot, _T( "hbtn" ), 0, &rcH ) && abs( (int)( rcH.right - rcH.left ) - _px( 184.0 ) ) <= 1
+		                && abs( (int)rcH.left - _px( 160 ) ) <= 1 && abs( (int)rcH.top - _px( 610 ) ) <= 1;
+		const POINT ptH = { rcH.left + 6, rcH.top + 6 }, ptHMid = { ( rcH.left + rcH.right ) / 2, ( rcH.top + rcH.bottom ) / 2 };
+		bool bHIdle = false, bHHover = false, bHPress = false, bHOut = false;
+		if ( bH ) {
+			bHIdle = _pixel_at( hWnd, pKeelObjRoot, ptH.x, ptH.y, clr ) && clr == clrH;
+			::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptHMid.x, ptHMid.y ) );
+			bHHover = _pixel_at( hWnd, pKeelObjRoot, ptH.x, ptH.y, clr ) && clr == clrHHover;
+			::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptHMid.x, ptHMid.y ) );
+			bHPress = _pixel_at( hWnd, pKeelObjRoot, ptH.x, ptH.y, clr ) && clr == clrHHover;
+			::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptHMid.x, ptHMid.y ) );
+			::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptPlainMid.x, ptPlainMid.y ) );   // onto the plain button: the move is not cut
+			bHOut = _pixel_at( hWnd, pKeelObjRoot, ptH.x, ptH.y, clr ) && clr == clrH;
+			::SendMessage( hWnd, WM_MOUSELEAVE, 0, 0 );
+		}
+		printf( "      hover-class button: rect %d (%ld, %ld, %ld, %ld), idle %d, hovered %d, pressed %d, left %d\n", (int)bH, rcH.left, rcH.top, rcH.right, rcH.bottom, (int)bHIdle, (int)bHHover, (int)bHPress, (int)bHOut );
+		CHECK( bH && bHIdle && bHHover && bHPress && bHOut,
+		       "wcmpbtncase a hover-class with a rule of its own: the author's green darkens while hovered and pressed ( #00aa00 -> #008800 ) and is back once the pointer leaves it; 184 wide at its left ( margin 0 )" );
 		// a <navigation-bar> inside wx:for: every clone gets what the script
 		// would set ( the device decides its branch ) - step 4
 		{

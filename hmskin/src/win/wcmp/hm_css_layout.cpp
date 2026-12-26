@@ -813,7 +813,19 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 		hm_css_node* pChild = kids[ i ];
 		const HM_CSS_POSITION ePos = pChild->m_style.m_ePosition;
 		if ( ePos == HM_CSS_POSITION_ABSOLUTE ) {
-			_LayoutPositioned( pChild, ctx, cw, ch, false );
+			// an absolute box's containing block is the parent's PADDING box ( css ):
+			// its size is what its percentages and its right / bottom anchors go
+			// by, its edges are where left / top start - the content origin the
+			// child's rect is written from lies padding in
+			const double dCBW = cw + PL + PR, dCBH = ch + PT + PB;
+			_LayoutPositioned( pChild, ctx, dCBW, dCBH, false );
+			const hm_css_style& cs = pChild->m_style;
+			const double dL = _Resolve( cs.m_left, dCBW ), dR = _Resolve( cs.m_right, dCBW );
+			const double dT = _Resolve( cs.m_top, dCBH ), dB = _Resolve( cs.m_bottom, dCBH );
+			// an anchored box: from the padding edge; none ( its static position ): the
+			// content origin, where the flow would have put it
+			pChild->m_dX += ( dL >= 0.0 || dR >= 0.0 ) ? -PL : 0.0;
+			pChild->m_dY += ( dT >= 0.0 || dB >= 0.0 ) ? -PT : 0.0;
 		} else if ( ePos == HM_CSS_POSITION_FIXED ) {
 			const bool bViewport = ctx.m_dViewportW >= 0.0 && ctx.m_dViewportH >= 0.0;
 			_LayoutPositioned( pChild, ctx, bViewport ? ctx.m_dViewportW : cw, bViewport ? ctx.m_dViewportH : ch, bViewport );
