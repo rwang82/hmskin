@@ -22,6 +22,8 @@ HMLIB_API hm_bg_fit hm_wcmp_bgfit_of( const hm_css_style& s );
 // how an <image mode> places its picture ( aspectFit = contain, aspectFill = cover, the
 // crop modes unscaled at their region; stretch otherwise )
 HMLIB_API hm_bg_fit hm_wcmp_imgfit_of( HM_CSS_IMG_MODE eMode );
+// a css mask image's placement in its element: mask-size / position / repeat read like a background's
+HMLIB_API hm_bg_fit hm_wcmp_maskfit_of( const hm_css_style& s );
 
 // the engine objects of a page skin, all derived from its document ( ids
 // by hm_wcmp_ids.h ). each section loader's load( hm_manifest_wcmp* ) calls

@@ -18,6 +18,7 @@
 #include "win\resource_system\hm_rs_rawres_base.h"
 #include "win\resource_system\hm_rs_rawres_svg.h"
 #include "win\resource_system\hm_rs_rawres_emoji.h"
+#include "win\resource_system\hm_rs_rawres_mask.h"
 #include "win\wcmp\hm_emoji_raster.h"
 #include <set>
 #include <map>
@@ -134,6 +135,30 @@ static unsigned int _PicIdOf( hm_wcmp_doc& doc, const hm_wxss_string& strUrl, st
 	return hm_wcmp_pic_id( doc.resolvePath( strUrl ).c_str() );   // 0 = not on disk ( data bindings )
 }
 
+// a css mask image's picture: the svg's shape in the element's background
+// colour ( hm_rs_rawres_mask ). an svg data url only - a file or another data
+// url is not a mask here, the colour box is drawn as then ( hm_wcmp_mask_id )
+static unsigned int _MaskIdOf( const hm_css_style& s, std::string* pstrSvg ) {
+	std::string strSvg;
+	if ( !s.HasMask() || hm_wcmp_data_uri( s.m_strMaskImage.c_str(), &strSvg ) != HM_WCMP_DATAURI_SVG )
+		return 0;
+	if ( pstrSvg )
+		*pstrSvg = strSvg;
+	return hm_wcmp_mask_id( strSvg, s.m_clrBackground.m_clr, s.m_clrBackground.m_a );
+}
+
+static void _CreateMask( const hm_css_style& s ) {
+	std::string strSvg;
+	const unsigned int uId = _MaskIdOf( s, &strSvg );
+	if ( !uId || RAWPICFACTORY_INSTANCE->getObj( uId ) )
+		return;
+	hm_mask_param param;
+	param.m_strSvgUtf8 = strSvg;
+	param.m_clr = s.m_clrBackground.m_clr;
+	param.m_a = s.m_clrBackground.m_a;
+	RAWPICFACTORY_INSTANCE->createObj< hm_rs_rawres_mask, const hm_mask_param& >( uId, param );
+}
+
 static void _CreatePic( hm_wcmp_doc& doc, const hm_wxss_string& strSrc, bool bSvgAllowed ) {
 	if ( strSrc.empty() )
 		return;
@@ -200,6 +225,8 @@ bool HMLIB_API hm_wcmp_sync_pics( hm_wcmp_doc& doc ) {
 			continue;   // never rendered: only its clones are
 		if ( !pNode->m_style.m_strBackgroundImage.empty() )
 			_CreatePic( doc, pNode->m_style.m_strBackgroundImage, true );
+		if ( pNode->m_style.HasMask() )
+			_CreateMask( pNode->m_style );
 		pNode->m_dImgW = pNode->m_dImgH = 0.0;   // no picture / not on disk: widthFix keeps the default height ( measured )
 		if ( pNode->m_strTag == _T( "image" ) && !pNode->m_strSrc.empty() ) {
 			_CreatePic( doc, pNode->m_strSrc, false );
@@ -377,26 +404,34 @@ HMLIB_API hm_box_radius hm_wcmp_radius_of( const hm_css_style& s ) {
 }
 
 // how the style places its background picture ( hm_rs_uires_pic::setBgFit )
-HMLIB_API hm_bg_fit hm_wcmp_bgfit_of( const hm_css_style& s ) {
+static hm_bg_fit _FitOf( HM_CSS_BG_SIZE eSize, const hm_css_len* size, const hm_css_len* pos, HM_CSS_BG_REPEAT eRepeat ) {
 	hm_bg_fit fit;
-	switch ( s.m_eBgSize ) {
+	switch ( eSize ) {
 	case HM_CSS_BG_SIZE_AUTO:     fit.m_eSize = HM_BG_SIZE_AUTO; break;
 	case HM_CSS_BG_SIZE_CONTAIN:  fit.m_eSize = HM_BG_SIZE_CONTAIN; break;
 	case HM_CSS_BG_SIZE_COVER:    fit.m_eSize = HM_BG_SIZE_COVER; break;
 	default:                      fit.m_eSize = HM_BG_SIZE_LENGTHS; break;
 	}
 	for ( int i = 0; i < 2; ++i ) {
-		if ( !s.m_bgSize[ i ].IsAuto() ) {
-			fit.m_bSizePct[ i ] = s.m_bgSize[ i ].IsPercent();
-			fit.m_dSize[ i ] = s.m_bgSize[ i ].m_dValue;
+		if ( !size[ i ].IsAuto() ) {
+			fit.m_bSizePct[ i ] = size[ i ].IsPercent();
+			fit.m_dSize[ i ] = size[ i ].m_dValue;
 		}
-		if ( !s.m_bgPos[ i ].IsAuto() ) {
-			fit.m_bPosPct[ i ] = s.m_bgPos[ i ].IsPercent();
-			fit.m_dPos[ i ] = s.m_bgPos[ i ].m_dValue;
+		if ( !pos[ i ].IsAuto() ) {
+			fit.m_bPosPct[ i ] = pos[ i ].IsPercent();
+			fit.m_dPos[ i ] = pos[ i ].m_dValue;
 		}
 	}
-	fit.m_eRepeat = (HM_BG_REPEAT)s.m_eBgRepeat;   // the same order
+	fit.m_eRepeat = (HM_BG_REPEAT)eRepeat;   // the same order
 	return fit;
+}
+
+HMLIB_API hm_bg_fit hm_wcmp_bgfit_of( const hm_css_style& s ) {
+	return _FitOf( s.m_eBgSize, s.m_bgSize, s.m_bgPos, s.m_eBgRepeat );
+}
+
+HMLIB_API hm_bg_fit hm_wcmp_maskfit_of( const hm_css_style& s ) {
+	return _FitOf( s.m_eMaskSize, s.m_maskSize, s.m_maskPos, s.m_eMaskRepeat );
 }
 
 static void _PushShowObj( std::vector< hm_wcmp_showobj >& showobjs, hm_wcmp_showobj::TYPE eType, unsigned int uRawId ) {
@@ -431,9 +466,18 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 		uPicBg = _PicIdOf( doc, s.m_strBackgroundImage, NULL, true );   // 0 = not on disk
 	if ( pNode->m_strTag == _T( "image" ) && !pNode->m_strSrc.empty() )
 		uPic = _PicIdOf( doc, pNode->m_strSrc, NULL, false );
-	if ( s.m_bBackground ) {   // css: the colour lies under the picture
+	// a mask image carries the background colour itself ( the svg's shape in
+		// the colour ); an svg data url only, and only over a colour the element
+	// has - a mask over text or children is not masked here ( the weui bar's
+		// chevron is a bare box: the one use in the north-star app )
+	const unsigned int uMask = ( pNode->IsTextLeaf() || pNode->m_strTag == _T( "input" ) ) ? 0 : _MaskIdOf( s, NULL );
+	if ( s.m_bBackground && !uMask ) {   // css: the colour lies under the picture
 		_PushShowObj( showobjs, hm_wcmp_showobj::COLOR, hm_wcmp_color_id( s.m_clrBackground ) );
 		showobjs.back().m_radius = radius;
+	}
+	if ( uMask ) {
+		_PushShowObj( showobjs, hm_wcmp_showobj::PIC, uMask );
+		showobjs.back().m_bgfit = hm_wcmp_maskfit_of( s );   // no radius: the mask's shape is the element's
 	}
 	if ( s.m_bGradient && s.m_gradient.m_stops.size() >= 2 ) {   // and a gradient is a background picture: over the colour
 		hm_wcmp_showobj so;

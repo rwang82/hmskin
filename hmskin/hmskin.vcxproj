@@ -264,6 +264,7 @@
     <ClCompile Include="src\win\loader\hm_wmp_loader_depot.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_uires_pic.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_rawres_svg.cpp" />
+    <ClCompile Include="src\win\resource_system\hm_rs_rawres_mask.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_uires_border.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_rawres_emoji.cpp" />
     <ClCompile Include="src\win\resource_system\hm_rs_uires_gradient.cpp" />
@@ -374,6 +375,7 @@
     <ClInclude Include="inc\win\loader\hm_wmp_loader_depot.h" />
     <ClInclude Include="inc\win\resource_system\hm_rs_uires_pic.h" />
     <ClInclude Include="inc\win\resource_system\hm_rs_rawres_svg.h" />
+    <ClInclude Include="inc\win\resource_system\hm_rs_rawres_mask.h" />
     <ClInclude Include="inc\win\resource_system\hm_rs_uires_border.h" />
     <ClInclude Include="inc\win\resource_system\hm_rs_uires_gradient.h" />
     <ClInclude Include="inc\win\resource_system\hm_rs_rawres_emoji.h" />

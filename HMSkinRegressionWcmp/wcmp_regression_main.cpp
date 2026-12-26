@@ -2670,6 +2670,45 @@ int wmain( int argc, wchar_t** argv ) {
 		CHECK( sheet.m_containerDiagnostics.empty(), "ellipsiscase -webkit-box-orient and word-break are accepted silently" );
 	}
 
+	// ---- css mask images ( roadmap step 5 ): the shorthand and its longhands, the placement, the id
+	{
+		printf( "maskcase: begin\n" );
+		hm_wxss_sheet sheet;
+		const TCHAR* szChevron = _T( "url(\"data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='24' viewBox='0 0 12 24'%3E  %3Cpath fill-opacity='.9' d='M10 19.438L8.955 20.5l-7.666-7.79a1.02 1.02 0 0 1 0-1.42L8.955 3.5 10 4.563 2.682 12 10 19.438z'/%3E%3C/svg%3E\")" );
+		hm_wxss_string strCss = hm_wxss_string( _T( ".a { -webkit-mask: " ) ) + szChevron + _T( " no-repeat 50% 50%; mask-size: cover; background-color: rgba(0,0,0,.9); }" );
+		strCss += hm_wxss_string( _T( " .b { mask: " ) ) + szChevron + _T( " center / contain no-repeat; }" );
+		strCss += hm_wxss_string( _T( " .c { -webkit-mask: " ) ) + szChevron + _T( "; -webkit-mask-size: 12px 24px; -webkit-mask-position: left top; -webkit-mask-repeat: repeat-x; }" );
+		strCss += _T( " .d { mask-image: none; } .e { -webkit-mask: url(/image/pic_blue.png); }" );
+		hm_wxss_parse( strCss.c_str(), sheet );
+		hm_css_node root;
+		hm_wxml_parse( _T( "<view class=\"page\"><view class=\"a\"/><view class=\"b\"/><view class=\"c\"/><view class=\"d\"/><view class=\"e\"/></view>" ), &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
+		hm_css_node* page = _at( &root, 0 );
+		hm_css_node* a = page ? _at( page, 0 ) : NULL;
+		hm_css_node* b = page ? _at( page, 1 ) : NULL;
+		hm_css_node* c = page ? _at( page, 2 ) : NULL;
+		hm_css_node* d = page ? _at( page, 3 ) : NULL;
+		hm_css_node* e = page ? _at( page, 4 ) : NULL;
+		const hm_bg_fit fitA = a ? hm_wcmp_maskfit_of( a->m_style ) : hm_bg_fit();
+		const hm_bg_fit fitB = b ? hm_wcmp_maskfit_of( b->m_style ) : hm_bg_fit();
+		const hm_bg_fit fitC = c ? hm_wcmp_maskfit_of( c->m_style ) : hm_bg_fit();
+		CHECK( a && a->m_style.HasMask() && a->m_style.m_eMaskSize == HM_CSS_BG_SIZE_COVER && a->m_style.m_eMaskRepeat == HM_CSS_BG_TILE_NO
+		       && a->m_style.m_maskPos[ 0 ].IsPercent() && a->m_style.m_maskPos[ 0 ].m_dValue == 50.0 && a->m_style.m_maskPos[ 1 ].m_dValue == 50.0
+		       && a->m_style.m_bBackground && a->m_style.m_clrBackground.m_a == 230 && fitA.m_eSize == HM_BG_SIZE_COVER && fitA.m_eRepeat == HM_BG_TILE_NO && fitA.m_dPos[ 0 ] == 50.0,
+		       "maskcase -webkit-mask: url(..) no-repeat 50% 50% + mask-size: cover: the image, the repeat, the position, the size - placed like a background ( hm_wcmp_maskfit_of )" );
+		CHECK( b && b->m_style.HasMask() && b->m_style.m_eMaskSize == HM_CSS_BG_SIZE_CONTAIN && b->m_style.m_eMaskRepeat == HM_CSS_BG_TILE_NO
+		       && b->m_style.m_maskPos[ 0 ].m_dValue == 50.0 && fitB.m_eSize == HM_BG_SIZE_CONTAIN && !b->m_style.m_bBackground,
+		       "maskcase the mask shorthand with center / contain: a position, a slash, a size, a repeat - in that order" );
+		CHECK( c && c->m_style.HasMask() && c->m_style.m_eMaskSize == HM_CSS_BG_SIZE_LENGTHS && c->m_style.m_maskSize[ 0 ].m_dValue == 12.0 && c->m_style.m_maskSize[ 1 ].m_dValue == 24.0
+		       && c->m_style.m_maskPos[ 0 ].m_dValue == 0.0 && c->m_style.m_maskPos[ 1 ].m_dValue == 0.0 && c->m_style.m_eMaskRepeat == HM_CSS_BG_TILE_X && fitC.m_eRepeat == HM_BG_TILE_X,
+		       "maskcase the longhands: -webkit-mask-size as lengths, -webkit-mask-position left top, -webkit-mask-repeat repeat-x" );
+		CHECK( d && !d->m_style.HasMask() && e && e->m_style.HasMask(), "maskcase mask-image: none clears it; a file url parses as the image ( the runtime draws the colour box for it: an svg data url is the one mask )" );
+		const unsigned int uMask = hm_wcmp_mask_id( "<svg/>", RGB( 0, 0, 0 ), 230 ), uMask2 = hm_wcmp_mask_id( "<svg/>", RGB( 0, 0, 0 ), 255 );
+		CHECK( ( uMask & 0xFF000000u ) == HM_WCMP_RAWID_MASK_BASE && uMask != uMask2 && ( hm_wcmp_svg_id( "<svg/>" ) & 0xFF000000u ) == HM_WCMP_RAWID_SVG_BASE
+		       && uMask != hm_wcmp_svg_id( "<svg/>" ) && sheet.m_containerDiagnostics.empty(),
+		       "maskcase a mask picture has its own id range, keyed by the svg and the colour's transparency; every mask form parses without a diagnostic" );
+	}
+
 	// ---- a program's pages ( doc/WCMP.md section 10 ): every page's numbers sit in its own slot of the
 	// number space - page 0 keeps the plain base, another page's statics and loop instances never meet it,
 	// and a document answers only for its own numbers ( one page's orphan scan leaves another's alone )
@@ -3713,6 +3752,26 @@ int wmain( int argc, wchar_t** argv ) {
 			          nGreenN = _count_near( hWnd, pKeelObjRoot, rcN, clrGreen, 6 ), nGreyH = _count_near( hWnd, pKeelObjRoot, rcH, clrGrey, 6 );
 			CHECK( bRects && nInkN >= 0 && nInkH >= 0 && 41 * 41 - nInkN >= 100 && 41 * 41 - nInkH >= 100 && nGrey >= 40 && nGreenH >= 40 && nGreenN == 0 && nGreyH == 0,
 			       "svgcase lllclient's tab-bar icon, a 2px stroke at 27px: drawn in its own gray, the selected copy in its green, nothing of the other colour" );
+		}
+		// ---- a css mask image over a colour ( roadmap step 5 ): the weui back chevron - the svg's
+		// shape in the colour, the box's corners the page; the colour's transparency; mask-size
+		{
+			RECT rcM, rcH, rcB;
+			const COLORREF clrPage2 = RGB( 0x20, 0x20, 0x20 );
+			const bool bMRects = _qro( pRoot, _T( "mk" ), 0, 20.0, 320.0, 12.0, 24.0, rcM ) && _qro( pRoot, _T( "mkHalf" ), 0, 60.0, 320.0, 12.0, 24.0, rcH )
+			                     && _qro( pRoot, _T( "mkBig" ), 0, 100.0, 320.0, 24.0, 48.0, rcB );
+			int nWhiteM = 0, nRedM = 0, nGreenB = 0, nSat = 0;
+			COLORREF cCorner = 0;
+			if ( bMRects ) {
+				nWhiteM = _count_near( hWnd, pKeelObjRoot, rcM, RGB( 110, 110, 110 ), 70 );   // a 1.3px stroke antialiased: its pixels are 70..130 grey
+				_count_hues( hWnd, pKeelObjRoot, rcH, nRedM, nSat, nSat );
+				_count_hues( hWnd, pKeelObjRoot, rcB, nSat, nGreenB, nSat );
+				_pixel_at( hWnd, pKeelObjRoot, rcM.left, rcM.top, cCorner );
+			}
+			printf( "      mask: bright pixels in the chevron %d, red in the half one %d, green in the big one %d; corner %06x\n", nWhiteM, nRedM, nGreenB, (unsigned)cCorner );
+			CHECK( bMRects && nWhiteM >= 40 && cCorner == clrPage2,
+			       "svgcase -webkit-mask: an svg over a background colour draws the svg's shape in the colour ( the weui back chevron: a light stroke of the colour's brightness, the corners stay the page )" );
+			CHECK( bMRects && nRedM >= 6 && nGreenB >= 20, "svgcase the mask keeps the colour's transparency ( half red over the dark page ) and mask-size scales the shape ( contain in a 24 x 48 box )" );
 		}
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_svgtest.png" ) ), "svgcase page painted to wcmp_svgtest.png" );
 		// the window narrows: an rpx box changes its size, its picture is rasterized anew

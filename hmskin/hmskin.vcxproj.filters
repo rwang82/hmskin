@@ -330,6 +330,9 @@
     <ClCompile Include="src\win\resource_system\hm_rs_rawres_svg.cpp">
       <Filter>resource_system\src</Filter>
     </ClCompile>
+    <ClCompile Include="src\win\resource_system\hm_rs_rawres_mask.cpp">
+      <Filter>resource_system\src</Filter>
+    </ClCompile>
     <ClCompile Include="src\win\resource_system\hm_rs_rawres_emoji.cpp">
       <Filter>resource_system\src</Filter>
     </ClCompile>
@@ -648,6 +651,9 @@
       <Filter>resource_system\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\resource_system\hm_rs_rawres_svg.h">
+      <Filter>resource_system\inc</Filter>
+    </ClInclude>
+    <ClInclude Include="inc\win\resource_system\hm_rs_rawres_mask.h">
       <Filter>resource_system\inc</Filter>
     </ClInclude>
     <ClInclude Include="inc\win\resource_system\hm_rs_rawres_emoji.h">

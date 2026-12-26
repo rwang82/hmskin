@@ -52,6 +52,11 @@ void hm_css_style::Reset() {
 	m_dLineHeight = 0.0;
 	m_clrText = hm_css_color( RGB( 0, 0, 0 ) );
 	m_clrBackground = hm_css_color( RGB( 0, 0, 0 ) );
+	m_strMaskImage.clear();
+	m_eMaskSize = HM_CSS_BG_SIZE_AUTO;
+	m_maskSize[ 0 ] = m_maskSize[ 1 ] = hm_css_len::Auto();
+	m_maskPos[ 0 ] = m_maskPos[ 1 ] = hm_css_len::Pct( 0 );
+	m_eMaskRepeat = HM_CSS_BG_TILE;
 	m_bTextColorSet = false;
 	m_bBgColorSet = false;
 	m_bBackground = false;
@@ -1010,13 +1015,14 @@ static void _ResetBgFit( hm_css_style& style ) {
 }
 
 // background-size: contain | cover | auto | <length> | <percentage>, once or twice
-static bool _ParseBgSize( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_style& style ) {
+// background-size / mask-size: contain | cover | one or two of auto and a length
+static bool _ParseSizeInto( const hm_wxss_string& value, const hm_wxss_ctx& ctx, HM_CSS_BG_SIZE& eSize, hm_css_len* size ) {
 	if ( value == _T("contain") ) {
-		style.m_eBgSize = HM_CSS_BG_SIZE_CONTAIN;
+		eSize = HM_CSS_BG_SIZE_CONTAIN;
 		return true;
 	}
 	if ( value == _T("cover") ) {
-		style.m_eBgSize = HM_CSS_BG_SIZE_COVER;
+		eSize = HM_CSS_BG_SIZE_COVER;
 		return true;
 	}
 	std::vector< hm_wxss_string > parts;
@@ -1030,16 +1036,20 @@ static bool _ParseBgSize( const hm_wxss_string& value, const hm_wxss_ctx& ctx, h
 		else if ( !hm_wxss_parse_len( parts[ i ], ctx, lens[ i ] ) || lens[ i ].IsAuto() || lens[ i ].HasOffset() )
 			return false;
 	}
-	style.m_bgSize[ 0 ] = lens[ 0 ];
-	style.m_bgSize[ 1 ] = ( parts.size() > 1 ) ? lens[ 1 ] : hm_css_len::Auto();
-	style.m_eBgSize = ( style.m_bgSize[ 0 ].IsAuto() && style.m_bgSize[ 1 ].IsAuto() ) ? HM_CSS_BG_SIZE_AUTO : HM_CSS_BG_SIZE_LENGTHS;
+	size[ 0 ] = lens[ 0 ];
+	size[ 1 ] = ( parts.size() > 1 ) ? lens[ 1 ] : hm_css_len::Auto();
+	eSize = ( size[ 0 ].IsAuto() && size[ 1 ].IsAuto() ) ? HM_CSS_BG_SIZE_AUTO : HM_CSS_BG_SIZE_LENGTHS;
 	return true;
+}
+
+static bool _ParseBgSize( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_style& style ) {
+	return _ParseSizeInto( value, ctx, style.m_eBgSize, style.m_bgSize );
 }
 
 // background-position: one or two values, a keyword being the percentage it
 // stands for ( center 50 %, right / bottom 100 % ); one value leaves the other
 // axis centred
-static bool _ParseBgPos( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_style& style ) {
+static bool _ParsePosInto( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_len* pos ) {
 	std::vector< hm_wxss_string > parts;
 	_SplitTopLevel( value, _T(' '), parts );
 	if ( parts.empty() || parts.size() > 2 )
@@ -1068,24 +1078,65 @@ static bool _ParseBgPos( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm
 	}
 	if ( parts.size() == 1 ) {
 		if ( nAxis[ 0 ] == 2 ) {
-			style.m_bgPos[ 0 ] = hm_css_len::Pct( 50 );
-			style.m_bgPos[ 1 ] = lens[ 0 ];
+			pos[ 0 ] = hm_css_len::Pct( 50 );
+			pos[ 1 ] = lens[ 0 ];
 		} else {
-			style.m_bgPos[ 0 ] = lens[ 0 ];
-			style.m_bgPos[ 1 ] = hm_css_len::Pct( 50 );
+			pos[ 0 ] = lens[ 0 ];
+			pos[ 1 ] = hm_css_len::Pct( 50 );
 		}
 		return true;
 	}
 	if ( nAxis[ 0 ] == 2 && nAxis[ 1 ] == 1 ) {   // "top left": keyword pairs may come in either order
-		style.m_bgPos[ 0 ] = lens[ 1 ];
-		style.m_bgPos[ 1 ] = lens[ 0 ];
+		pos[ 0 ] = lens[ 1 ];
+		pos[ 1 ] = lens[ 0 ];
 		return true;
 	}
 	if ( nAxis[ 0 ] == 2 || nAxis[ 1 ] == 1 )
 		return false;
-	style.m_bgPos[ 0 ] = lens[ 0 ];
-	style.m_bgPos[ 1 ] = lens[ 1 ];
+	pos[ 0 ] = lens[ 0 ];
+	pos[ 1 ] = lens[ 1 ];
 	return true;
+}
+
+static bool _ParseBgPos( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_style& style ) {
+	return _ParsePosInto( value, ctx, style.m_bgPos );
+}
+
+static bool _ParseBgRepeat( const hm_wxss_string& value, HM_CSS_BG_REPEAT& eRepeat );
+
+// a mask shorthand ( "-webkit-mask: url(..) no-repeat 50% 50%" ): the url, the
+// repeat keyword, the rest is the position - in any order
+static bool _ParseMask( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_style& style ) {
+	std::vector< hm_wxss_string > parts;
+	_SplitTopLevel( value, _T(' '), parts );
+	hm_wxss_string strPos;
+	hm_css_len pos[ 2 ];
+	bool bOk = true;
+	style.m_eMaskSize = HM_CSS_BG_SIZE_AUTO;   // the shorthand resets the longhands ( css )
+	style.m_maskSize[ 0 ] = style.m_maskSize[ 1 ] = hm_css_len::Auto();
+	style.m_eMaskRepeat = HM_CSS_BG_TILE;
+	style.m_maskPos[ 0 ] = style.m_maskPos[ 1 ] = hm_css_len::Pct( 0 );
+	for ( size_t i = 0; i < parts.size() && bOk; ++i ) {
+		if ( parts[ i ].compare( 0, 4, _T("url(") ) == 0 )
+			style.m_strMaskImage = _UrlPayload( parts[ i ] );
+		else if ( parts[ i ] == _T("/") )
+			;   // "center / contain": the slash between the position and the size
+		else if ( parts[ i ] == _T("contain") || parts[ i ] == _T("cover") )
+			style.m_eMaskSize = ( parts[ i ] == _T("contain") ) ? HM_CSS_BG_SIZE_CONTAIN : HM_CSS_BG_SIZE_COVER;
+		else if ( _ParseBgRepeat( parts[ i ], style.m_eMaskRepeat ) )
+			;
+		else if ( parts[ i ] == _T("none") )
+			style.m_strMaskImage.clear();
+		else if ( parts[ i ] == _T("center") || parts[ i ] == _T("left") || parts[ i ] == _T("right")
+		          || parts[ i ] == _T("top") || parts[ i ] == _T("bottom") || parts[ i ].find( _T('%') ) != hm_wxss_string::npos
+		          || hm_wxss_parse_len( parts[ i ], ctx, pos[ 0 ] ) )
+			strPos += ( strPos.empty() ? _T("") : _T(" ") ) + parts[ i ];
+		else
+			bOk = false;
+	}
+	if ( bOk && !strPos.empty() )
+		bOk = _ParsePosInto( strPos, ctx, style.m_maskPos );
+	return bOk;
 }
 
 static bool _ParseBgRepeat( const hm_wxss_string& value, HM_CSS_BG_REPEAT& eRepeat ) {
@@ -1737,6 +1788,21 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		bOk = _ParseBgPos( value, ctx, style );
 	} else if ( name == _T("background-repeat") ) {
 		bOk = _ParseBgRepeat( value, style.m_eBgRepeat );
+	} else if ( name == _T("-webkit-mask") || name == _T("mask") ) {
+		bOk = _ParseMask( value, ctx, style );
+	} else if ( name == _T("-webkit-mask-image") || name == _T("mask-image") ) {
+		if ( value == _T("none") )
+			style.m_strMaskImage.clear();
+		else {
+			style.m_strMaskImage = _UrlPayload( value );
+			bOk = !style.m_strMaskImage.empty();
+		}
+	} else if ( name == _T("-webkit-mask-size") || name == _T("mask-size") ) {
+		bOk = _ParseSizeInto( value, ctx, style.m_eMaskSize, style.m_maskSize );
+	} else if ( name == _T("-webkit-mask-position") || name == _T("mask-position") ) {
+		bOk = _ParsePosInto( value, ctx, style.m_maskPos );
+	} else if ( name == _T("-webkit-mask-repeat") || name == _T("mask-repeat") ) {
+		bOk = _ParseBgRepeat( value, style.m_eMaskRepeat );
 	} else if ( name == _T("border") ) {
 		// the shorthand: all four edges at once, every part optional
 		if ( value == _T("none") || value == _T("0") ) {
@@ -1795,7 +1861,6 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 	} else if ( name == _T("box-shadow") ) {
 		style.m_strBoxShadow = value;   // rendering only ( step 2 )
 	} else if ( name == _T("font-family") || name == _T("transition") || name == _T("animation")
-	            || name == _T("-webkit-mask") || name == _T("mask") || name == _T("mask-size")
 	            || name == _T("-webkit-box-orient") || name == _T("word-break")
 	            || name == _T("animation-fill-mode") || name == _T("animation-iteration-count") ) {
 		// known, not part of the layout: accepted silently ( kept out of the diagnostics )

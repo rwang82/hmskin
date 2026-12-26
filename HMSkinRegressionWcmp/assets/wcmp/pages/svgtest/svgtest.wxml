@@ -15,4 +15,8 @@
   <view class="round60"/>
   <view class="tabN"/>
   <view class="tabH"/>
+  <!-- css mask images over a colour ( roadmap step 5 ): the weui navigation bar's back chevron, its shape in the colour -->
+  <view class="mk"/>
+  <view class="mk mkHalf"/>
+  <view class="mk mkBig"/>
 </view>

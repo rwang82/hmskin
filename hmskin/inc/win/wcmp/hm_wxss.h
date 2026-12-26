@@ -183,6 +183,15 @@ struct HMLIB_API hm_css_style {
 	double m_dLineHeight;      // logical px, 0 = normal
 	hm_css_color m_clrText;
 	hm_css_color m_clrBackground;
+	// a css mask image over the background colour ( the weui navigation bar's back
+	// chevron ): an svg data url, placed like a background picture ( mask-size /
+	// position / repeat ); the colour is drawn through the mask, not as a box
+	hm_wxss_string m_strMaskImage;
+	HM_CSS_BG_SIZE m_eMaskSize;
+	hm_css_len m_maskSize[ 2 ];
+	hm_css_len m_maskPos[ 2 ];
+	HM_CSS_BG_REPEAT m_eMaskRepeat;
+	bool HasMask() const { return !m_strMaskImage.empty(); }
 	bool m_bTextColorSet;                   // the page's own rules declared color on this element ( not the builtin styles, not inheritance )
 	bool m_bBgColorSet;                     // ... background(-color): WeChat's default pressed look gives way to what the author declared
 	bool m_bBackground;

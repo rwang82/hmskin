@@ -29,6 +29,7 @@ enum HM_WCMP_PAGE_WMP { HM_WCMP_PAGE_WMP_LAYOUTTRIGGER = 0, HM_WCMP_PAGE_WMP_DRA
 #define HM_WCMP_RAWID_PIC_BASE ( 0x02000000u )   // | 24-bit hash of the path
 #define HM_WCMP_RAWID_SVG_BASE ( 0x04000000u )   // | 24-bit hash of the svg text
 #define HM_WCMP_RAWID_EMOJI_BASE ( 0x05000000u )  // | 24-bit hash of face|px|colour|text ( a colour emoji picture )
+#define HM_WCMP_RAWID_MASK_BASE ( 0x07000000u )  // | 24-bit hash of svg|colour ( a css mask image in a colour )
 #define HM_WCMP_RAWID_COLORA_BASE ( 0x06000000u ) // | 24-bit hash of rgb|alpha ( a translucent colour )
 
 // what a url() names: a file ( or a data binding ), or the picture itself -
@@ -42,6 +43,8 @@ enum HM_WCMP_DATAURI {
 // the kind is asked ); quotes around the url are tolerated
 HMLIB_API HM_WCMP_DATAURI hm_wcmp_data_uri( const TCHAR* szUrl, std::string* pstrUtf8 );
 HMLIB_API unsigned int hm_wcmp_svg_id( const std::string& strSvgUtf8 );
+// a css mask picture: the svg's shape in a colour with its transparency
+HMLIB_API unsigned int hm_wcmp_mask_id( const std::string& strSvgUtf8, COLORREF clr, unsigned char a );
 
 // a colour emoji's picture: the run's text in a colour face at a device px,
 // its monochrome glyphs in clr ( a COLR glyph takes the font's own colour )

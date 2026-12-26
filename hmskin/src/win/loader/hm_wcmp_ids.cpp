@@ -112,6 +112,14 @@ unsigned int hm_wcmp_svg_id( const std::string& strSvgUtf8 ) {
 	return HM_WCMP_RAWID_SVG_BASE | _Hash24A( strSvgUtf8.c_str() );
 }
 
+unsigned int hm_wcmp_mask_id( const std::string& strSvgUtf8, COLORREF clr, unsigned char a ) {
+	std::string strKey( strSvgUtf8 );
+	char szNum[ 40 ];
+	sprintf_s( szNum, 40, "|%06lX|%u", (unsigned long)( clr & 0x00FFFFFF ), (unsigned int)a );
+	strKey += szNum;
+	return HM_WCMP_RAWID_MASK_BASE | _Hash24A( strKey.c_str() );
+}
+
 unsigned int hm_wcmp_emoji_id( const TCHAR* szText, const TCHAR* szFace, unsigned int uDevicePx, COLORREF clr, unsigned char a ) {
 	std::basic_string< TCHAR > strKey( szFace ? szFace : _T( "" ) );
 	TCHAR szNum[ 40 ];
