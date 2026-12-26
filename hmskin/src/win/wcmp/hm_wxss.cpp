@@ -43,9 +43,11 @@ void hm_css_style::Reset() {
 	m_flexBasis = hm_css_len::Auto();
 	m_eFlexWrap = HM_CSS_WRAP_NOWRAP;
 	m_eAlignContent = HM_CSS_ALIGN_CONTENT_NORMAL;
+	m_bInlineBlock = false;
 	m_rowGap = m_columnGap = hm_css_len::Auto();
 	m_dFontSize = 16.0;
 	m_nFontWeight = 400;
+	m_bItalic = false;
 	m_strFontFamily.clear();
 	m_dLineHeight = 0.0;
 	m_clrText = hm_css_color( RGB( 0, 0, 0 ) );
@@ -305,9 +307,65 @@ static bool _DomPosition( const hm_css_node* pNode, int& nIndex, int& nCount ) {
 	return false;
 }
 
+// the ')' closing the '(' at nOpen ( npos = unbalanced ); quotes and nesting respected
+static size_t _CloseParen( const hm_wxss_string& str, size_t nOpen ) {
+	int nDepth = 0;
+	TCHAR q = 0;
+	for ( size_t i = nOpen; i < str.size(); ++i ) {
+		const TCHAR c = str[ i ];
+		if ( q ) {
+			if ( c == _T('\\') )
+				++i;
+			else if ( c == q )
+				q = 0;
+			continue;
+		}
+		if ( c == _T('"') || c == _T('\'') )
+			q = c;
+		else if ( c == _T('(' ) )
+			++nDepth;
+		else if ( c == _T(')') && --nDepth == 0 )
+			return i;
+	}
+	return hm_wxss_string::npos;
+}
+
+// the inside of an attribute selector: a name, an operator, a value ( its
+// quotes taken off )
+static bool _ParseAttrSel( const hm_wxss_string& strIn, hm_wxss_attr_sel& attr ) {
+	hm_wxss_string str = strIn;
+	_Trim( str );
+	size_t p = str.find( _T('=') );
+	if ( p == hm_wxss_string::npos ) {
+		attr.m_strName = str;
+		attr.m_eOp = HM_WXSS_ATTR_PRESENT;
+	} else {
+		if ( p == 0 )
+			return false;
+		attr.m_eOp = HM_WXSS_ATTR_EQ;
+		const TCHAR c = str[ p - 1 ];
+		if ( c == _T('~') ) attr.m_eOp = HM_WXSS_ATTR_WORD;
+		else if ( c == _T('^') ) attr.m_eOp = HM_WXSS_ATTR_PREFIX;
+		else if ( c == _T('$') ) attr.m_eOp = HM_WXSS_ATTR_SUFFIX;
+		else if ( c == _T('*') ) attr.m_eOp = HM_WXSS_ATTR_SUBSTR;
+		else if ( c == _T('|') ) attr.m_eOp = HM_WXSS_ATTR_DASH;
+		if ( attr.m_eOp != HM_WXSS_ATTR_EQ )
+			p -= 1;
+		attr.m_strName = str.substr( 0, p );
+		hm_wxss_string strValue = str.substr( str.find( _T('=') ) + 1 );
+		_Trim( strValue );
+		if ( strValue.size() >= 2 && ( strValue[ 0 ] == _T('"') || strValue[ 0 ] == _T('\'') ) && strValue[ strValue.size() - 1 ] == strValue[ 0 ] )
+			strValue = strValue.substr( 1, strValue.size() - 2 );
+		attr.m_strValue = strValue;
+	}
+	_Trim( attr.m_strName );
+	return !attr.m_strName.empty();
+}
+
 static int _ParseCompound( hm_wxss_string str, hm_wxss_compound& part ) {
 	// tag / .class / .a.b, a leading ":host" ( the custom component's host
-	// node ) - anything else ( id, pseudo, attribute, * ) is unsupported
+	// node ), attribute selectors, :not( ... ) - anything else ( id, other
+	// pseudo-classes, * ) is unsupported
 	_Trim( str );
 	int nSpec = 0;
 	size_t i = 0;
@@ -325,6 +383,28 @@ static int _ParseCompound( hm_wxss_string str, hm_wxss_compound& part ) {
 				return -1;
 			part.m_containerCls.push_back( str.substr( s, i - s ) );
 			nSpec += 10;
+		} else if ( str[ i ] == _T('[' ) ) {
+			// an attribute selector: [a], [a=v], [a~=v], [a^=v], [a$=v], [a*=v], [a|=v]
+			size_t e = i + 1;
+			TCHAR q = 0;
+			for ( ; e < str.size(); ++e ) {
+				if ( q ) {
+					if ( str[ e ] == q )
+						q = 0;
+				} else if ( str[ e ] == _T('"') || str[ e ] == _T('\'') ) {
+					q = str[ e ];
+				} else if ( str[ e ] == _T(']') ) {
+					break;
+				}
+			}
+			if ( e >= str.size() )
+				return -1;
+			hm_wxss_attr_sel attr;
+			if ( !_ParseAttrSel( str.substr( i + 1, e - i - 1 ), attr ) )
+				return -1;
+			part.m_containerAttrs.push_back( attr );
+			i = e + 1;
+			nSpec += 10;   // counts like a class ( css )
 		} else if ( _istalpha( (unsigned char)str[ i ] ) || str[ i ] == _T('-') ) {
 			size_t s = i;
 			while ( i < str.size() && ( _istalnum( (unsigned char)str[ i ] ) || str[ i ] == _T('-') ) )
@@ -333,14 +413,37 @@ static int _ParseCompound( hm_wxss_string str, hm_wxss_compound& part ) {
 				return -1;
 			part.m_strTag = str.substr( s, i - s );
 			nSpec += 1;
-		} else if ( str[ i ] == _T(':') && i > 0 ) {
+		} else if ( str[ i ] == _T(':') ) {
 			// a structural pseudo-class ( css ): :first-child, :last-child,
-			// :nth-child( an+b ), :nth-last-child( an+b ); anything else is unsupported
+			// :nth-child( an+b ), :nth-last-child( an+b ), and :not( a, b );
+			// anything else is unsupported
 			size_t s = i + 1;
-			while ( s < str.size() && str[ s ] != _T('(' ) && str[ s ] != _T('.') && str[ s ] != _T(':') )
+			while ( s < str.size() && str[ s ] != _T('(' ) && str[ s ] != _T('.') && str[ s ] != _T(':') && str[ s ] != _T('[' ) )
 				++s;
 			const hm_wxss_string name = str.substr( i + 1, s - ( i + 1 ) );
-			if ( name == _T("first-child") || name == _T("last-child") ) {
+			if ( name == _T("not") && s < str.size() && str[ s ] == _T('(' ) ) {
+				// :not( a, b ): the node must match none of the list; its
+				// specificity is the most specific of them ( css )
+				const size_t e = _CloseParen( str, s );
+				if ( e == hm_wxss_string::npos )
+					return -1;
+				std::vector< hm_wxss_string > args;
+				_SplitTopLevel( str.substr( s + 1, e - s - 1 ), _T(','), args );
+				if ( args.empty() )
+					return -1;
+				int nMax = 0;
+				for ( size_t k = 0; k < args.size(); ++k ) {
+					hm_wxss_compound inner;
+					const int n = _ParseCompound( args[ k ], inner );
+					if ( n < 0 )
+						return -1;
+					if ( n > nMax )
+						nMax = n;
+					part.m_containerNot.push_back( inner );
+				}
+				nSpec += nMax;
+				s = e + 1;
+			} else if ( name == _T("first-child") || name == _T("last-child") ) {
 				part.m_bNth = ( name == _T("first-child") );
 				part.m_bNthLast = ( name == _T("last-child") );
 				part.m_nNthA = 0;
@@ -367,16 +470,21 @@ static int _ParseCompound( hm_wxss_string str, hm_wxss_compound& part ) {
 }
 
 static bool _ParseSelector( const hm_wxss_string& str, hm_wxss_selector& sel ) {
-	// descendant combinator only: ".a .b", "view", "page", ".weui-navigation-bar .android"
+	// descendant and child combinators: ".a .b", "view", "page", ".list > .item";
+	// inside "[ ]" and "( )" the signs belong to the value / the expression
 	std::vector< hm_wxss_string > parts;
+	std::vector< bool > child;   // parts[ i ] is the child of parts[ i - 1 ]
 	hm_wxss_string cur;
-	int nDepth = 0;
+	int nDepth = 0, nBracket = 0;
+	bool bChildNext = false;
 	for ( size_t i = 0; i < str.size(); ++i ) {
 		TCHAR c = str[ i ];
-		if ( _IsSpace( c ) && nDepth == 0 ) {
+		if ( _IsSpace( c ) && nDepth == 0 && nBracket == 0 ) {
 			if ( !cur.empty() ) {
 				parts.push_back( cur );
+				child.push_back( bChildNext );
 				cur.clear();
+				bChildNext = false;
 			}
 			continue;
 		}
@@ -387,16 +495,35 @@ static bool _ParseSelector( const hm_wxss_string& str, hm_wxss_selector& sel ) {
 		}
 		if ( c == _T('(' ) )
 			++nDepth;
-		else if ( c == _T(')' ) && nDepth > 0 )
+		else if ( c == _T(')') && nDepth > 0 )
 			--nDepth;
-		// combinators and the selectors we do not have; inside "( )" - :nth-child( 2n + 1 ) - the signs are the expression's
-		if ( nDepth == 0 && ( c == _T('>') || c == _T('+') || c == _T('~') || c == _T('*') || c == _T('[') || c == _T('#') ) )
-			return false;
+		else if ( nDepth == 0 && c == _T('[') )
+			++nBracket;
+		else if ( nDepth == 0 && c == _T(']') && nBracket > 0 )
+			--nBracket;
+		if ( nDepth == 0 && nBracket == 0 ) {
+			if ( c == _T('>') ) {
+				// the child combinator: what follows is the child of what came
+				// before ( ".a > .b" or ".a>.b" ); a leading one is refused below
+				if ( !cur.empty() ) {
+					parts.push_back( cur );
+					child.push_back( bChildNext );
+					cur.clear();
+				}
+				bChildNext = true;
+				continue;
+			}
+			// the combinators and the selectors we do not have ( inside "( )" - :nth-child( 2n + 1 ) - the signs are the expression's )
+			if ( c == _T('+') || c == _T('~') || c == _T('*') || c == _T('#') )
+				return false;
+		}
 		cur += c;
 	}
-	if ( !cur.empty() )
+	if ( !cur.empty() ) {
 		parts.push_back( cur );
-	if ( parts.empty() )
+		child.push_back( bChildNext );
+	}
+	if ( parts.empty() || child[ 0 ] )
 		return false;
 	sel.m_containerParts.clear();
 	sel.m_nSpecificity = 0;
@@ -405,10 +532,47 @@ static bool _ParseSelector( const hm_wxss_string& str, hm_wxss_selector& sel ) {
 		int n = _ParseCompound( parts[ i ], part );
 		if ( n < 0 )
 			return false;
+		part.m_bChild = child[ i ];
 		sel.m_nSpecificity += n;
 		sel.m_containerParts.push_back( part );
 	}
 	return true;
+}
+
+// an attribute condition against the value the data left ( css )
+static bool _MatchAttr( const hm_css_node* pNode, const hm_wxss_attr_sel& attr ) {
+	std::map< hm_wxss_string, hm_wxss_string >::const_iterator it = pNode->m_mapBoundAttrs.find( attr.m_strName );
+	if ( it == pNode->m_mapBoundAttrs.end() )
+		return false;
+	if ( attr.m_eOp == HM_WXSS_ATTR_PRESENT )
+		return true;
+	const hm_wxss_string& v = it->second;
+	const hm_wxss_string& w = attr.m_strValue;
+	switch ( attr.m_eOp ) {
+	case HM_WXSS_ATTR_EQ:
+		return v == w;
+	case HM_WXSS_ATTR_DASH:
+		return v == w || ( v.size() > w.size() && v.compare( 0, w.size() + 1, w + _T("-") ) == 0 );
+	case HM_WXSS_ATTR_WORD:
+		{
+			// a whole word of a space separated list
+			size_t p = v.find( w );
+			while ( p != hm_wxss_string::npos ) {
+				const size_t e = p + w.size();
+				if ( ( p == 0 || _IsSpace( v[ p - 1 ] ) ) && ( e == v.size() || _IsSpace( v[ e ] ) ) )
+					return true;
+				p = v.find( w, p + 1 );
+			}
+			return false;
+		}
+	case HM_WXSS_ATTR_PREFIX:
+		return v.size() >= w.size() && v.compare( 0, w.size(), w ) == 0;
+	case HM_WXSS_ATTR_SUFFIX:
+		return v.size() >= w.size() && v.compare( v.size() - w.size(), w.size(), w ) == 0;
+	case HM_WXSS_ATTR_SUBSTR:
+		return v.find( w ) != hm_wxss_string::npos;
+	}
+	return false;
 }
 
 static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& part, unsigned int uScope ) {
@@ -423,6 +587,14 @@ static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& pa
 	}
 	for ( size_t i = 0; i < part.m_containerCls.size(); ++i ) {
 		if ( !pNode->HasClass( part.m_containerCls[ i ] ) )
+			return false;
+	}
+	for ( size_t i = 0; i < part.m_containerAttrs.size(); ++i ) {
+		if ( !_MatchAttr( pNode, part.m_containerAttrs[ i ] ) )
+			return false;
+	}
+	for ( size_t i = 0; i < part.m_containerNot.size(); ++i ) {
+		if ( _MatchCompound( pNode, part.m_containerNot[ i ], uScope ) )
 			return false;
 	}
 	if ( part.m_bNth || part.m_bNthLast ) {
@@ -451,14 +623,25 @@ static bool _MatchSelector( const hm_css_node* pNode, const hm_wxss_selector& se
 		return false;
 	if ( !_MatchCompound( pNode, sel.m_containerParts.back(), sel.m_uScope ) )
 		return false;
-	// ancestors, right to left
+	// ancestors, right to left; a part marked m_bChild is the parent element
+	// itself ( a <block> in between is none: it has no box )
 	const hm_css_node* pAnc = pNode->m_pParent;
+	while ( pAnc && pAnc->m_bTransparent )
+		pAnc = pAnc->m_pParent;
 	for ( int i = (int)sel.m_containerParts.size() - 2; i >= 0; --i ) {
-		while ( pAnc && !_MatchCompound( pAnc, sel.m_containerParts[ i ], sel.m_uScope ) )
+		const bool bChild = sel.m_containerParts[ i + 1 ].m_bChild;
+		while ( pAnc && !_MatchCompound( pAnc, sel.m_containerParts[ i ], sel.m_uScope ) ) {
+			if ( bChild )
+				return false;
 			pAnc = pAnc->m_pParent;
+			while ( pAnc && pAnc->m_bTransparent )
+				pAnc = pAnc->m_pParent;
+		}
 		if ( !pAnc )
 			return false;
 		pAnc = pAnc->m_pParent;
+		while ( pAnc && pAnc->m_bTransparent )
+			pAnc = pAnc->m_pParent;
 	}
 	return true;
 }
@@ -1245,6 +1428,9 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 	_Trim( value );
 	bool bOk = true;
 	if ( name == _T("display") ) {
+		// inline-block is a block box that keeps its content width ( the mini
+		// button, measured: its width is the text plus the padding )
+		style.m_bInlineBlock = ( value == _T("inline-block") );
 		if ( value == _T("flex") ) style.m_eDisplay = HM_CSS_DISPLAY_FLEX;
 		else if ( value == _T("none") ) style.m_eDisplay = HM_CSS_DISPLAY_NONE;
 		else if ( value == _T("block") || value == _T("inline") || value == _T("inline-block") ) style.m_eDisplay = HM_CSS_DISPLAY_BLOCK;
@@ -1427,6 +1613,10 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 			style.m_dFontSize = l.m_dValue;
 	} else if ( name == _T("font-family") ) {
 		style.m_strFontFamily = value;   // the whole stack: hm_css_resolve_font_family picks the installed one
+	} else if ( name == _T("font-style") ) {
+		if ( value == _T("italic") || value == _T("oblique") ) style.m_bItalic = true;
+		else if ( value == _T("normal") ) style.m_bItalic = false;
+		else bOk = false;
 	} else if ( name == _T("font-weight") ) {
 		if ( value == _T("bold") ) style.m_nFontWeight = 700;
 		else if ( value == _T("normal") ) style.m_nFontWeight = 400;
@@ -1803,6 +1993,7 @@ static void _ComputeNode( const hm_wxss_sheet& sheet, hm_css_node* pNode, const 
 	hm_css_style style;
 	style.m_dFontSize = inherited.m_dFontSize;
 	style.m_nFontWeight = inherited.m_nFontWeight;
+	style.m_bItalic = inherited.m_bItalic;
 	style.m_strFontFamily = inherited.m_strFontFamily;
 	style.m_clrText = inherited.m_clrText;
 	style.m_dLineHeight = inherited.m_dLineHeight;

@@ -173,7 +173,7 @@ static hm_css_text_size _MeasureText( const hm_css_node* pNode, const hm_css_lay
 	if ( ctx.m_pMetrics )
 		return ctx.m_pMetrics->Measure( pNode->m_strText.c_str(), pNode->m_style.m_dFontSize,
 		                                 pNode->m_style.m_nFontWeight, dblMaxW,
-		                                 hm_css_resolve_font_family( pNode->m_style.m_strFontFamily ) );
+		                                 hm_css_resolve_font_family( pNode->m_style.m_strFontFamily ), pNode->m_style.m_bItalic );
 	hm_css_text_size empty = { 0.0, 0.0 };   // no metrics ( the pure tests ): nothing measured
 	return empty;
 }
@@ -664,7 +664,8 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 		line.m_dCross = ( lines.size() == 1 ) ? dCrossAvail : 0.0;
 		for ( size_t i = line.m_nFirst; i < line.m_nFirst + line.m_nCount; ++i ) {
 			_Item& it = items[ i ];
-			it.m_bCrossDef = _CrossDefinite( it.m_pNode, bRow );
+			// an inline-block keeps its content size instead of stretching ( css )
+			it.m_bCrossDef = _CrossDefinite( it.m_pNode, bRow ) || it.m_pNode->m_style.m_bInlineBlock;
 			it.m_dCrossHyp = _ChildCrossHyp( it.m_pNode, ctx, bRow, dCrossAvail, it.m_dMain, cw, ch );
 			if ( lines.size() > 1 || !bCrossDef )
 				line.m_dCross = _Max( line.m_dCross, it.m_dCrossHyp + it.m_dCS + it.m_dCE );
@@ -837,7 +838,7 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 
 //////////////////////////////////////////////////////////////////////////
 // metrics
-hm_css_text_size hm_css_metrics_fake::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* /*szFace*/ ) {
+hm_css_text_size hm_css_metrics_fake::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* /*szFace*/, bool /*bItalic*/ ) {
 	hm_css_text_size r;
 	double dEm = 0.0;
 	for ( ; szText && *szText; ++szText ) {
@@ -857,11 +858,13 @@ namespace {
 struct _GdiFontKey {
 	int m_nPx;
 	int m_nBold;
+	int m_nItalic;
 	hm_wxss_string m_strFace;
-	_GdiFontKey() : m_nPx( 0 ), m_nBold( 0 ) {}
+	_GdiFontKey() : m_nPx( 0 ), m_nBold( 0 ), m_nItalic( 0 ) {}
 	bool operator<( const _GdiFontKey& o ) const {
 		if ( m_nPx != o.m_nPx ) return m_nPx < o.m_nPx;
 		if ( m_nBold != o.m_nBold ) return m_nBold < o.m_nBold;
+		if ( m_nItalic != o.m_nItalic ) return m_nItalic < o.m_nItalic;
 		return m_strFace < o.m_strFace;
 	}
 };
@@ -885,7 +888,7 @@ hm_css_metrics_gdiplus::~hm_css_metrics_gdiplus() {
 	m_pImpl = NULL;
 }
 
-hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace ) {
+hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace, bool bItalic ) {
 	hm_css_text_size r = { 0.0, 0.0 };
 	if ( !szText || !m_pImpl )
 		return r;
@@ -897,6 +900,7 @@ hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double db
 	_GdiFontKey key;
 	key.m_nPx = (int)_Max( 1.0, dblFontPx * dblScale + 0.5 );
 	key.m_nBold = nWeight >= 600 ? 1 : 0;
+	key.m_nItalic = bItalic ? 1 : 0;
 	key.m_strFace = szFace ? szFace : hm_css_default_font_family();
 	hm_rs_rawres_font* pFont = NULL;
 	std::map< _GdiFontKey, hm_rs_rawres_font* >::iterator it = pImpl->m_mapFonts.find( key );
@@ -905,7 +909,7 @@ hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double db
 		param.m_strFaceName = key.m_strFace;
 		param.m_uSize = (unsigned int)key.m_nPx;
 		param.m_uFlagSizeUnit = FONTUNIT_PIXEL;
-		param.m_uFlagStyle = key.m_nBold ? FONTSTYLE_BOLD : FONTSTYLE_REGULAR;
+		param.m_uFlagStyle = ( key.m_nBold ? FONTSTYLE_BOLD : FONTSTYLE_REGULAR ) | ( key.m_nItalic ? FONTSTYLE_ITALIC : 0 );
 		pFont = new hm_rs_rawres_font( param );
 		pImpl->m_mapFonts[ key ] = pFont;
 	} else {

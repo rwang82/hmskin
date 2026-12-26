@@ -1,5 +1,6 @@
 <!--wraptest.wxml - multi-line flex ( roadmap step 4 ): a three-column photo grid and a two-column
-    calc(50% - 4px) grid under gap, a tag cloud broken by its content, a wrap-reverse row, align-content-->
+    calc(50% - 4px) grid under gap, a tag cloud broken by its content, a wrap-reverse row, align-content,
+    the base library's 184px button and the inline-block mini one, an italic text-->
 <view class="page">
   <view class="grid3">
     <image class="g3" src="/image/pic_quads.png" mode="aspectFill"/>
@@ -34,5 +35,9 @@
     <view class="ait da"/>
     <view class="ait db"/>
     <view class="ait dc"/>
+  </view>
+  <view class="btns">
+    <button class="wb">按钮</button>
+    <view class="minir"><button class="mini" size="mini">Mini</button><text class="ital">Italic</text></view>
   </view>
 </view>

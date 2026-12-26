@@ -19,8 +19,9 @@ class HMLIB_API hm_css_text_metrics_i {
 public:
 	virtual ~hm_css_text_metrics_i() {}
 	// szFace: an installed family ( hm_css_resolve_font_family ); dblMaxW < 0 =
-	// unconstrained, otherwise the width is capped at it
-	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace ) = 0;
+	// unconstrained, otherwise the width is capped at it; bItalic: measured
+	// with the italic face ( synthesized where the family has none - YaHei )
+	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace, bool bItalic = false ) = 0;
 	// has the face a glyph for the code point ( css font fallback asks this of the
 	// primary face ); the fake and the GDI+ metrics answer yes: nothing is split
 	virtual bool HasGlyph( double dblFontPx, int nWeight, unsigned int uCodePoint, const TCHAR* szFace ) { return true; }
@@ -29,7 +30,7 @@ public:
 // ASCII ( and space ) 0.5 x font, everything else 1.0 x font.
 class HMLIB_API hm_css_metrics_fake : public hm_css_text_metrics_i {
 public:
-	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace );
+	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace, bool bItalic = false );
 };
 
 // GDI+ character ranges on a memory-DC graphics; fonts are cached per ( face, size, weight ).
@@ -37,7 +38,7 @@ class HMLIB_API hm_css_metrics_gdiplus : public hm_css_text_metrics_i {
 public:
 	hm_css_metrics_gdiplus();
 	virtual ~hm_css_metrics_gdiplus();
-	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace );
+	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace, bool bItalic = false );
 private:
 	void* m_pImpl;   // font cache ( keeps gdiplus.h out of this header )
 };
@@ -50,7 +51,7 @@ class HMLIB_API hm_css_metrics_dwrite : public hm_css_text_metrics_i {
 public:
 	hm_css_metrics_dwrite();
 	virtual ~hm_css_metrics_dwrite();
-	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace );
+	virtual hm_css_text_size Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace, bool bItalic = false );
 	virtual bool HasGlyph( double dblFontPx, int nWeight, unsigned int uCodePoint, const TCHAR* szFace );
 private:
 	void* m_pImpl;   // the factory and the format cache ( keeps dwrite.h out of this header )

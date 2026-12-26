@@ -157,6 +157,7 @@ struct HMLIB_API hm_css_gradient {
 // renderer, the layout engine ignores them.
 struct HMLIB_API hm_css_style {
 	HM_CSS_DISPLAY m_eDisplay;
+	bool m_bInlineBlock;    // display: inline-block: a block box that keeps its content width instead of stretching ( the mini button )
 	HM_CSS_FLEX_DIR m_eFlexDirection;
 	HM_CSS_JUSTIFY m_eJustifyContent;
 	HM_CSS_ALIGN m_eAlignItems;
@@ -177,6 +178,7 @@ struct HMLIB_API hm_css_style {
 	hm_css_len m_rowGap, m_columnGap;    // auto = normal = 0; row-gap lies between lines, column-gap between items ( physical names )
 	double m_dFontSize;        // logical px
 	int m_nFontWeight;         // 400 / 500 / 700
+	bool m_bItalic;           // font-style: italic / oblique ( inherited )
 	hm_wxss_string m_strFontFamily;    // the css font stack as written, "" = the default face ( hm_css_resolve_font_family )
 	double m_dLineHeight;      // logical px, 0 = normal
 	hm_css_color m_clrText;
@@ -282,6 +284,7 @@ public:
 	// inputs
 	hm_wxss_string m_strTag;              // view / text / image / input / scroll-view / page ...
 	std::map< hm_wxss_string, hm_wxss_string > m_mapAttrs;   // every attribute as written ( "{{...}}" kept ): wx:if / data-* / bind* / hover-class ...
+	std::map< hm_wxss_string, hm_wxss_string > m_mapBoundAttrs;   // what the attribute selectors see: a name = its value after the data was bound, present only when written and truthy ( WeChat's dom drops a false binding, measured ); wx:* / events left out
 	hm_wxss_string m_strTextTpl;          // text content as written ( "{{...}}" kept )
 	bool m_bScrollY;                      // scroll-view scroll-y
 	bool m_bHost;                         // a custom component's host: the usage tag itself
@@ -341,6 +344,19 @@ public:
 	void* m_pUser;
 };
 
+// an attribute selector ( css ): [a] = present, [a=v], [a~=v] a whole word of a
+// space separated list, [a|=v] v or v-..., [a^=v] / [a$=v] / [a*=v] prefix /
+// suffix / substring - asked of the value after the data was bound (
+// hm_css_node::m_mapBoundAttrs )
+enum HM_WXSS_ATTR_OP { HM_WXSS_ATTR_PRESENT = 0, HM_WXSS_ATTR_EQ, HM_WXSS_ATTR_WORD, HM_WXSS_ATTR_DASH,
+                       HM_WXSS_ATTR_PREFIX, HM_WXSS_ATTR_SUFFIX, HM_WXSS_ATTR_SUBSTR };
+
+struct HMLIB_API hm_wxss_attr_sel {
+	hm_wxss_string m_strName, m_strValue;
+	HM_WXSS_ATTR_OP m_eOp;
+	hm_wxss_attr_sel() : m_eOp( HM_WXSS_ATTR_PRESENT ) {}
+};
+
 struct HMLIB_API hm_wxss_compound {
 	hm_wxss_string m_strTag;                        // empty = any tag
 	std::vector< hm_wxss_string > m_containerCls;   // every class must be present
@@ -350,7 +366,10 @@ struct HMLIB_API hm_wxss_compound {
 	// the node's place among its parent's rendered children ( 1 based )
 	bool m_bNth, m_bNthLast;
 	int m_nNthA, m_nNthB;
-	hm_wxss_compound() : m_bHost( false ), m_bNth( false ), m_bNthLast( false ), m_nNthA( 0 ), m_nNthB( 0 ) {}
+	std::vector< hm_wxss_attr_sel > m_containerAttrs;   // every attribute condition must hold
+	std::vector< hm_wxss_compound > m_containerNot;     // :not( a, b ): none of them may match ( the specificity of the most specific one )
+	bool m_bChild;                                     // "a > this": the part to the left is the parent element itself ( a <block> in between is none )
+	hm_wxss_compound() : m_bHost( false ), m_bNth( false ), m_bNthLast( false ), m_nNthA( 0 ), m_nNthB( 0 ), m_bChild( false ) {}
 };
 
 // how far a selector reaches ( WeChat's style isolation, measured in its

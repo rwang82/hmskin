@@ -16,9 +16,10 @@ static unsigned int _Hash24( const TCHAR* s ) {
 	return uHash & 0x00FFFFFF;
 }
 
-unsigned int hm_wcmp_font_id( const TCHAR* szFace, unsigned int uDevicePx, bool bBold ) {
+unsigned int hm_wcmp_font_id( const TCHAR* szFace, unsigned int uDevicePx, bool bBold, bool bItalic ) {
 	TCHAR szKey[ 128 ];
-	_stprintf_s( szKey, 128, _T( "%ls|%u|%u" ), szFace ? szFace : _T( "" ), uDevicePx, bBold ? 1u : 0u );
+	// the upright keys are what they always were; only an italic font adds its mark
+	_stprintf_s( szKey, 128, _T( "%ls|%u|%u%ls" ), szFace ? szFace : _T( "" ), uDevicePx, bBold ? 1u : 0u, bItalic ? _T( "|i" ) : _T( "" ) );
 	return HM_WCMP_RAWID_FONT_BASE | _Hash24( szKey );
 }
 

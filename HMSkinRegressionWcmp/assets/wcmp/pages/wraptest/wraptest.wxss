@@ -1,6 +1,6 @@
 .page { position: relative; width: 100%; height: 100%; padding: 20px; box-sizing: border-box; background: #ffffff; }
 .grid3 { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.g3 { width: 200rpx; height: 160rpx; }
+.g3 { width: 200rpx; height: 120rpx; }
 .grid2 { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .g2 { width: calc(50% - 4px); height: 50px; }
 .ga { background: #ff0000; } .gb { background: #00ff00; } .gc { background: #0000ff; } .gd { background: #ffff00; }
@@ -12,3 +12,6 @@
 .acbox { display: flex; flex-wrap: wrap; gap: 10px; align-content: space-between; height: 120px; }
 .ait { width: 150px; height: 40px; }
 .da { background: #00ffff; } .db { background: #ff00ff; } .dc { background: #999999; }
+.btns { display: flex; flex-direction: column; }
+.minir { display: flex; align-items: center; margin-top: 8px; }
+.ital { font-style: italic; font-size: 20px; margin-left: 12px; color: #333333; }

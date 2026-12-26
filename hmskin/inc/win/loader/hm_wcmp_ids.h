@@ -79,7 +79,7 @@ inline unsigned int hm_wcmp_font_px( double dblFontSize ) {
 	return uPx ? uPx : 1;
 }
 
-unsigned int hm_wcmp_font_id( const TCHAR* szFace, unsigned int uDevicePx, bool bBold );
+HMLIB_API unsigned int hm_wcmp_font_id( const TCHAR* szFace, unsigned int uDevicePx, bool bBold, bool bItalic = false );
 
 // an opaque colour: the colorref itself; a translucent one ( rgba ): a hash of
 // rgb and alpha under another base - a COLORREF has no room for the alpha

@@ -140,27 +140,8 @@ void hm_rs_rawres_font::freeGPFont() {
 }
 
 LONG hm_rs_rawres_font::FontStyle2Weight( unsigned int uFontStyle ) {
-	LONG lfWeight;
-
-	switch ( uFontStyle ) {
-	case FONTSTYLE_REGULAR:
-		{
-			lfWeight = FW_NORMAL;
-		}
-		break;
-	case FONTSTYLE_BOLD:
-		{
-			lfWeight = FW_EXTRABOLD;
-		}
-		break;
-	default:
-		{
-			lfWeight = FW_NORMAL;
-		}
-		break;
-	}
-
-	return lfWeight;
+	// the flags combine ( BOLD | ITALIC ): the bold bit decides, as FontStyle2GP reads it
+	return ( uFontStyle & FONTSTYLE_BOLD ) ? FW_EXTRABOLD : FW_NORMAL;
 }
 
 Gdiplus::FontStyle hm_rs_rawres_font::FontStyle2GP( unsigned int uFontStyle ) {

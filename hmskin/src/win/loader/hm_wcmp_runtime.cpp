@@ -259,9 +259,10 @@ static bool _FontUsed( unsigned int uId ) {
 }
 
 static void _CreateFont( const hm_css_style& s, const TCHAR* szFace, unsigned int uPageIndex ) {
-	bool bBold = ( s.m_nFontWeight >= 600 );
+	const bool bBold = ( s.m_nFontWeight >= 600 );
+	const bool bItalic = s.m_bItalic;
 	unsigned int uPx = hm_wcmp_font_px( s.m_dFontSize );
-	unsigned int uIdFont = hm_wcmp_font_id( szFace, uPx, bBold );
+	unsigned int uIdFont = hm_wcmp_font_id( szFace, uPx, bBold, bItalic );
 	s_mapFontsUsed[ uPageIndex ].insert( uIdFont );
 	if ( RAWFONTFACTORY_INSTANCE->getObj( uIdFont ) )
 		return;
@@ -269,7 +270,7 @@ static void _CreateFont( const hm_css_style& s, const TCHAR* szFace, unsigned in
 	param.m_strFaceName = szFace;
 	param.m_uSize = uPx;
 	param.m_uFlagSizeUnit = FONTUNIT_PIXEL;
-	param.m_uFlagStyle = bBold ? FONTSTYLE_BOLD : FONTSTYLE_REGULAR;
+	param.m_uFlagStyle = ( bBold ? FONTSTYLE_BOLD : FONTSTYLE_REGULAR ) | ( bItalic ? FONTSTYLE_ITALIC : 0 );
 	RAWFONTFACTORY_INSTANCE->createObj< hm_rs_rawres_font, hm_rs_font_param >( uIdFont, param );
 	s_setFontsBooked.insert( uIdFont );
 }
@@ -464,7 +465,7 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 		so.m_eType = hm_wcmp_showobj::TEXT;
 		_BorderOf( s, so );
 		so.m_strText = pNode->m_strText;
-		so.m_uFontId = hm_wcmp_font_id( hm_css_resolve_font_family( s.m_strFontFamily ), hm_wcmp_font_px( s.m_dFontSize ), s.m_nFontWeight >= 600 );
+		so.m_uFontId = hm_wcmp_font_id( hm_css_resolve_font_family( s.m_strFontFamily ), hm_wcmp_font_px( s.m_dFontSize ), s.m_nFontWeight >= 600, s.m_bItalic );
 		so.m_uColorId = hm_wcmp_color_id( pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText );
 		so.m_nAlignment = ( s.m_eTextAlign == HM_CSS_TEXT_ALIGN_CENTER ) ? 1 : ( ( s.m_eTextAlign == HM_CSS_TEXT_ALIGN_RIGHT ) ? 2 : 0 );
 		// the text sits in the content box: the padding and the border, as the layout applies them
@@ -495,7 +496,7 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 			hm_wcmp_textrun run;
 			run.m_nFrom = nodeRun.m_nFrom;
 			run.m_nLen = nodeRun.m_nLen;
-			run.m_uFontId = hm_wcmp_font_id( nodeRun.m_strFace.c_str(), hm_wcmp_font_px( s.m_dFontSize ), s.m_nFontWeight >= 600 );
+			run.m_uFontId = hm_wcmp_font_id( nodeRun.m_strFace.c_str(), hm_wcmp_font_px( s.m_dFontSize ), s.m_nFontWeight >= 600, s.m_bItalic );
 			run.m_dX = nodeRun.m_dX;
 			run.m_dW = nodeRun.m_dW;
 			run.m_dH = nodeRun.m_dH;

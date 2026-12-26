@@ -2511,6 +2511,105 @@ int wmain( int argc, wchar_t** argv ) {
 		       "loopcase a number loops that many times ( the item is the index ), an object over its key-value pairs" );
 	}
 
+	// ---- attribute selectors, the child combinator, :not() ( roadmap step 4 ):
+	// asked of the attributes after the bind ( a false binding removes the
+	// attribute, measured in the devtools ), the parent element past a <block>,
+	// the specificity of the most specific :not() argument, the base library's
+	// button:not([size=mini]) over the author's width
+	{
+		printf( "selcase: begin\n" );
+		hm_css_node root;
+		hm_wxss_sheet sheet;
+		const bool bParsed = hm_wxss_parse( _T( ".b[disabled] { color: #ff0000; } .c[type=primary] { color: #00ff00; } .d[aria-label~=two] { color: #0000ff; }"
+		                                       " .e[href^=https] { color: #ffff00; } .f[data-x$=end] { color: #ff00ff; } .g[title*=mid] { color: #00ffff; }"
+		                                       " .h[lang|=zh] { color: #808080; } .i[hidden] { background: #000000; }"
+		                                       " view > .kid { margin: 1px; } .far .kid { padding: 2px; }"
+		                                       " .n:not(.x) { border-radius: 3px; } .n:not(.x, view.y) { border-radius: 5px; }"
+		                                       " .btn200 { width: 200px; } button:not([size=mini]) { width: 184px; margin-left: auto; margin-right: auto; }"
+		                                       " button[size=mini] { display: inline-block; padding: 0 12px; margin: 0; }"
+		                                       " .skip > + .no, #id, .a ~ .b { color: #123456; }" ), sheet );
+		const bool bXml = hm_wxml_parse( _T( "<view class=\"page\">"
+		                                     "<view class=\"b\" disabled=\"{{flag}}\"/><view class=\"b\" disabled=\"{{!flag}}\"/>"
+		                                     "<view class=\"c\" type=\"primary\"/><view class=\"d\" aria-label=\"one two three\"/>"
+		                                     "<view class=\"e\" href=\"https://x.y\"/><view class=\"f\" data-x=\"the-end\"/>"
+		                                     "<view class=\"g\" title=\"the middle\"/><view class=\"h\" lang=\"zh-CN\"/><view class=\"i\" hidden=\"{{false}}\"/>"
+		                                     "<view class=\"far\"><block><view class=\"kid\"/></block></view>"
+		                                     "<view class=\"n\"/><view class=\"n x\"/><view class=\"n y\"/>"
+		                                     "<button class=\"btn200\">B</button><button size=\"mini\">M</button>"
+		                                     "</view>" ), &root, hm_wxml_ctx() );
+		hm_wcmp_doc doc;
+		doc.setData( L"{ \"flag\": true }", NULL );
+		hm_wcmp_bind_tree( &root, &sheet, &doc.getData(), 375.0, 667.0 );
+		hm_css_metrics_fake fake;
+		hm_css_layout_ctx ctx;
+		ctx.m_pMetrics = &fake;
+		const bool bLayout = hm_css_layout( &root, 375.0, 667.0, ctx );
+		hm_css_node* page = _at( &root, 0 );
+		hm_css_node* b1 = page ? _at( page, 0 ) : NULL;   // disabled {{true}}
+		hm_css_node* b2 = page ? _at( page, 1 ) : NULL;   // disabled {{false}}
+		hm_css_node* c = page ? _at( page, 2 ) : NULL;
+		hm_css_node* d = page ? _at( page, 3 ) : NULL;
+		hm_css_node* e = page ? _at( page, 4 ) : NULL;
+		hm_css_node* f = page ? _at( page, 5 ) : NULL;
+		hm_css_node* g = page ? _at( page, 6 ) : NULL;
+		hm_css_node* h = page ? _at( page, 7 ) : NULL;
+		hm_css_node* i = page ? _at( page, 8 ) : NULL;
+		hm_css_node* kid = _find_cls( &root, L"kid" );
+		hm_css_node* n1 = page ? _at( page, 10 ) : NULL;
+		hm_css_node* n2 = page ? _at( page, 11 ) : NULL;
+		hm_css_node* n3 = page ? _at( page, 12 ) : NULL;
+		hm_css_node* big = page ? _at( page, 13 ) : NULL;
+		hm_css_node* mini = page ? _at( page, 14 ) : NULL;
+		if ( !( bParsed && bXml && bLayout && page && b1 && c && d && e && f && g && h && i && kid && n1 && n2 && n3 && big && mini ) )
+			printf( "      selcase: parsed %d xml %d layout %d page %s children %d\n", (int)bParsed, (int)bXml, (int)bLayout, page ? "ok" : "null", page ? _count( page ) : 0 );
+		// presence: written and truthy - the false binding leaves no attribute
+		const bool bPresent = b1 && b2 && b1->m_style.m_clrText == RGB( 0xff, 0x00, 0x00 ) && b2->m_style.m_clrText != RGB( 0xff, 0x00, 0x00 )
+		                      && b1->m_mapBoundAttrs.count( _T( "disabled" ) ) == 1 && b2->m_mapBoundAttrs.count( _T( "disabled" ) ) == 0
+		                      && i && !i->m_style.m_bBackground && i->m_mapBoundAttrs.count( _T( "hidden" ) ) == 0;
+		CHECK( bPresent, "selcase [a]: present when written and truthy - disabled=\"{{true}}\" matches, \"{{false}}\" does not ( the attribute is gone, measured ); a false hidden is gone too" );
+		const bool bOps = c && d && e && f && g && h && c->m_style.m_clrText == RGB( 0x00, 0xff, 0x00 ) && d->m_style.m_clrText == RGB( 0, 0, 0xff )
+		                  && e->m_style.m_clrText == RGB( 0xff, 0xff, 0x00 ) && f->m_style.m_clrText == RGB( 0xff, 0x00, 0xff )
+		                  && g->m_style.m_clrText == RGB( 0x00, 0xff, 0xff ) && h->m_style.m_clrText == RGB( 0x80, 0x80, 0x80 );
+		CHECK( bOps, "selcase [a=v], [a~=v] a whole word, [a^=v] / [a$=v] / [a*=v], [a|=v] ( zh matches zh-CN ), a data-* attribute among them" );
+		const bool bComb = kid && kid->m_style.m_margin.m_left.m_dValue == 1.0 && kid->m_style.m_padding.m_left.m_dValue == 2.0;
+		CHECK( bComb, "selcase the child combinator: view > .kid matches past a <block> ( the parent element is the view ), .far .kid as before" );
+		const bool bNot = n1 && n2 && n3 && n1->m_style.m_radius[ 0 ].m_dValue == 5.0 && n2->m_style.m_radius[ 0 ].m_dValue == 0.0
+		                  && n3->m_style.m_radius[ 0 ].m_dValue == 3.0;
+		CHECK( bNot, "selcase :not( .x ) leaves .n.x alone; :not( .x, view.y ) - the more specific argument counts, so its rule outranks the simpler one on .n, and .n.y keeps the simpler rule's 3" );
+		const bool bBtn = big && mini && big->m_style.m_width.m_dValue == 184.0 && big->m_style.m_margin.m_left.IsAuto()
+		                  && mini->m_style.m_bInlineBlock && mini->m_style.m_padding.m_left.m_dValue == 12.0 && !mini->m_style.m_margin.m_left.IsAuto()
+		                  && _box_is( big, ( 375.0 - 184.0 ) / 2.0, big->m_dY, 184.0, big->m_dH ) && _box_is( mini, 0.0, mini->m_dY, 24.0 + 0.5 * 16.0, mini->m_dH );
+		CHECK( bBtn, "selcase the base library's button:not([size=mini]) outranks the author's .btn200 { width: 200px } by specificity: 184, centred by its auto margins; button[size=mini] is inline-block, 12px padding, at the left, its line 2 x 16" );
+		printf( "      selcase: %d rules, %d diagnostics\n", (int)sheet.m_containerRules.size(), (int)sheet.m_containerDiagnostics.size() );
+		CHECK( sheet.m_containerRules.size() == 15 && sheet.m_containerDiagnostics.size() == 3, "selcase what stays unsupported is skipped and reported one selector at a time ( + and ~ combinators, an id ); the other 15 rules parse" );
+	}
+
+	// ---- font-style: italic ( roadmap step 4 ): inherited, the font id carries
+	// it only when set - the upright ids are the constants they were
+	{
+		printf( "textstylecase: begin\n" );
+		hm_css_node root;
+		hm_wxss_sheet sheet;
+		hm_wxss_parse( _T( ".i { font-style: italic; } .o { font-style: normal; } .ob { font-style: oblique; }" ), sheet );
+		hm_wxml_parse( _T( "<view class=\"page\"><view class=\"i\"><text class=\"t\">a</text></view><view class=\"o\"><text class=\"t\">b</text></view>"
+		                   "<view class=\"ob\"><text class=\"t\">c</text></view></view>" ), &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
+		hm_css_node* page = _at( &root, 0 );
+		hm_css_node* it = page ? _at( page, 0 ) : NULL;
+		hm_css_node* up = page ? _at( page, 1 ) : NULL;
+		hm_css_node* ob = page ? _at( page, 2 ) : NULL;
+		const bool bInherit = it && up && ob && it->m_style.m_bItalic && _at( it, 0 ) && _at( it, 0 )->m_style.m_bItalic
+		                      && !up->m_style.m_bItalic && _at( up, 0 ) && !_at( up, 0 )->m_style.m_bItalic
+		                      && ob->m_style.m_bItalic;
+		CHECK( bInherit, "textstylecase font-style: italic / oblique set the flag, normal clears it, a text inherits it" );
+		const unsigned int uUp = hm_wcmp_font_id( L"Microsoft YaHei UI", 24, false );
+		const unsigned int uUpBold = hm_wcmp_font_id( L"Microsoft YaHei UI", 24, true );
+		const unsigned int uIt = hm_wcmp_font_id( L"Microsoft YaHei UI", 24, false, true );
+		const unsigned int uItBold = hm_wcmp_font_id( L"Microsoft YaHei UI", 24, true, true );
+		CHECK( uUp == 0x319cfc7 && uUpBold == 0x317555e && uUp == hm_wcmp_font_id( L"Microsoft YaHei UI", 24, false, false ) && uUp != uIt && uUpBold != uItBold && uIt != uItBold,
+		       "textstylecase an italic font is another raw font: its id differs from the upright and the bold ones, and the upright ids did not move ( the explicit false is the default )" );
+	}
+
 	// ---- a program's pages ( doc/WCMP.md section 10 ): every page's numbers sit in its own slot of the
 	// number space - page 0 keeps the plain base, another page's statics and loop instances never meet it,
 	// and a document answers only for its own numbers ( one page's orphan scan leaves another's alone )
@@ -2942,27 +3041,43 @@ int wmain( int argc, wchar_t** argv ) {
 		// cross end, flex-start reading as end ), align-content: space-between over a 120px box; pixels read back
 		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
 		COLORREF clr = 0;
-		const bool bGrid = _qr( pRoot, _T( "grid3" ), 0, 20.0, 20.0, 336.0, 168.0 )
-		                   && _qr( pRoot, _T( "g3" ), 0, 20.0, 20.0, 100.0, 80.0 ) && _qr( pRoot, _T( "g3" ), 1, 128.0, 20.0, 100.0, 80.0 )
-		                   && _qr( pRoot, _T( "g3" ), 2, 236.0, 20.0, 100.0, 80.0 ) && _qr( pRoot, _T( "g3" ), 3, 20.0, 108.0, 100.0, 80.0 )
-		                   && _qr( pRoot, _T( "g3" ), 4, 128.0, 108.0, 100.0, 80.0 ) && _qr( pRoot, _T( "g3" ), 5, 236.0, 108.0, 100.0, 80.0 );
+		const bool bGrid = _qr( pRoot, _T( "grid3" ), 0, 20.0, 20.0, 336.0, 128.0 )
+		                   && _qr( pRoot, _T( "g3" ), 0, 20.0, 20.0, 100.0, 60.0 ) && _qr( pRoot, _T( "g3" ), 1, 128.0, 20.0, 100.0, 60.0 )
+		                   && _qr( pRoot, _T( "g3" ), 2, 236.0, 20.0, 100.0, 60.0 ) && _qr( pRoot, _T( "g3" ), 3, 20.0, 88.0, 100.0, 60.0 )
+		                   && _qr( pRoot, _T( "g3" ), 4, 128.0, 88.0, 100.0, 60.0 ) && _qr( pRoot, _T( "g3" ), 5, 236.0, 88.0, 100.0, 60.0 );
 		CHECK( bGrid, "wrappage the photo grid: three 200rpx cells to a line, 8 between them, the second line a gap below; the auto height is both lines plus the gap" );
-		const bool bCols = _qr( pRoot, _T( "grid2" ), 0, 20.0, 200.0, 336.0, 108.0 )
-		                   && _qr( pRoot, _T( "g2" ), 0, 20.0, 200.0, 164.0, 50.0 ) && _qr( pRoot, _T( "g2" ), 1, 192.0, 200.0, 164.0, 50.0 )
-		                   && _qr( pRoot, _T( "g2" ), 2, 20.0, 258.0, 164.0, 50.0 ) && _qr( pRoot, _T( "g2" ), 3, 192.0, 258.0, 164.0, 50.0 );
+		const bool bCols = _qr( pRoot, _T( "grid2" ), 0, 20.0, 160.0, 336.0, 108.0 )
+		                   && _qr( pRoot, _T( "g2" ), 0, 20.0, 160.0, 164.0, 50.0 ) && _qr( pRoot, _T( "g2" ), 1, 192.0, 160.0, 164.0, 50.0 )
+		                   && _qr( pRoot, _T( "g2" ), 2, 20.0, 218.0, 164.0, 50.0 ) && _qr( pRoot, _T( "g2" ), 3, 192.0, 218.0, 164.0, 50.0 );
 		CHECK( bCols, "wrappage lllclient's two columns, calc(50% - 4px) with gap: 8: two to a line, exactly filling the width" );
-		const bool bTags = _qr( pRoot, _T( "tags" ), 0, 20.0, 320.0, 336.0, 54.0, 2 )
-		                   && _qr( pRoot, _T( "tag" ), 0, 20.0, 320.0, 40.0, 24.0, 2 ) && _qr( pRoot, _T( "tag" ), 5, 270.0, 320.0, 40.0, 24.0, 2 )
-		                   && _qr( pRoot, _T( "tag" ), 6, 20.0, 350.0, 40.0, 24.0, 2 ) && _qr( pRoot, _T( "tag" ), 7, 70.0, 350.0, 40.0, 24.0, 2 );
+		const bool bTags = _qr( pRoot, _T( "tags" ), 0, 20.0, 280.0, 336.0, 54.0, 2 )
+		                   && _qr( pRoot, _T( "tag" ), 0, 20.0, 280.0, 40.0, 24.0, 2 ) && _qr( pRoot, _T( "tag" ), 5, 270.0, 280.0, 40.0, 24.0, 2 )
+		                   && _qr( pRoot, _T( "tag" ), 6, 20.0, 310.0, 40.0, 24.0, 2 ) && _qr( pRoot, _T( "tag" ), 7, 70.0, 310.0, 40.0, 24.0, 2 );
 		CHECK( bTags, "wrappage the tag cloud: content-sized tags, six to a line ( 40 + 10 each in 336 ), the seventh on the second line a row-gap below" );
-		const bool bRev = _qr( pRoot, _T( "rev" ), 0, 20.0, 386.0, 336.0, 100.0 )
-		                  && _qr( pRoot, _T( "rit" ), 0, 20.0, 446.0, 150.0, 40.0 ) && _qr( pRoot, _T( "rit" ), 1, 180.0, 446.0, 150.0, 40.0 )
-		                  && _qr( pRoot, _T( "rit" ), 2, 20.0, 391.0, 150.0, 40.0 );
+		const bool bRev = _qr( pRoot, _T( "rev" ), 0, 20.0, 346.0, 336.0, 100.0 )
+		                  && _qr( pRoot, _T( "rit" ), 0, 20.0, 406.0, 150.0, 40.0 ) && _qr( pRoot, _T( "rit" ), 1, 180.0, 406.0, 150.0, 40.0 )
+		                  && _qr( pRoot, _T( "rit" ), 2, 20.0, 351.0, 150.0, 40.0 );
 		CHECK( bRev, "wrappage wrap-reverse in a 100px row with align-items: flex-start: the first line 60 down ( at the end of its 45 ), the second 5 down" );
-		const bool bAc = _qr( pRoot, _T( "acbox" ), 0, 20.0, 498.0, 336.0, 120.0 )
-		                 && _qr( pRoot, _T( "ait" ), 0, 20.0, 498.0, 150.0, 40.0 ) && _qr( pRoot, _T( "ait" ), 1, 180.0, 498.0, 150.0, 40.0 )
-		                 && _qr( pRoot, _T( "ait" ), 2, 20.0, 578.0, 150.0, 40.0 );
+		const bool bAc = _qr( pRoot, _T( "acbox" ), 0, 20.0, 458.0, 336.0, 120.0 )
+		                 && _qr( pRoot, _T( "ait" ), 0, 20.0, 458.0, 150.0, 40.0 ) && _qr( pRoot, _T( "ait" ), 1, 180.0, 458.0, 150.0, 40.0 )
+		                 && _qr( pRoot, _T( "ait" ), 2, 20.0, 538.0, 150.0, 40.0 );
 		CHECK( bAc, "wrappage align-content: space-between over a 120px box: the first line on the top, the second on the bottom" );
+		// the base library's buttons under style v2 ( measured in the devtools ): the
+		// 184px one centred by its auto margins, the mini one inline-block - its
+		// width the text plus its 12px padding, no stretch, no centring - 32 high (
+		// line-height 2 of 16 ), and an italic text beside it
+		RECT rcWb, rcMini, rcItal;
+		const bool bBtns = _qro( pRoot, _T( "wb" ), 0, ( W - 184.0 ) / 2.0, 578.0, 184.0, 40.0, rcWb )
+		                   && _qro( pRoot, _T( "mini" ), 0, 20.0, 626.0, 58.0, 32.0, rcMini, 12 )
+		                   && hm_wcmp_query_rect( pRoot, _T( "ital" ), 0, &rcItal ) && rcItal.left >= rcMini.right + _px( 11 )
+		                   && abs( (int)rcItal.top - (int)_px( 629.0 ) ) <= 4;
+		printf( "      buttons: wb (%ld, %ld, %ld, %ld) mini (%ld, %ld, %ld, %ld) italic text (%ld, %ld, %ld, %ld)\n",
+		        rcWb.left, rcWb.top, rcWb.right, rcWb.bottom, rcMini.left, rcMini.top, rcMini.right, rcMini.bottom, rcItal.left, rcItal.top, rcItal.right, rcItal.bottom );
+		CHECK( bBtns, "wrappage the base library's buttons: 184px centred by its auto margins, the mini one inline-block with its own width ( the text + 24 ) at the left, 32 high ( devtools )" );
+		const int nDarkItal = _count_dark( hWnd, pKeelObjRoot, rcItal );
+		CHECK( bBtns && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "wb" ), 0, 4, _px( 20 ), clr ) && clr == RGB( 0xf8, 0xf8, 0xf8 )
+		       && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "mini" ), 0, 4, _px( 16 ), clr ) && clr == RGB( 0xf8, 0xf8, 0xf8 ) && nDarkItal > 10,
+		       "wrappage the buttons are painted ( the base library's #f8f8f8 ), the italic text is drawn" );
 		const bool bPx = bGrid && bCols && bTags && bRev && bAc
 		                 && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "g3" ), 0, 6, 6, clr ) && clr != RGB( 0xff, 0xff, 0xff )
 		                 && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "g2" ), 0, _px( 82 ), _px( 25 ), clr ) && clr == RGB( 0xff, 0x00, 0x00 )
@@ -3006,8 +3121,8 @@ int wmain( int argc, wchar_t** argv ) {
 		                    && abs( (int)rcDetail.left - _px( 111 ) ) <= 2 && rcDetail.right <= rcCard.right - _px( 16 );
 		CHECK( bCard, "minepage the user card: 16 from the left under the 44px navigation bar, its 1rpx border and 32rpx padding inside its box ( content-box: the 120rpx ring is 60 + its 6rpx padding twice, measured in the devtools ), the 6rpx gradient rim around the 60px avatar" );
 		const bool bMenu = bRects && _qr2( rcItem1, 0, 202, 376, 58 ) && _rc_sz( rcItem3, 376, 57 ) && _qr2( rcIcon, 16, -1, 22, 22 ) && abs( (int)rcTitle.left - _px( 48 ) ) <= 2
-		                    && abs( (int)rcIcon.top - (int)rcItem1.top - _px( 17.6 ) ) <= 2 && _qr2( rcBtn, 16, -1, 344, 44 ) && _qr2( rcTab, 0, 618, 376, 50 );
-		CHECK( bMenu, "minepage the menu: an item is padding 16 + the 25px line of its 36rpx arrow ( the icon centred in it ) + 16 + the 1px hairline, the last item of a list has no hairline ( :last-child ), the icon at 16 and its title at 48, the logout button 88rpx high ( its width the author's 100%: WeChat's base library forces 184 - deferred ), the tab bar 50px over the page's bottom" );
+		                    && abs( (int)rcIcon.top - (int)rcItem1.top - _px( 17.6 ) ) <= 2 && _qr2( rcBtn, ( W - 184.0 ) / 2.0, -1, 184, 44 ) && _qr2( rcTab, 0, 618, 376, 50 );
+		CHECK( bMenu, "minepage the menu: an item is padding 16 + the 25px line of its 36rpx arrow ( the icon centred in it ) + 16 + the 1px hairline, the last item of a list has no hairline ( :last-child ), the icon at 16 and its title at 48, the logout button 88rpx high and 184 wide, centred ( the author's 100% loses to the base library's button:not([size=mini]) by specificity, measured in the devtools: x 103..287 at 390 ), the tab bar 50px over the page's bottom" );
 		COLORREF clr = 0;
 		const int nCx = ( rcRing.left + rcRing.right ) / 2, nCy = ( rcRing.top + rcRing.bottom ) / 2;
 		const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, rcCard.left + 1, nCy, clr ) && _near( clr, RGB( 240, 251, 245 ), 12 )   // rgba(7,193,96,.06) over white: the faint green border
@@ -3101,15 +3216,15 @@ int wmain( int argc, wchar_t** argv ) {
 		}
 		// ---- <button> through hm_wmp_button: the look, the pressed look ( the
 		// default darkening - nobody styled hover-class ), the disabled look ----
-		// a 200px button in the page's column: the base library's margin-left /
-		// margin-right: auto centres it in the line's cross space ( css: a block
-		// box with auto margins; measured in the devtools - a 200px button in a
-		// 300px view sits at x 50 )
-		const double dBtnX = ( W - 200.0 ) / 2.0;
+		// the author's width: 200px loses to the base library's
+		// button:not([size=mini]) { width: 184px; margin-left / right: auto } (
+		// specificity 0,1,1 over 0,1,0 - measured in the devtools: a 200px button
+		// is 184 wide, at x 103 on a 390 screen ): 184, centred in the column
+		const double dBtnX = ( W - 184.0 ) / 2.0;
 		CHECK( hm_wcmp_query_rect( pRoot, _T( "btn" ), 0, &rc )
 		       && abs( (int)( rc.left - _px( dBtnX ) ) ) <= 1 && abs( (int)( rc.top - _px( 20 ) ) ) <= 1
-		       && abs( (int)( rc.right - _px( dBtnX + 200.0 ) ) ) <= 1 && abs( (int)( rc.bottom - _px( 70 ) ) ) <= 1,
-		       "wcmpbtncase button rect: 200px, centred by its auto margins ( the base library's button rule ), top 20" );
+		       && abs( (int)( rc.right - _px( dBtnX + 184.0 ) ) ) <= 1 && abs( (int)( rc.bottom - _px( 70 ) ) ) <= 1,
+		       "wcmpbtncase button rect: 184 wide whatever the author's width ( the base library's button:not([size=mini]) wins by specificity, measured ), centred by its auto margins, top 20" );
 		COLORREF clr = 0;
 		POINT ptBg = { rc.left + 6, rc.top + 6 };   // inside the padding: background only
 		POINT ptMid = { ( rc.left + rc.right ) / 2, ( rc.top + rc.bottom ) / 2 };
@@ -3477,8 +3592,9 @@ int wmain( int argc, wchar_t** argv ) {
 		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
 		const COLORREF clrPage = RGB( 0x20, 0x20, 0x20 ), clrRed = RGB( 0xff, 0x00, 0x00 ), clrCyan = RGB( 0x00, 0xff, 0xff );
 		COLORREF clr = 0;
-		CHECK( _qr( pRoot, _T( "dlg" ), 0, 88.0, 284.0, 200.0, 100.0 ) && _qr( pRoot, _T( "dlgbtn" ), 0, 138.0, 314.0, 100.0, 40.0 ),
-		       "xformpage a fixed dialog at left / top 50% with translate( -50%, -50% ) is centred in the viewport, its button centred in it ( measured in the devtools )" );
+		// the button's own 100px loses to the base library's button:not([size=mini]) ( 184, as in WeChat ); the dialog's align-items: center centres it
+		CHECK( _qr( pRoot, _T( "dlg" ), 0, 88.0, 284.0, 200.0, 100.0 ) && _qr( pRoot, _T( "dlgbtn" ), 0, 96.0, 314.0, 184.0, 40.0 ),
+		       "xformpage a fixed dialog at left / top 50% with translate( -50%, -50% ) is centred in the viewport, its 184px button centred in it ( measured in the devtools )" );
 		CHECK( _qr( pRoot, _T( "fa" ), 0, 10.0, 110.0, 60.0, 40.0 ) && _qr( pRoot, _T( "fb" ), 0, 0.0, 140.0, 60.0, 40.0 )
 		       && _pixel_at( hWnd, pKeelObjRoot, _px( 2 ), _px( 102 ), clr ) && clr == clrPage
 		       && _pixel_at( hWnd, pKeelObjRoot, _px( 16 ), _px( 116 ), clr ) && clr == clrRed,
@@ -3716,7 +3832,8 @@ int wmain( int argc, wchar_t** argv ) {
 	if ( dInset == 0.0 ) {
 		RECT rcUnder;
 		COLORREF clr = 0;
-		const bool bUnder = hm_wcmp_query_rect( pRoot, _T( "tabtest-under" ), 0, &rcUnder ) && _qr( pRoot, _T( "tabtest-under" ), 0, 10, H - 70.0, 60, 40 );
+		// the button's own width ( 60px ) loses to the base library's button:not([size=mini]) ( 184, as in WeChat ); margin: 0 keeps it at its left
+		const bool bUnder = hm_wcmp_query_rect( pRoot, _T( "tabtest-under" ), 0, &rcUnder ) && _qr( pRoot, _T( "tabtest-under" ), 0, 10, H - 70.0, 184, 40 );
 		const int nX = ( rcUnder.left + rcUnder.right ) / 2;
 		POINT ptVis = { nX, rcUnder.top + _px( 10 ) }, ptHid = { nX, rcUnder.bottom - _px( 10 ) };   // above the bar / under it
 		const int nBeforeU = listener.m_nPageEvent;
@@ -3727,8 +3844,9 @@ int wmain( int argc, wchar_t** argv ) {
 		_pump( hWnd );
 		_click_pt( hWnd, ptHid );
 		const int nHiddenTap = ( bUnder && _pixel_at( hWnd, pKeelObjRoot, ptVis.x, ptVis.y, clr ) ) ? (int)GetRValue( clr ) : -1;
+		// the 184px button reaches into the bar's second item: that is the tap the bar reports
 		const bool bBarTap = listener.m_nPageEvent == nBeforeU + 1 && listener.m_aryHandlers[ nBeforeU ] == L"switchTab"
-		                     && listener.m_aryDatasets[ nBeforeU ] == L"{\"index\":0,\"path\":\"/pages/parking/parking\"}";
+		                     && listener.m_aryDatasets[ nBeforeU ] == L"{\"index\":1,\"path\":\"/pages/market/market\"}";
 		::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptVis.x, ptVis.y ) );
 		const int nPressed = ( bUnder && _pixel_at( hWnd, pKeelObjRoot, ptVis.x, ptVis.y, clr ) ) ? (int)GetRValue( clr ) : -1;
 		::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptVis.x, ptVis.y ) );

@@ -18,7 +18,11 @@ static const TCHAR s_szBuiltinWxss[] =
 // the same base library under app.json's "style": "v2": the button's newer look,
 // which the page's own styles still outrank as before
 static const TCHAR s_szBuiltinWxssV2[] =
-	_T( "button { border-radius: 4px; font-size: 17px; font-weight: 700; line-height: 1.41176471; padding: 8px 24px; }" );
+	// the 184px button centred by auto margins, the mini one inline-block with its own
+	// padding / size / line-height ( measured in the devtools, style v2 )
+	_T( "button { border-radius: 4px; font-weight: 700; }" )
+	_T( "button:not([size=mini]) { width: 184px; margin-left: auto; margin-right: auto; font-size: 17px; line-height: 1.41176471; padding: 8px 24px; }" )
+	_T( "button[size=mini] { display: inline-block; font-size: 16px; line-height: 2; padding: 0 12px; margin: 0; }" );
 
 //////////////////////////////////////////////////////////////////////////
 // bind
@@ -112,6 +116,19 @@ static void _AttrText( const hm_css_node* pNode, const TCHAR* szName, const hm_w
                        hm_wxss_string& strOut, const TCHAR* szDefault ) {
 	hm_js_value v;
 	strOut = ( _AttrValue( pNode, szName, scope, v ) && !v.ToString().empty() ) ? v.ToString() : szDefault;
+}
+
+// an attribute the selectors may ask for: not a wx:* directive, not an event
+// binding ( a data-* is one in WeChat's dom, [data-x] asks for it )
+static bool _IsCssAttr( const hm_wxss_string& strName ) {
+	if ( strName.compare( 0, 3, _T("wx:") ) == 0 )
+		return false;
+	static const TCHAR* s_aryPrefix[] = { _T("bind"), _T("catch"), _T("mut-bind"), _T("capture-bind"), _T("capture-catch") };
+	for ( size_t i = 0; i < sizeof( s_aryPrefix ) / sizeof( s_aryPrefix[ 0 ] ); ++i ) {
+		if ( strName.compare( 0, _tcslen( s_aryPrefix[ i ] ), s_aryPrefix[ i ] ) == 0 )
+			return false;
+	}
+	return true;
 }
 
 static void _SplitClasses( const hm_wxss_string& strCls, std::vector< hm_wxss_string >& containerCls ) {
@@ -516,6 +533,25 @@ static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _Bi
 	pNode->m_bScrollY = _AttrTruth( pNode, _T( "scroll-y" ), scope );
 	_BindDataset( pNode, scope );
 	_BindHandlers( pNode, scope );
+	// the attributes as the selectors see them ( [disabled], [size=mini] ): the
+	// value after the data was bound - a false / null binding removes the
+	// attribute, as WeChat's dom does ( measured: disabled="{{false}}" is no
+	// attribute at all, "{{true}}" is disabled="" )
+	pNode->m_mapBoundAttrs.clear();
+	for ( std::map< hm_wxss_string, hm_wxss_string >::const_iterator it = pNode->m_mapAttrs.begin(); it != pNode->m_mapAttrs.end(); ++it ) {
+		if ( !_IsCssAttr( it->first ) )
+			continue;
+		hm_js_value v;
+		if ( !_AttrValue( pNode, it->first.c_str(), scope, v ) || v.IsUndefined() || v.GetType() == hm_js_value::NULLV )
+			continue;
+		if ( v.GetType() == hm_js_value::BOOLV ) {
+			if ( !v.IsTruthy() )
+				continue;
+			pNode->m_mapBoundAttrs[ it->first ] = _T( "true" );
+			continue;
+		}
+		pNode->m_mapBoundAttrs[ it->first ] = v.ToString();
+	}
 	// a component's props: the usage attributes evaluated in the enclosing
 	// scope, the frame of its own markup
 	if ( pNode->m_bHost ) {
@@ -635,7 +671,7 @@ static void _DeriveTextRuns( hm_css_node* pNode, hm_css_text_metrics_i* pMetrics
 			run.m_nLen = i - nFrom;
 			run.m_strFace = szRunFace;
 			run.m_dX = dX;
-			const hm_css_text_size size = pMetrics->Measure( s.substr( nFrom, i - nFrom ).c_str(), dblPx, nWeight, -1.0, szRunFace );
+			const hm_css_text_size size = pMetrics->Measure( s.substr( nFrom, i - nFrom ).c_str(), dblPx, nWeight, -1.0, szRunFace, pNode->m_style.m_bItalic );
 			run.m_dW = size.m_dW;
 			run.m_dH = size.m_dH;
 			pNode->m_textruns.push_back( run );
