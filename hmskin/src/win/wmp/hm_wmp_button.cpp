@@ -171,6 +171,10 @@ void hm_wmp_button::_OnLButtonUp( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sin
 		pParamWndProc->m_bValidRes = true;
 		pParamWndProc->m_lResult = 0;
 	} else if ( bLBtnDownOld ) {
+		// released off the button: the pointer is not over it either, whatever the
+		// hover tracking still says ( the window's WM_MOUSELEAVE only comes when it
+		// leaves the whole window ) - the normal look, and the state says so
+		m_uBtnStateFlags &= ~BTN_FLAG_TRACEMOUSELEAVE;
 		_drawSkin( pWP->hwnd, rcKeelObj, BTN_STATE_NORMAL );
 	}
 
@@ -348,6 +352,13 @@ void hm_wmp_button::_render( HDC hDC, const RECT& rcCanvas )
 	default:
 		break;
 	}
+}
+//
+void hm_wmp_button::leaveHover( HWND hWnd, const RECT& rcKeelObj ) {
+	if ( !( m_uBtnStateFlags & BTN_FLAG_TRACEMOUSELEAVE ) || ( m_uBtnStateFlags & BTN_FLAG_LBTNDOWN ) )
+		return;
+	m_uBtnStateFlags &= ~BTN_FLAG_TRACEMOUSELEAVE;
+	_drawSkin( hWnd, rcKeelObj, BTN_STATE_NORMAL );
 }
 //
 void hm_wmp_button::setDisabled( BOOL bDisabled ) {

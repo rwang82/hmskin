@@ -18,10 +18,13 @@ static const TCHAR s_szBuiltinWxss[] =
 // the same base library under app.json's "style": "v2": the button's newer look,
 // which the page's own styles still outrank as before
 static const TCHAR s_szBuiltinWxssV2[] =
-	// the 184px button centred by auto margins, the mini one inline-block with its own
-	// padding / size / line-height ( measured in the devtools, style v2 )
-	_T( "button { border-radius: 4px; font-weight: 700; }" )
-	_T( "button:not([size=mini]) { width: 184px; margin-left: auto; margin-right: auto; font-size: 17px; line-height: 1.41176471; padding: 8px 24px; }" )
+	// the base library's three rules as it writes them: the look is a TAG rule ( an
+	// author's class still outranks it - mine's .btn-logout keeps its 30rpx font,
+	// measured: computed 15px there ), the 184px centring is the :not() rule ( a
+	// single author class loses to it, measured ), the mini one is inline-block
+	// with its own padding / size / line-height
+	_T( "button { border-radius: 4px; font-size: 17px; font-weight: 700; line-height: 1.41176471; padding: 8px 24px; }" )
+	_T( "button:not([size=mini]) { width: 184px; margin-left: auto; margin-right: auto; }" )
 	_T( "button[size=mini] { display: inline-block; font-size: 16px; line-height: 2; padding: 0 12px; margin: 0; }" );
 
 //////////////////////////////////////////////////////////////////////////

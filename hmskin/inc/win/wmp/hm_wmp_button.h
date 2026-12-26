@@ -46,6 +46,12 @@ public:
 	// state is shown and no click leaves it
 	void setDisabled( BOOL bDisabled );
 
+	// the pointer moved off a hovered button onto something that is no button:
+	// the page controller cuts that move for the other observers ( a covered
+	// button must not hover ), so the button cannot hear it itself - the
+	// controller lets the hover go here. a press in flight keeps its look
+	void leaveHover( HWND hWnd, const RECT& rcKeelObj );
+
 private:
 	void _doDrawSkin( HDC hDC, const RECT& rcCanvas, ENUMBTNSTATE eBtnState );
 	// the repaint after a state change from a message handler: straight onto

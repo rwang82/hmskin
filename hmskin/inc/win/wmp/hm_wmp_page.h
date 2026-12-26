@@ -91,6 +91,7 @@ private:
 	DWORD m_dwFlingTick;                    // the fling timer's last tick
 	unsigned int m_uPressed;                 // where the button went down ( its number ): a tap ends on the same element
 	unsigned int m_uFocusedInput;            // the <input> holding the keyboard focus ( its number, 0 = none )
+	unsigned int m_uHoverButton;              // the <button> under the pointer ( its number, 0 = none ): the one left behind cannot hear the move that left it
 	hm_uiroot* m_pUIRoot;
 	unsigned int m_uPageIndex;               // the page's slot of the number space
 	bool m_bRenderPending;

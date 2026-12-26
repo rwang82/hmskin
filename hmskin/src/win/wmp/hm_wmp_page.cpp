@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "win\wmp\hm_wmp_page.h"
 #include "win\wmp\hm_wmp_display.h"
+#include "win\wmp\hm_wmp_button.h"
 #include "win\resource_system\hm_rs_uires_text.h"
 #include "win\hm_wndmsg_defs.h"
 #include "hmskin.h"   // hm_layout_scale
@@ -126,6 +127,7 @@ hm_wmp_page::hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEvent
 , m_dwFlingTick( 0 )
 , m_uPressed( 0 )
 , m_uFocusedInput( 0 )
+, m_uHoverButton( 0 )
 , m_pUIRoot( pUIRoot )
 , m_uPageIndex( uPageIndex )
 , m_bRenderPending( false )
@@ -184,6 +186,7 @@ void hm_wmp_page::deactivate() {
 	m_bDragging = false;
 	m_uDragView = 0;
 	m_uPressed = 0;
+	m_uHoverButton = 0;
 	m_aryDragSamples.clear();
 	// only the page in front may hold the focus: the blur is delivered now
 	m_bSyncDeliver = true;
@@ -380,6 +383,22 @@ void hm_wmp_page::_OnMouseMove( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_
 	}
 	hm_css_node* pUnclipped = NULL;
 	hm_css_node* pTarget = hm_wcmp_hit_test_at( m_pUIRoot, m_uPageIndex, pt, &pUnclipped );
+	// the hovered button changed: the one the pointer left cannot hear this move
+	// once it is cut below ( the pointer is over no button ), so its hover ends here
+	unsigned int uHover = 0;
+	for ( hm_css_node* p = pTarget; p && !uHover; p = p->m_pParent )
+		uHover = ( p->m_strTag == _T( "button" ) ) ? p->m_uId : 0;
+	if ( uHover != m_uHoverButton ) {
+		if ( m_uHoverButton ) {
+			hm_wmp_button* pBtn = dynamic_cast< hm_wmp_button* >( m_pUIRoot->m_pWMPFactory->getObj( hm_wcmp_surface_id( m_uHoverButton ) ) );
+			hm_css_node* pOld = _Node( m_uHoverButton );
+			hm_layout_obj* pLayoutObj = pOld ? ( hm_layout_obj* )pOld->m_pUser : NULL;
+			HWND hWnd = _PageWnd();
+			if ( pBtn && pLayoutObj && hWnd )
+				pBtn->leaveHover( hWnd, pLayoutObj->m_rect );
+		}
+		m_uHoverButton = uHover;
+	}
 	_CutIfNoControl( pTarget, pUnclipped, pParamWndProc );
 	if ( m_uPressed && !( pWP->wParam & MK_LBUTTON ) ) {
 		m_uPressed = 0;   // released outside the window: no tap left pending

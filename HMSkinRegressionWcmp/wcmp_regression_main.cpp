@@ -824,16 +824,19 @@ static const wchar_t* _device_profile( const wchar_t* szName ) {
 	return NULL;
 }
 
-static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wchar_t* szDevice, const TCHAR* szSample ) {
+// nDpi: the engine's layout scale ( 144 = 1.5, a phone's pixel ratio; the
+// preview host's "--scale" ), the window is the device's logical size by it
+static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wchar_t* szDevice, const TCHAR* szSample, int nDpi ) {
 	::SetProcessDPIAware();
 	preview_listener listener;
 	listener.m_bVerbose = true;
-	hm_startup_param param( hInst, &listener, 144 );
+	hm_startup_param param( hInst, &listener, nDpi );
 	hm_uiroot* pRoot = NULL;
 	if ( !hm_lib_startup( &param, szPage, &pRoot ) || !pRoot ) {
 		printf( "hmskin: cannot load the page %ls ( assets next to the exe? )\n", szPage );
 		return 1;
 	}
+	printf( "hmskin: layout scale %g\n", hm_layout_scale() );
 	if ( _device_profile( szDevice ) ) {
 		hm_page_set_device( pRoot, _device_profile( szDevice ) );   // no window yet: rendered at once
 		printf( "hmskin: device %ls\n", szDevice );
@@ -946,22 +949,28 @@ int wmain( int argc, wchar_t** argv ) {
 	// preceded a crash inside the harness log
 	setvbuf( stdout, NULL, _IONBF, 0 );
 	printf( "HMSkinRegressionWcmp: begin ( page skin gate )\n" );
-	// --show [seconds] [page] [--device x] [--sample file]: a number closes
-	// the window after that many seconds, anything else names the page - a
-	// path, or a bare page name under wcmp\pages ( "btntest" ->
+	// --show [seconds] [page] [--device x] [--sample file] [--scale n]: a number
+	// closes the window after that many seconds, anything else names the page -
+	// a path, or a bare page name under wcmp\pages ( "btntest" ->
 	// wcmp\pages\btntest\btntest.wxml ); --sample is the page's data instead
-	// of "<page>.sample.json"
+	// of "<page>.sample.json"; --scale is the layout scale ( 1 = a 375 x 667 window )
 	if ( argc >= 2 && wcscmp( argv[ 1 ], L"--show" ) == 0 ) {
 		const TCHAR* szPage = _T( "wcmp\\pages\\parking\\parking.wxml" );
 		int nSeconds = 0;
 		const wchar_t* szDevice = NULL;
 		const TCHAR* szSample = NULL;
+		int nDpi = 144;   // 1.5: the phone's pixel ratio ( the gate's layout scale )
 		static wchar_t s_szPage[ 320 ];
 		for ( int a = 2; a < argc; ++a ) {
 			if ( wcscmp( argv[ a ], L"--device" ) == 0 && a + 1 < argc ) {
 				szDevice = argv[ ++a ];
 			} else if ( wcscmp( argv[ a ], L"--sample" ) == 0 && a + 1 < argc ) {
 				szSample = argv[ ++a ];
+			} else if ( wcscmp( argv[ a ], L"--scale" ) == 0 && a + 1 < argc ) {
+				// the layout scale ( 1, 1.25, 1.5 ): a smaller window on a small screen
+				const double dScale = _wtof( argv[ ++a ] );
+				if ( dScale >= 0.5 && dScale <= 3.0 )
+					nDpi = (int)( 96.0 * dScale + 0.5 );
 			} else if ( iswdigit( argv[ a ][ 0 ] ) ) {
 				nSeconds = _wtoi( argv[ a ] );
 			} else if ( wcschr( argv[ a ], L'\\' ) || wcschr( argv[ a ], L'/' ) ) {
@@ -971,7 +980,7 @@ int wmain( int argc, wchar_t** argv ) {
 				szPage = s_szPage;
 			}
 		}
-		return _show( (HINSTANCE)::GetModuleHandle( NULL ), szPage, nSeconds, szDevice, szSample );
+		return _show( (HINSTANCE)::GetModuleHandle( NULL ), szPage, nSeconds, szDevice, szSample, nDpi );
 	}
 
 	// ---- wxml parser contract ( inline markup ): structure only, every
@@ -2525,7 +2534,7 @@ int wmain( int argc, wchar_t** argv ) {
 		                                       " .h[lang|=zh] { color: #808080; } .i[hidden] { background: #000000; }"
 		                                       " view > .kid { margin: 1px; } .far .kid { padding: 2px; }"
 		                                       " .n:not(.x) { border-radius: 3px; } .n:not(.x, view.y) { border-radius: 5px; }"
-		                                       " .btn200 { width: 200px; } button:not([size=mini]) { width: 184px; margin-left: auto; margin-right: auto; }"
+		                                       " button { font-size: 17px; } .btn200 { width: 200px; font-size: 15px; } button:not([size=mini]) { width: 184px; margin-left: auto; margin-right: auto; }"
 		                                       " button[size=mini] { display: inline-block; padding: 0 12px; margin: 0; }"
 		                                       " .skip > + .no, #id, .a ~ .b { color: #123456; }" ), sheet );
 		const bool bXml = hm_wxml_parse( _T( "<view class=\"page\">"
@@ -2576,12 +2585,13 @@ int wmain( int argc, wchar_t** argv ) {
 		const bool bNot = n1 && n2 && n3 && n1->m_style.m_radius[ 0 ].m_dValue == 5.0 && n2->m_style.m_radius[ 0 ].m_dValue == 0.0
 		                  && n3->m_style.m_radius[ 0 ].m_dValue == 3.0;
 		CHECK( bNot, "selcase :not( .x ) leaves .n.x alone; :not( .x, view.y ) - the more specific argument counts, so its rule outranks the simpler one on .n, and .n.y keeps the simpler rule's 3" );
-		const bool bBtn = big && mini && big->m_style.m_width.m_dValue == 184.0 && big->m_style.m_margin.m_left.IsAuto()
+		const bool bBtn = big && mini && big->m_style.m_width.m_dValue == 184.0 && big->m_style.m_margin.m_left.IsAuto() && big->m_style.m_dFontSize == 15.0
 		                  && mini->m_style.m_bInlineBlock && mini->m_style.m_padding.m_left.m_dValue == 12.0 && !mini->m_style.m_margin.m_left.IsAuto()
-		                  && _box_is( big, ( 375.0 - 184.0 ) / 2.0, big->m_dY, 184.0, big->m_dH ) && _box_is( mini, 0.0, mini->m_dY, 24.0 + 0.5 * 16.0, mini->m_dH );
-		CHECK( bBtn, "selcase the base library's button:not([size=mini]) outranks the author's .btn200 { width: 200px } by specificity: 184, centred by its auto margins; button[size=mini] is inline-block, 12px padding, at the left, its line 2 x 16" );
-		printf( "      selcase: %d rules, %d diagnostics\n", (int)sheet.m_containerRules.size(), (int)sheet.m_containerDiagnostics.size() );
-		CHECK( sheet.m_containerRules.size() == 15 && sheet.m_containerDiagnostics.size() == 3, "selcase what stays unsupported is skipped and reported one selector at a time ( + and ~ combinators, an id ); the other 15 rules parse" );
+		                  && _box_is( big, ( 375.0 - 184.0 ) / 2.0, big->m_dY, 184.0, big->m_dH ) && _box_is( mini, 0.0, mini->m_dY, 24.0 + 0.5 * 17.0, mini->m_dH );   // its text at the tag rule's 17px here ( the base library's mini rule has its own 16 )
+		CHECK( bBtn, "selcase the base library's button:not([size=mini]) outranks the author's .btn200 { width: 200px } by specificity: 184, centred by its auto margins; its tag rule's 17px does not - the author's 15px stands ( as the base library writes it, measured ); button[size=mini] is inline-block, 12px padding, at the left, its line 2 x 16" );
+		printf( "      selcase: %d rules, %d diagnostics; the big button: width %g font %g\n", (int)sheet.m_containerRules.size(), (int)sheet.m_containerDiagnostics.size(),
+		        big ? big->m_style.m_width.m_dValue : -1.0, big ? big->m_style.m_dFontSize : -1.0 );
+		CHECK( sheet.m_containerRules.size() == 16 && sheet.m_containerDiagnostics.size() == 3, "selcase what stays unsupported is skipped and reported one selector at a time ( + and ~ combinators, an id ); the other 15 rules parse" );
 	}
 
 	// ---- font-style: italic ( roadmap step 4 ): inherited, the font id carries
@@ -3090,6 +3100,44 @@ int wmain( int argc, wchar_t** argv ) {
 			printf( "      wrappage pixels: last %06x\n", (unsigned int)clr );
 		CHECK( bPx, "wrappage the boxes are painted where they were laid out: a picture in the grid's first cell, red / yellow in the columns, the tag's grey padding, the reversed row's red and blue, the grey line at the box's end" );
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_wraptest.png" ) ), "wrappage page painted to wcmp_wraptest.png" );
+		// the button under the pointer ( the desktop hover feedback, as btntest pins it ):
+		// the hover ends when the pointer moves off onto something that is NO button
+		// too - that move is cut for the other observers ( a covered button must not
+		// hover ), so the page controller ends the hover of the button left behind
+		// ( seen in the preview: the 184 button stayed dark once the pointer left it
+		// for the empty row ); a press in flight keeps its look until the release
+		const POINT ptC = { ( rcWb.left + rcWb.right ) / 2, ( rcWb.top + rcWb.bottom ) / 2 };
+		const POINT ptBeside = { rcWb.left - _px( 30 ), ( rcWb.top + rcWb.bottom ) / 2 };   // the empty part of the row
+		const POINT ptAbove = { ( rcWb.left + rcWb.right ) / 2, rcWb.top - _px( 10 ) };    // the grey box above ( no button )
+		const POINT ptMini = { ( rcMini.left + rcMini.right ) / 2, ( rcMini.top + rcMini.bottom ) / 2 };
+		const int nX = rcWb.left + _px( 4 ), nY = rcWb.top + _px( 4 );                       // inside the padding: the background only
+		int nHover = -1, nBeside = -1, nAgain = -1, nAbove = -1, nToMini = -1, nPress = -1, nDragOut = -1, nReleaseOut = -1, nMiniHover = -1;
+		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptC.x, ptC.y ) );
+		_pixel_at( hWnd, pKeelObjRoot, nX, nY, clr ); nHover = (int)GetRValue( clr );
+		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptBeside.x, ptBeside.y ) );   // a cut move: the controller ends the hover
+		_pixel_at( hWnd, pKeelObjRoot, nX, nY, clr ); nBeside = (int)GetRValue( clr );
+		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptC.x, ptC.y ) );
+		_pixel_at( hWnd, pKeelObjRoot, nX, nY, clr ); nAgain = (int)GetRValue( clr );
+		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptAbove.x, ptAbove.y ) );
+		_pixel_at( hWnd, pKeelObjRoot, nX, nY, clr ); nAbove = (int)GetRValue( clr );
+		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptC.x, ptC.y ) );
+		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptMini.x, ptMini.y ) );      // onto the mini button: a button, the move is not cut
+		_pixel_at( hWnd, pKeelObjRoot, nX, nY, clr ); nToMini = (int)GetRValue( clr );
+		_pixel_at( hWnd, pKeelObjRoot, rcMini.left + 4, rcMini.top + 4, clr ); nMiniHover = (int)GetRValue( clr );
+		::SendMessage( hWnd, WM_MOUSEMOVE, 0, MAKELPARAM( ptC.x, ptC.y ) );
+		::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptC.x, ptC.y ) );
+		_pixel_at( hWnd, pKeelObjRoot, nX, nY, clr ); nPress = (int)GetRValue( clr );
+		::SendMessage( hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM( ptBeside.x, ptBeside.y ) );   // dragged off while pressed: the press keeps its look
+		_pixel_at( hWnd, pKeelObjRoot, nX, nY, clr ); nDragOut = (int)GetRValue( clr );
+		::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptBeside.x, ptBeside.y ) );
+		_pixel_at( hWnd, pKeelObjRoot, nX, nY, clr ); nReleaseOut = (int)GetRValue( clr );
+		printf( "      184 button: hover %d, beside %d, again %d, above %d, onto the mini %d ( mini %d ), pressed %d, dragged off %d, released outside %d\n",
+		        nHover, nBeside, nAgain, nAbove, nToMini, nMiniHover, nPress, nDragOut, nReleaseOut );
+		CHECK( abs( nHover - 223 ) <= 2 && abs( nBeside - 248 ) <= 2 && abs( nAgain - 223 ) <= 2 && abs( nAbove - 248 ) <= 2 && abs( nToMini - 248 ) <= 2 && abs( nMiniHover - 223 ) <= 2,
+		       "wrappage the hover ends when the pointer leaves the button for something that is no button ( the cut move ), as it does onto another button; the mini button hovers in turn" );
+		CHECK( abs( nPress - 223 ) <= 2 && abs( nDragOut - 223 ) <= 2 && abs( nReleaseOut - 248 ) <= 2,
+		       "wrappage a press keeps its look while the pointer is dragged off, and ends on the release outside" );
+		_pump( hWnd );
 	} else if ( bMinePage ) {
 		// ---- lllclient's mine page ( roadmap step 3 ) through the loader chain: the user card with a 1rpx
 		// border and a gradient avatar ring, the menu lists with hairlines between their items and none under
@@ -3162,7 +3210,7 @@ int wmain( int argc, wchar_t** argv ) {
 		POINT ptList = { ( rcList.left + rcList.right ) / 2, ( rcList.top + rcList.bottom ) / 2 };
 		_wheel( hWnd, ptList, -WHEEL_DELTA );
 		_pump( hWnd );
-		int nInkTop = -1, nInkBottom = -1;
+		int nInkTop = -1, nInkBottom = -1, nInkL = -1, nInkR = -1;
 		const bool bBtnSeen = hm_wcmp_query_rect( pRoot, _T( "btn-logout" ), 0, &rcBtn ) && rcBtn.bottom <= rcTab.top;
 		{
 			_Dib dib( hWnd, pKeelObjRoot );
@@ -3171,9 +3219,13 @@ int wmain( int argc, wchar_t** argv ) {
 					for ( int x = max( rcBtn.left, 0 ); x < min( rcBtn.right, dib.m_cx ); ++x ) {
 						const COLORREF c = dib.At( x, y );
 						if ( GetRValue( c ) > 200 && GetGValue( c ) < 150 && GetBValue( c ) < 150 ) {
-							if ( nInkTop < 0 ) nInkTop = y - rcBtn.top;
+							if ( nInkTop < 0 )
+								nInkTop = y - rcBtn.top;
 							nInkBottom = y - rcBtn.top;
-							break;
+							if ( nInkL < 0 || x < nInkL )
+								nInkL = x;
+							if ( x > nInkR )
+								nInkR = x;
 						}
 					}
 				}
@@ -3181,8 +3233,12 @@ int wmain( int argc, wchar_t** argv ) {
 		}
 		_wheel( hWnd, ptList, WHEEL_DELTA );
 		_pump( hWnd );
-		printf( "      logout after a wheel notch: seen %d, ink top %d bottom %d of %ld\n", (int)bBtnSeen, nInkTop, nInkBottom, rcBtn.bottom - rcBtn.top );
+		const int nInkW = nInkR - nInkL;   // four CJK glyphs: their advance is the font size
+		printf( "      logout after a wheel notch: seen %d, ink top %d bottom %d of %ld, ink %d px wide\n", (int)bBtnSeen, nInkTop, nInkBottom, rcBtn.bottom - rcBtn.top, nInkW );
 		CHECK( bBtnSeen && nInkTop >= 16 && nInkTop <= 26 && nInkBottom <= _px( 32 ), "minepage the v2 button ( app.json style v2 ): padding 8 + line-height 1.41 with its half leading - the logout text's line box at the top of the content box ( the ink 12..27 under the top in WeChat; YaHei\'s glyphs sit lower ); the fixed tab bar covers the button until the list scrolls" );
+		// the author's 30rpx font ( 15 here ) stands: the base library's 17px is a tag rule, a class outranks it
+		// ( measured in the devtools: .btn-logout computed font-size 15px ); only the 184px comes from the :not() rule
+		CHECK( bBtnSeen && nInkW >= _px( 54.0 ) && nInkW <= _px( 63.0 ), "minepage the logout text keeps the author's 30rpx font - four glyphs about 60 wide, not the base library's 17px ( about 68 )" );
 		// logged out ( the page's other sample ): the hint in green, the default avatar with its svg, no logout button
 		hm_page_set_data( pRoot, L"{ \"isLoggedIn\": false, \"userInfo\": { \"avatar\": \"\", \"nick\": \"\u672a\u767b\u5f55\", \"mobile\": \"\", \"avatarError\": false } }" );
 		_pump( hWnd );
