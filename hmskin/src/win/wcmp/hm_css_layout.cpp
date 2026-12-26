@@ -74,7 +74,7 @@ static double _Resolve( const hm_css_len& len, double dblBase ) {
 	if ( len.m_eUnit == HM_CSS_UNIT_PX )
 		return len.m_dValue;
 	if ( len.m_eUnit == HM_CSS_UNIT_PERCENT )
-		return dblBase >= 0.0 ? dblBase * len.m_dValue / 100.0 : -1.0;
+		return dblBase >= 0.0 ? dblBase * len.m_dValue / 100.0 + len.m_dPx : -1.0;
 	return -1.0;
 }
 
@@ -105,7 +105,8 @@ static void _Padding( const hm_css_style& s, double dblRefW, double& l, double& 
 	b = _Max( 0.0, _Resolve( s.m_padding.m_bottom, base ) ) + s.m_border.Width( 2, base );
 }
 
-// margins along main ( start / end ) and cross ( start / end )
+// margins along main ( start / end ) and cross ( start / end ); auto is 0 here -
+// the content sizes and the baseline have no free space to hand it
 static void _Margins( const hm_css_style& s, double dblRefW, bool bRow,
                       double& mS, double& mE, double& cS, double& cE ) {
 	double base = dblRefW >= 0.0 ? dblRefW : 0.0;
@@ -120,6 +121,28 @@ static void _Margins( const hm_css_style& s, double dblRefW, bool bRow,
 	} else {
 		mS = mt; mE = mb; cS = ml; cE = mr;
 	}
+}
+
+// the margins with their auto flags: the layout hands a flex line's free space
+// to the auto ones first ( css )
+static void _MarginsAuto( const hm_css_style& s, double dblRefW, bool bRow,
+                         double& mS, double& mE, double& cS, double& cE,
+                         bool& bAutoMS, bool& bAutoME, bool& bAutoCS, bool& bAutoCE ) {
+	_Margins( s, dblRefW, bRow, mS, mE, cS, cE );
+	if ( bRow ) {
+		bAutoMS = s.m_margin.m_left.IsAuto(); bAutoME = s.m_margin.m_right.IsAuto();
+		bAutoCS = s.m_margin.m_top.IsAuto(); bAutoCE = s.m_margin.m_bottom.IsAuto();
+	} else {
+		bAutoMS = s.m_margin.m_top.IsAuto(); bAutoME = s.m_margin.m_bottom.IsAuto();
+		bAutoCS = s.m_margin.m_left.IsAuto(); bAutoCE = s.m_margin.m_right.IsAuto();
+	}
+}
+
+// a gap in logical px: auto ( normal ) and a percentage without a definite
+// base are 0
+static double _GapPx( const hm_css_len& len, double dblRef ) {
+	double d = _Resolve( len, dblRef );
+	return d > 0.0 ? d : 0.0;
 }
 
 // definite border-box width / height ( -1 = auto )
@@ -159,6 +182,39 @@ static double _ChildBase( const hm_css_node* pChild, const hm_css_layout_ctx& ct
                           double dblMainAvail, double dblInnerW, double dblInnerH );
 static double _ChildCrossHyp( const hm_css_node* pChild, const hm_css_layout_ctx& ctx, bool bRow,
                               double dblCrossAvail, double dblMain, double dblInnerW, double dblInnerH );
+
+// one flex line: a run of items ( by index ) and its cross size / position.
+// without wrap - or with an indefinite main size - every item sits on the one line
+struct _Line {
+	size_t m_nFirst, m_nCount;
+	double m_dCross, m_dPos;
+	bool m_bAutoMain;   // an item on the line has an auto main margin: the free space is theirs, justify-content has none left
+	_Line() : m_nFirst( 0 ), m_nCount( 0 ), m_dCross( 0.0 ), m_dPos( 0.0 ), m_bAutoMain( false ) {}
+};
+
+// the items' outer hypothetical main sizes ( base + margins ) in order, collected
+// into lines as long as dblMain holds: a line breaks before an item that would
+// outgrow it, never before the first ( css: an item wider than the container
+// gets a line of its own )
+static void _BreakLines( const std::vector< double >& outers, double dblMain, double dblGap, bool bWrap,
+                        std::vector< _Line >& lines ) {
+	lines.clear();
+	_Line line;
+	double dSum = 0.0;
+	for ( size_t i = 0; i < outers.size(); ++i ) {
+		if ( bWrap && line.m_nCount > 0 && dSum + dblGap + outers[ i ] > dblMain + 1e-6 ) {
+			lines.push_back( line );
+			line = _Line();
+			line.m_nFirst = i;
+			dSum = 0.0;
+		}
+		if ( line.m_nCount > 0 )
+			dSum += dblGap;
+		dSum += outers[ i ];
+		++line.m_nCount;
+	}
+	lines.push_back( line );
+}
 
 // intrinsic ( content-based ) BORDER-box size of a node given the available
 // outer space on each axis ( -1 = indefinite ). definite style sizes win - except
@@ -202,11 +258,22 @@ static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx,
 	}
 	bool bRow = _IsRow( s );
 	bool bScroll = _IsScrollContainer( pNode );
+	bool bFlex = ( s.m_eDisplay == HM_CSS_DISPLAY_FLEX );
 	double mainAvail = bRow ? innerW : ( bScroll ? -1.0 : innerH );
+	// a wrapping flex container ( css: broken at the available main size ) has
+	// the longest line as its content main size and the lines stacked as its
+	// cross size; otherwise one line as before. a percentage gap along the
+	// height resolves against a definite height only ( an auto height is the
+	// content, which the gap is part of: the same rule in _Layout )
+	const double dHRef = defH >= 0.0 ? innerH : -1.0;
+	const double dMainGap = bFlex ? _GapPx( bRow ? s.m_columnGap : s.m_rowGap, bRow ? innerW : dHRef ) : 0.0;
+	const double dCrossGap = bFlex ? _GapPx( bRow ? s.m_rowGap : s.m_columnGap, bRow ? dHRef : innerW ) : 0.0;
+	const bool bWrap = bFlex && s.m_eFlexWrap != HM_CSS_WRAP_NOWRAP && mainAvail >= 0.0;
 	double mainSum = 0.0;
 	double crossMax = 0.0;
 	std::vector< hm_css_node* > kids;
 	_FlowKids( pNode, kids );
+	std::vector< double > outers, crosses;
 	for ( size_t i = 0; i < kids.size(); ++i ) {
 		const hm_css_node* pChild = kids[ i ];
 		if ( !_InFlow( pChild ) )
@@ -214,9 +281,23 @@ static _Size _Intrinsic( const hm_css_node* pNode, const hm_css_layout_ctx& ctx,
 		double base = _ChildBase( pChild, ctx, bRow, mainAvail, innerW, innerH );
 		double mS, mE, cS, cE;
 		_Margins( pChild->m_style, innerW, bRow, mS, mE, cS, cE );
-		mainSum += base + mS + mE;
+		outers.push_back( base + mS + mE );
 		double cross = _ChildCrossHyp( pChild, ctx, bRow, bRow ? innerH : innerW, base, innerW, innerH );
-		crossMax = _Max( crossMax, cross + cS + cE );
+		crosses.push_back( cross + cS + cE );
+	}
+	std::vector< _Line > lines;
+	_BreakLines( outers, mainAvail, dMainGap, bWrap, lines );
+	for ( size_t k = 0; k < lines.size(); ++k ) {
+		const _Line& line = lines[ k ];
+		double dLineMain = 0.0, dLineCross = 0.0;
+		for ( size_t i = line.m_nFirst; i < line.m_nFirst + line.m_nCount; ++i ) {
+			if ( i > line.m_nFirst )
+				dLineMain += dMainGap;
+			dLineMain += outers[ i ];
+			dLineCross = _Max( dLineCross, crosses[ i ] );
+		}
+		mainSum = _Max( mainSum, dLineMain );
+		crossMax += dLineCross + ( k > 0 ? dCrossGap : 0.0 );
 	}
 	// an auto size is the content size ( innerW / innerH are only the space
 	// the children may use ); definite sizes win
@@ -339,11 +420,94 @@ struct _Item {
 	double m_dCrossHyp, m_dCross;
 	bool m_bCrossDef;
 	double m_dMS, m_dME, m_dCS, m_dCE;
+	bool m_bAutoMS, m_bAutoME, m_bAutoCS, m_bAutoCE;   // the margin was auto: the line's free space is its share
 	double m_dPosMain, m_dPosCross;
 	_Item() : m_pNode( NULL ), m_dBase( 0.0 ), m_dMin( 0.0 ), m_dMax( kBig ), m_dMain( 0.0 ),
 	          m_dCrossHyp( 0.0 ), m_dCross( 0.0 ), m_bCrossDef( false ),
-	          m_dMS( 0.0 ), m_dME( 0.0 ), m_dCS( 0.0 ), m_dCE( 0.0 ), m_dPosMain( 0.0 ), m_dPosCross( 0.0 ) {}
+	          m_dMS( 0.0 ), m_dME( 0.0 ), m_dCS( 0.0 ), m_dCE( 0.0 ),
+	          m_bAutoMS( false ), m_bAutoME( false ), m_bAutoCS( false ), m_bAutoCE( false ),
+	          m_dPosMain( 0.0 ), m_dPosCross( 0.0 ) {}
 };
+
+// a line's outer main size: the items plus the gaps between them
+static double _LineOuter( const std::vector< _Item >& items, const _Line& line, double dblGap ) {
+	double dSum = 0.0;
+	for ( size_t i = line.m_nFirst; i < line.m_nFirst + line.m_nCount; ++i ) {
+		if ( i > line.m_nFirst )
+			dSum += dblGap;
+		dSum += items[ i ].m_dMain + items[ i ].m_dMS + items[ i ].m_dME;
+	}
+	return dSum;
+}
+
+// resolve flexible lengths on one line: its free space is the main size less
+// the items' outer sizes and the gaps between them
+static void _ResolveFlexibleLengths( std::vector< _Item >& items, const _Line& line, double dblMainSize, double dblGap ) {
+	const size_t nEnd = line.m_nFirst + line.m_nCount;
+	const double dGaps = dblGap * (double)( line.m_nCount > 0 ? line.m_nCount - 1 : 0 );
+	double dSum = 0.0;
+	for ( size_t i = line.m_nFirst; i < nEnd; ++i )
+		dSum += items[ i ].m_dBase + items[ i ].m_dMS + items[ i ].m_dME;
+	double dFree = dblMainSize < 0.0 ? 0.0 : dblMainSize - dSum - dGaps;
+	for ( size_t i = line.m_nFirst; i < nEnd; ++i )
+		items[ i ].m_dMain = items[ i ].m_dBase;
+	if ( dFree > 0.0 ) {
+		double dGrow = 0.0;
+		for ( size_t i = line.m_nFirst; i < nEnd; ++i )
+			dGrow += items[ i ].m_pNode->m_style.m_dFlexGrow;
+		if ( dGrow > 0.0 ) {
+			for ( size_t i = line.m_nFirst; i < nEnd; ++i ) {
+				double g = items[ i ].m_pNode->m_style.m_dFlexGrow;
+				if ( g > 0.0 )
+					items[ i ].m_dMain = _Clamp( items[ i ].m_dBase + dFree * g / dGrow, items[ i ].m_dMin, items[ i ].m_dMax );
+			}
+		}
+	} else if ( dFree < 0.0 ) {
+		// shrinking resolves in a loop ( css flexbox ): an item that hits
+		// its min / max is FROZEN there and the rest of the deficit is
+		// redistributed over the items still free. one pass overflowed
+		// the container by whatever the clamped items could not give.
+		std::vector< _Item* > free;
+		for ( size_t i = line.m_nFirst; i < nEnd; ++i ) {
+			if ( items[ i ].m_pNode->m_style.m_dFlexShrink > 0.0 )
+				free.push_back( &items[ i ] );
+		}
+		for ( ;; ) {
+			double dOuter = 0.0, dScaled = 0.0;   // the outer sizes, as the first sum
+			for ( size_t i = line.m_nFirst; i < nEnd; ++i ) {
+				if ( std::find( free.begin(), free.end(), &items[ i ] ) != free.end() ) {
+					// still free: its base counts, scaled by shrink
+					dOuter += items[ i ].m_dBase + items[ i ].m_dMS + items[ i ].m_dME;
+					dScaled += items[ i ].m_pNode->m_style.m_dFlexShrink * items[ i ].m_dBase;
+				} else {
+					dOuter += items[ i ].m_dMain + items[ i ].m_dMS + items[ i ].m_dME;
+				}
+			}
+			double dRemain = dblMainSize - dGaps - dOuter;
+			if ( dRemain >= 0.0 || dScaled <= 0.0 )
+				break;
+			bool bFrozenAny = false;
+			for ( size_t f = 0; f < free.size(); ++f ) {
+				_Item& it = *free[ f ];
+				double sh = it.m_pNode->m_style.m_dFlexShrink;
+				double dWant = it.m_dBase - ( -dRemain ) * sh * it.m_dBase / dScaled;
+				it.m_dMain = _Clamp( dWant, it.m_dMin, it.m_dMax );
+				if ( it.m_dMain != dWant )   // a min / max violation: frozen at the clamped size
+					bFrozenAny = true;
+			}
+			if ( !bFrozenAny )
+				break;
+			// the frozen ones leave the free set
+			for ( size_t f = free.size(); f > 0; --f ) {
+				_Item& it = *free[ f - 1 ];
+				double sh = it.m_pNode->m_style.m_dFlexShrink;
+				double dWant = it.m_dBase - ( -dRemain ) * sh * it.m_dBase / dScaled;
+				if ( it.m_dMain != dWant )
+					free.erase( free.begin() + ( f - 1 ) );
+			}
+		}
+	}
+}
 
 // lays pNode out with a definite border-box size; children get their rects
 // relative to pNode's content box
@@ -438,143 +602,190 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 		}
 		it.m_dMin = dMin;
 		it.m_dBase = _Clamp( it.m_dBase, dMin, it.m_dMax );
-		_Margins( pChild->m_style, cw, bRow, it.m_dMS, it.m_dME, it.m_dCS, it.m_dCE );
+		_MarginsAuto( pChild->m_style, cw, bRow, it.m_dMS, it.m_dME, it.m_dCS, it.m_dCE, it.m_bAutoMS, it.m_bAutoME, it.m_bAutoCS, it.m_bAutoCE );
 		items.push_back( it );
 	}
 
-	// resolve flexible lengths
-	double dSum = 0.0;
+	const size_t n = items.size();
+	// the gaps ( css names the physical axes: row-gap between lines, column-gap
+	// between items ): on a row's main axis that is the column gap, on its cross
+	// axis the row gap - a column container the other way round. only a flex
+	// container wraps or gaps ( css: a block container ignores both ). a
+	// percentage along the height is of a definite height only ( as in _Intrinsic )
+	const bool bFlex = ( s.m_eDisplay == HM_CSS_DISPLAY_FLEX );
+	const bool bHDef = _DefH( s, -1.0, PT, PB ) >= 0.0;
+	const double dHRef = bHDef ? ch : -1.0;
+	const double dMainGap = bFlex ? _GapPx( bRow ? s.m_columnGap : s.m_rowGap, bRow ? cw : dHRef ) : 0.0;
+	const double dCrossGap = bFlex ? _GapPx( bRow ? s.m_rowGap : s.m_columnGap, bRow ? dHRef : cw ) : 0.0;
+	const bool bWrap = bFlex && s.m_eFlexWrap != HM_CSS_WRAP_NOWRAP && mainSize >= 0.0;
+
+	// lines: broken on the outer hypothetical main sizes
+	std::vector< double > outers( items.size() );
 	for ( size_t i = 0; i < items.size(); ++i )
-		dSum += items[ i ].m_dBase + items[ i ].m_dMS + items[ i ].m_dME;
-	double dFree = mainSize < 0.0 ? 0.0 : mainSize - dSum;
-	for ( size_t i = 0; i < items.size(); ++i )
-		items[ i ].m_dMain = items[ i ].m_dBase;
-	if ( dFree > 0.0 ) {
-		double dGrow = 0.0;
-		for ( size_t i = 0; i < items.size(); ++i )
-			dGrow += items[ i ].m_pNode->m_style.m_dFlexGrow;
-		if ( dGrow > 0.0 ) {
-			for ( size_t i = 0; i < items.size(); ++i ) {
-				double g = items[ i ].m_pNode->m_style.m_dFlexGrow;
-				if ( g > 0.0 )
-					items[ i ].m_dMain = _Clamp( items[ i ].m_dBase + dFree * g / dGrow, items[ i ].m_dMin, items[ i ].m_dMax );
-			}
+		outers[ i ] = items[ i ].m_dBase + items[ i ].m_dMS + items[ i ].m_dME;
+	std::vector< _Line > lines;
+	_BreakLines( outers, mainSize, dMainGap, bWrap, lines );
+
+	// resolve flexible lengths, line by line; then the auto main margins take
+	// what a line has left ( css: before justify-content ), the auto cross
+	// margins what the line's cross size has left ( before align-items )
+	for ( size_t k = 0; k < lines.size(); ++k ) {
+		_Line& line = lines[ k ];
+		_ResolveFlexibleLengths( items, line, mainSize, dMainGap );
+		for ( size_t i = line.m_nFirst; i < line.m_nFirst + line.m_nCount; ++i ) {
+			if ( items[ i ].m_bAutoMS || items[ i ].m_bAutoME )
+				line.m_bAutoMain = true;
 		}
-	} else if ( dFree < 0.0 ) {
-		// shrinking resolves in a loop ( css flexbox ): an item that hits
-		// its min / max is FROZEN there and the rest of the deficit is
-		// redistributed over the items still free. one pass overflowed
-		// the container by whatever the clamped items could not give.
-		std::vector< bool > frozen( items.size(), false );
-		for ( size_t i = 0; i < items.size(); ++i ) {
-			items[ i ].m_dMain = items[ i ].m_dBase;
-			if ( items[ i ].m_pNode->m_style.m_dFlexShrink <= 0.0 )
-				frozen[ i ] = true;
-		}
-		for ( ;; ) {
-			double dSum = 0.0, dScaled = 0.0;   // outer sizes, as the first sum
-			for ( size_t i = 0; i < items.size(); ++i ) {
-				if ( frozen[ i ] ) {
-					dSum += items[ i ].m_dMain + items[ i ].m_dMS + items[ i ].m_dME;
-				} else {
-					dSum += items[ i ].m_dBase + items[ i ].m_dMS + items[ i ].m_dME;
-					dScaled += items[ i ].m_pNode->m_style.m_dFlexShrink * items[ i ].m_dBase;
+		if ( line.m_bAutoMain && mainSize >= 0.0 ) {
+			double dFreeLine = mainSize - _LineOuter( items, line, dMainGap );
+			if ( dFreeLine > 0.0 ) {
+				size_t nAuto = 0;
+				for ( size_t i = line.m_nFirst; i < line.m_nFirst + line.m_nCount; ++i )
+					nAuto += ( items[ i ].m_bAutoMS ? 1 : 0 ) + ( items[ i ].m_bAutoME ? 1 : 0 );
+				const double dShare = dFreeLine / (double)( nAuto > 0 ? nAuto : 1 );
+				for ( size_t i = line.m_nFirst; i < line.m_nFirst + line.m_nCount; ++i ) {
+					if ( items[ i ].m_bAutoMS ) items[ i ].m_dMS = dShare;
+					if ( items[ i ].m_bAutoME ) items[ i ].m_dME = dShare;
 				}
 			}
-			double dRemain = mainSize - dSum;
-			if ( dRemain >= 0.0 || dScaled <= 0.0 )
-				break;
-			bool bFrozenAny = false;
-			for ( size_t i = 0; i < items.size(); ++i ) {
-				if ( frozen[ i ] )
-					continue;
-				double sh = items[ i ].m_pNode->m_style.m_dFlexShrink;
-				double dWant = items[ i ].m_dBase - ( -dRemain ) * sh * items[ i ].m_dBase / dScaled;
-				items[ i ].m_dMain = _Clamp( dWant, items[ i ].m_dMin, items[ i ].m_dMax );
-				if ( items[ i ].m_dMain != dWant ) {   // a min / max violation: frozen at the clamped size
-					frozen[ i ] = true;
-					bFrozenAny = true;
-				}
-			}
-			if ( !bFrozenAny )
-				break;
 		}
 	}
 
-	// cross sizes: a single line fills the container's definite cross size - which
-	// no item's content outgrows ( css: the automatic minimum size is a main-axis
-	// matter; measured: a 50px tab bar holds items whose content is taller ). an
-	// auto cross size is the content: the tallest item's
+	// cross sizes, line by line. a single line fills the container's definite
+	// cross size - which no item's content outgrows ( css: the automatic minimum
+	// size is a main-axis matter; measured: a 50px tab bar holds items whose
+	// content is taller ); an auto cross size is the content: the tallest item's.
+	// several lines are content-sized each, and share what the container's
+	// definite cross size has left by align-content ( normal = stretch )
 	const bool bCrossDef = bRow ? ( _DefH( s, -1.0, PT, PB ) >= 0.0 ) : ( _DefW( s, -1.0, PL, PR ) >= 0.0 );
-	double dCrossAvail = bRow ? ch : cw;
-	double dLineCross = dCrossAvail;
-	for ( size_t i = 0; i < items.size(); ++i ) {
-		_Item& it = items[ i ];
-		it.m_bCrossDef = _CrossDefinite( it.m_pNode, bRow );
-		it.m_dCrossHyp = _ChildCrossHyp( it.m_pNode, ctx, bRow, dCrossAvail, it.m_dMain, cw, ch );
-		if ( !bCrossDef )
-			dLineCross = _Max( dLineCross, it.m_dCrossHyp + it.m_dCS + it.m_dCE );
-	}
-	HM_CSS_ALIGN eAlign = s.m_eAlignItems;
-	for ( size_t i = 0; i < items.size(); ++i ) {
-		_Item& it = items[ i ];
-		it.m_dCross = it.m_dCrossHyp;
-		if ( !it.m_bCrossDef && eAlign == HM_CSS_ALIGN_STRETCH )
-			it.m_dCross = _Max( 0.0, dLineCross - it.m_dCS - it.m_dCE );
-	}
-
-	// main positions
-	double dUsed = 0.0;
-	for ( size_t i = 0; i < items.size(); ++i )
-		dUsed += items[ i ].m_dMain + items[ i ].m_dMS + items[ i ].m_dME;
-	double dRemain = mainSize < 0.0 ? 0.0 : mainSize - dUsed;
-	size_t n = items.size();
-	double dCursor = 0.0;
-	double dGap = 0.0;
-	HM_CSS_JUSTIFY eJust = s.m_eJustifyContent;
-	if ( n > 0 ) {
-		if ( eJust == HM_CSS_JUSTIFY_CENTER )
-			dCursor = dRemain / 2.0;
-		else if ( eJust == HM_CSS_JUSTIFY_END )
-			dCursor = dRemain;
-		else if ( eJust == HM_CSS_JUSTIFY_BETWEEN && n > 1 )
-			dGap = dRemain / (double)( n - 1 );
-		else if ( eJust == HM_CSS_JUSTIFY_AROUND ) {
-			dGap = dRemain / (double)n;
-			dCursor = dGap / 2.0;
-		}
-	}
-	double dContentExtent = 0.0;
-	for ( size_t i = 0; i < n; ++i ) {
-		_Item& it = items[ i ];
-		double dPos = dCursor + it.m_dMS;
-		if ( mainSize >= 0.0 && _IsReversed( s ) )
-			dPos = mainSize - dPos - it.m_dMain;
-		it.m_dPosMain = dPos;
-		dCursor += it.m_dMain + it.m_dMS + it.m_dME + dGap;
-		dContentExtent = _Max( dContentExtent, it.m_dPosMain + it.m_dMain + it.m_dME );
-	}
-
-	// cross positions
-	double dMaxBaseline = 0.0;
-	if ( eAlign == HM_CSS_ALIGN_BASELINE ) {
-		for ( size_t i = 0; i < n; ++i ) {
+	const double dCrossAvail = bRow ? ch : cw;
+	for ( size_t k = 0; k < lines.size(); ++k ) {
+		_Line& line = lines[ k ];
+		line.m_dCross = ( lines.size() == 1 ) ? dCrossAvail : 0.0;
+		for ( size_t i = line.m_nFirst; i < line.m_nFirst + line.m_nCount; ++i ) {
 			_Item& it = items[ i ];
-			it.m_dPosCross = it.m_dCS + _Baseline( it.m_pNode, ctx );   // baseline offset when parked at the margin
-			dMaxBaseline = _Max( dMaxBaseline, it.m_dPosCross );
+			it.m_bCrossDef = _CrossDefinite( it.m_pNode, bRow );
+			it.m_dCrossHyp = _ChildCrossHyp( it.m_pNode, ctx, bRow, dCrossAvail, it.m_dMain, cw, ch );
+			if ( lines.size() > 1 || !bCrossDef )
+				line.m_dCross = _Max( line.m_dCross, it.m_dCrossHyp + it.m_dCS + it.m_dCE );
 		}
 	}
-	for ( size_t i = 0; i < n; ++i ) {
-		_Item& it = items[ i ];
-		double dOuter = it.m_dCross + it.m_dCS + it.m_dCE;
-		if ( eAlign == HM_CSS_ALIGN_BASELINE )
-			it.m_dPosCross = dMaxBaseline - ( it.m_dPosCross - it.m_dCS );
-		else if ( eAlign == HM_CSS_ALIGN_CENTER )
-			it.m_dPosCross = it.m_dCS + ( dLineCross - dOuter ) / 2.0;
-		else if ( eAlign == HM_CSS_ALIGN_END )
-			it.m_dPosCross = dLineCross - dOuter + it.m_dCS;
-		else
-			it.m_dPosCross = it.m_dCS;   // stretch / start
+	if ( lines.size() > 1 ) {
+		double dTotal = dCrossGap * (double)( lines.size() - 1 );
+		for ( size_t k = 0; k < lines.size(); ++k )
+			dTotal += lines[ k ].m_dCross;
+		const double dFreeCross = _Max( 0.0, dCrossAvail - dTotal );
+		const double n = (double)lines.size();
+		double dCursor = 0.0, dShare = 0.0;
+		switch ( s.m_eAlignContent ) {
+		case HM_CSS_ALIGN_CONTENT_END: dCursor = dFreeCross; break;
+		case HM_CSS_ALIGN_CONTENT_CENTER: dCursor = dFreeCross / 2.0; break;
+		case HM_CSS_ALIGN_CONTENT_BETWEEN: dShare = dFreeCross / ( n - 1.0 ); break;
+		case HM_CSS_ALIGN_CONTENT_AROUND: dShare = dFreeCross / n; dCursor = dShare / 2.0; break;
+		case HM_CSS_ALIGN_CONTENT_START: break;
+		default:   // normal: stretch - every line grows by the same share
+			for ( size_t k = 0; k < lines.size(); ++k )
+				lines[ k ].m_dCross += dFreeCross / n;
+			break;
+		}
+		for ( size_t k = 0; k < lines.size(); ++k ) {
+			lines[ k ].m_dPos = dCursor;
+			dCursor += lines[ k ].m_dCross + dCrossGap + dShare;
+		}
+		if ( s.m_eFlexWrap == HM_CSS_WRAP_REVERSE ) {
+			// the lines from the cross end, in order ( measured in the devtools:
+			// the first line sits at the bottom, the next one above it )
+			for ( size_t k = 0; k < lines.size(); ++k )
+				lines[ k ].m_dPos = dCrossAvail - lines[ k ].m_dPos - lines[ k ].m_dCross;
+		}
+	} else {
+		lines[ 0 ].m_dPos = 0.0;
+	}
+	const bool bReverse = bFlex && s.m_eFlexWrap == HM_CSS_WRAP_REVERSE;
+
+	HM_CSS_ALIGN eAlign = s.m_eAlignItems;
+	for ( size_t k = 0; k < lines.size(); ++k ) {
+		const _Line& line = lines[ k ];
+		const size_t nEnd = line.m_nFirst + line.m_nCount;
+		// the item's cross size: its content, or the line under align-items: stretch
+		for ( size_t i = line.m_nFirst; i < nEnd; ++i ) {
+			_Item& it = items[ i ];
+			it.m_dCross = it.m_dCrossHyp;
+			if ( !it.m_bCrossDef && eAlign == HM_CSS_ALIGN_STRETCH )
+				it.m_dCross = _Max( 0.0, line.m_dCross - it.m_dCS - it.m_dCE );
+		}
+		// auto cross margins take the line's free cross space ( css: the item is
+		// centred by them and align-items does not apply to it ); definite cross size only
+		for ( size_t i = line.m_nFirst; i < nEnd; ++i ) {
+			_Item& it = items[ i ];
+			if ( !( it.m_bAutoCS || it.m_bAutoCE ) || !it.m_bCrossDef )
+				continue;
+			const double dFree = line.m_dCross - ( it.m_dCross + it.m_dCS + it.m_dCE );
+			if ( dFree <= 0.0 )
+				continue;
+			if ( it.m_bAutoCS && it.m_bAutoCE ) {
+				it.m_dCS = dFree / 2.0;
+				it.m_dCE = dFree / 2.0;
+			} else if ( it.m_bAutoCS ) {
+				it.m_dCS = dFree;
+			} else {
+				it.m_dCE = dFree;
+			}
+		}
+		// main positions: justify-content over what the line has left after the gaps
+		double dUsed = _LineOuter( items, line, dMainGap );
+		const double dCount = (double)line.m_nCount;
+		double dRemain = ( mainSize < 0.0 || line.m_bAutoMain ) ? 0.0 : mainSize - dUsed;
+		double dCursor = 0.0;
+		double dJustGap = 0.0;
+		HM_CSS_JUSTIFY eJust = s.m_eJustifyContent;
+		if ( dCount > 0.0 ) {
+			if ( eJust == HM_CSS_JUSTIFY_CENTER )
+				dCursor = dRemain / 2.0;
+			else if ( eJust == HM_CSS_JUSTIFY_END )
+				dCursor = dRemain;
+			else if ( eJust == HM_CSS_JUSTIFY_BETWEEN && dCount > 1.0 )
+				dJustGap = dRemain / ( dCount - 1.0 );
+			else if ( eJust == HM_CSS_JUSTIFY_AROUND ) {
+				dJustGap = dRemain / dCount;
+				dCursor = dJustGap / 2.0;
+			}
+		}
+		for ( size_t i = line.m_nFirst; i < nEnd; ++i ) {
+			_Item& it = items[ i ];
+			double dPos = dCursor + it.m_dMS;
+			if ( mainSize >= 0.0 && _IsReversed( s ) )
+				dPos = mainSize - dPos - it.m_dMain;
+			it.m_dPosMain = dPos;
+			dCursor += it.m_dMain + it.m_dMS + it.m_dME + dJustGap + dMainGap;
+		}
+		// cross positions: within the line, from its position
+		double dMaxBaseline = 0.0;
+		if ( eAlign == HM_CSS_ALIGN_BASELINE ) {
+			for ( size_t i = line.m_nFirst; i < nEnd; ++i ) {
+				_Item& it = items[ i ];
+				it.m_dPosCross = it.m_dCS + _Baseline( it.m_pNode, ctx );   // baseline offset when parked at the margin
+				dMaxBaseline = _Max( dMaxBaseline, it.m_dPosCross );
+			}
+		}
+		for ( size_t i = line.m_nFirst; i < nEnd; ++i ) {
+			_Item& it = items[ i ];
+			double dOuter = it.m_dCross + it.m_dCS + it.m_dCE;
+			if ( it.m_bAutoCS || it.m_bAutoCE ) {
+				it.m_dPosCross = it.m_dCS;   // the margins placed it
+			} else if ( eAlign == HM_CSS_ALIGN_BASELINE ) {
+				it.m_dPosCross = dMaxBaseline - ( it.m_dPosCross - it.m_dCS );
+			} else if ( eAlign == HM_CSS_ALIGN_CENTER ) {
+				it.m_dPosCross = it.m_dCS + ( line.m_dCross - dOuter ) / 2.0;
+			} else if ( ( eAlign == HM_CSS_ALIGN_END ) != bReverse ) {
+				// flex-end - or flex-start on a wrap-reverse container, whose
+				// lines run the other way ( measured in the devtools )
+				it.m_dPosCross = line.m_dCross - dOuter + it.m_dCS;
+			} else {
+				it.m_dPosCross = it.m_dCS;   // stretch / start
+			}
+			it.m_dPosCross += line.m_dPos;
+		}
 	}
 
 	// recurse
@@ -607,8 +818,21 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 			_LayoutPositioned( pChild, ctx, bViewport ? ctx.m_dViewportW : cw, bViewport ? ctx.m_dViewportH : ch, bViewport );
 		}
 	}
-	if ( bScroll )
-		pNode->m_dContentH = dContentExtent;   // laid-out content, not the visible box
+	if ( bScroll ) {
+		// laid-out content, not the visible box: a row's lines stack in height,
+		// a column's items in length
+		if ( bRow ) {
+			double dExtent = 0.0;
+			for ( size_t k = 0; k < lines.size(); ++k )
+				dExtent += lines[ k ].m_dCross + ( k > 0 ? dCrossGap : 0.0 );
+			pNode->m_dContentH = dExtent;
+		} else {
+			double dExtent = 0.0;
+			for ( size_t i = 0; i < n; ++i )
+				dExtent = _Max( dExtent, items[ i ].m_dPosMain + items[ i ].m_dMain + items[ i ].m_dME );
+			pNode->m_dContentH = dExtent;
+		}
+	}
 }
 
 //////////////////////////////////////////////////////////////////////////

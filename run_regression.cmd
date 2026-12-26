@@ -180,6 +180,17 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 
+rem the multi-line flex specimen page: flex-wrap, gap, align-content, wrap-reverse -
+rem a photo grid, calc(50% - 4px) columns, a tag cloud ( roadmap step 4, doc/WCMP.md 9.4 )
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\wraptest\wraptest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
 rem lllclient's mine page: a bordered user card with a gradient avatar ring, menu
 rem hairlines and :last-child, the tab bar's fifth item selected by the host ( roadmap step 3 )
 pushd "%OUTDIR%"

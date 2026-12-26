@@ -1,0 +1,14 @@
+.page { position: relative; width: 100%; height: 100%; padding: 20px; box-sizing: border-box; background: #ffffff; }
+.grid3 { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.g3 { width: 200rpx; height: 160rpx; }
+.grid2 { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.g2 { width: calc(50% - 4px); height: 50px; }
+.ga { background: #ff0000; } .gb { background: #00ff00; } .gc { background: #0000ff; } .gd { background: #ffff00; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 12px; }
+.tag { padding: 4px 8px; font-size: 12px; line-height: 16px; background: #eeeeee; color: #333333; }
+.rev { display: flex; flex-wrap: wrap-reverse; gap: 10px; align-items: flex-start; height: 100px; margin-bottom: 12px; }
+.rit { width: 150px; height: 40px; }
+.ra { background: #ff0000; } .rb { background: #00ff00; } .rc { background: #0000ff; }
+.acbox { display: flex; flex-wrap: wrap; gap: 10px; align-content: space-between; height: 120px; }
+.ait { width: 150px; height: 40px; }
+.da { background: #00ffff; } .db { background: #ff00ff; } .dc { background: #999999; }

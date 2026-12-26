@@ -95,22 +95,27 @@ HMSkinRegressionWcmp.exe --page wcmp\pages\imgtest\imgtest.wxml > ..\..\..\regre
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
 type ..\..\..\regression_debug.tmp >> regression_debug.log
-rem path 12: lllclient's mine page
+rem path 12: the multi-line flex specimen page ( flex-wrap, gap, align-content, wrap-reverse )
+HMSkinRegressionWcmp.exe --page wcmp\pages\wraptest\wraptest.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 13: lllclient's mine page
 HMSkinRegressionWcmp.exe --page wcmp\pages\mine\mine.wxml > ..\..\..\regression_debug.tmp 2>&1
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
 type ..\..\..\regression_debug.tmp >> regression_debug.log
-rem path 13: the parking page on an iphone, device before the window
+rem path 14: the parking page on an iphone, device before the window
 HMSkinRegressionWcmp.exe --device-first ios > ..\..\..\regression_debug.tmp 2>&1
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
 type ..\..\..\regression_debug.tmp >> regression_debug.log
-rem path 14: the parking page on an android phone
+rem path 15: the parking page on an android phone
 HMSkinRegressionWcmp.exe --device-first android > ..\..\..\regression_debug.tmp 2>&1
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
 type ..\..\..\regression_debug.tmp >> regression_debug.log
-rem path 15: the preview host path, headless
+rem path 16: the preview host path, headless
 HMSkinRegressionWcmp.exe --show 2 > ..\..\..\regression_debug.tmp 2>&1
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp

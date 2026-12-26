@@ -35,14 +35,17 @@ enum HM_CSS_UNIT { HM_CSS_UNIT_AUTO = 0, HM_CSS_UNIT_PX, HM_CSS_UNIT_PERCENT };
 struct HMLIB_API hm_css_len {
 	double m_dValue;      // px, or 0..100 for percent
 	HM_CSS_UNIT m_eUnit;
-	hm_css_len() : m_dValue( 0.0 ), m_eUnit( HM_CSS_UNIT_AUTO ) {}
+	double m_dPx;         // the px terms of calc( <percent> +/- <px> ): added to the percent where it resolves
+	hm_css_len() : m_dValue( 0.0 ), m_eUnit( HM_CSS_UNIT_AUTO ), m_dPx( 0.0 ) {}
 	static hm_css_len Px( double dV ) { hm_css_len l; l.m_dValue = dV; l.m_eUnit = HM_CSS_UNIT_PX; return l; }
 	static hm_css_len Pct( double dV ) { hm_css_len l; l.m_dValue = dV; l.m_eUnit = HM_CSS_UNIT_PERCENT; return l; }
+	static hm_css_len PctPx( double dPct, double dPx ) { hm_css_len l = Pct( dPct ); l.m_dPx = dPx; return l; }
 	static hm_css_len Auto() { return hm_css_len(); }
 	bool IsAuto() const { return m_eUnit == HM_CSS_UNIT_AUTO; }
 	bool IsDefinite() const { return m_eUnit != HM_CSS_UNIT_AUTO; }
 	bool IsPx() const { return m_eUnit == HM_CSS_UNIT_PX; }
 	bool IsPercent() const { return m_eUnit == HM_CSS_UNIT_PERCENT; }
+	bool HasOffset() const { return m_dPx != 0.0; }
 };
 
 // four edges: left / top / right / bottom ( CSS order )
@@ -55,6 +58,13 @@ enum HM_CSS_FLEX_DIR { HM_CSS_FLEX_ROW = 0, HM_CSS_FLEX_ROW_REVERSE, HM_CSS_FLEX
 enum HM_CSS_JUSTIFY { HM_CSS_JUSTIFY_START = 0, HM_CSS_JUSTIFY_END, HM_CSS_JUSTIFY_CENTER,
                       HM_CSS_JUSTIFY_BETWEEN, HM_CSS_JUSTIFY_AROUND };
 enum HM_CSS_ALIGN { HM_CSS_ALIGN_STRETCH = 0, HM_CSS_ALIGN_START, HM_CSS_ALIGN_END, HM_CSS_ALIGN_CENTER, HM_CSS_ALIGN_BASELINE };
+// flex-wrap ( roadmap step 4 ): lines are collected when the items outgrow the
+// main size; wrap-reverse mirrors the cross axis ( the lines AND their start )
+enum HM_CSS_FLEX_WRAP { HM_CSS_WRAP_NOWRAP = 0, HM_CSS_WRAP, HM_CSS_WRAP_REVERSE };
+// how the lines of a wrapping container share the cross space left over (
+// css: normal behaves as stretch - each line grows by the same share )
+enum HM_CSS_ALIGN_CONTENT { HM_CSS_ALIGN_CONTENT_NORMAL = 0, HM_CSS_ALIGN_CONTENT_START, HM_CSS_ALIGN_CONTENT_END,
+                            HM_CSS_ALIGN_CONTENT_CENTER, HM_CSS_ALIGN_CONTENT_BETWEEN, HM_CSS_ALIGN_CONTENT_AROUND };
 enum HM_CSS_POSITION { HM_CSS_POSITION_STATIC = 0, HM_CSS_POSITION_RELATIVE, HM_CSS_POSITION_ABSOLUTE, HM_CSS_POSITION_FIXED };
 enum HM_CSS_BOX_SIZING { HM_CSS_CONTENT_BOX = 0, HM_CSS_BORDER_BOX };
 enum HM_CSS_OVERFLOW { HM_CSS_OVERFLOW_VISIBLE = 0, HM_CSS_OVERFLOW_HIDDEN, HM_CSS_OVERFLOW_SCROLL };
@@ -162,6 +172,9 @@ struct HMLIB_API hm_css_style {
 	hm_css_edges m_margin, m_padding;
 	double m_dFlexGrow, m_dFlexShrink;
 	hm_css_len m_flexBasis;
+	HM_CSS_FLEX_WRAP m_eFlexWrap;
+	HM_CSS_ALIGN_CONTENT m_eAlignContent;
+	hm_css_len m_rowGap, m_columnGap;    // auto = normal = 0; row-gap lies between lines, column-gap between items ( physical names )
 	double m_dFontSize;        // logical px
 	int m_nFontWeight;         // 400 / 500 / 700
 	hm_wxss_string m_strFontFamily;    // the css font stack as written, "" = the default face ( hm_css_resolve_font_family )
@@ -410,9 +423,11 @@ struct HMLIB_API hm_wxss_ctx {
 	double m_dInsetLeft;
 	const hm_wxss_var_map* m_pVars;
 	double m_dRpxMin;                  // what an rpx length below 1px becomes: 1, or 0.5 on an iPhone
+	double m_dFontPx;                 // the element's own font size: what an em length resolves against ( the cascade sets it )
+	double m_dFontPxParent;           // the inherited font size: what an em in font-size itself resolves against ( css )
 	hm_wxss_ctx() : m_dDesignWidth( 375.0 ), m_dViewportH( 667.0 ),
 		m_dInsetTop( 0.0 ), m_dInsetRight( 0.0 ), m_dInsetBottom( 0.0 ), m_dInsetLeft( 0.0 ), m_pVars( NULL ),
-		m_dRpxMin( 1.0 ) {}
+		m_dRpxMin( 1.0 ), m_dFontPx( 16.0 ), m_dFontPxParent( 16.0 ) {}
 	// WeChat's rpx conversion ( measured in its devtools ): whole px, rounded
 	// down, term by term - also inside calc(); a non-zero length that rounds
 	// to nothing becomes m_dRpxMin, 0rpx stays 0, the sign is kept

@@ -1,0 +1,38 @@
+<!--wraptest.wxml - multi-line flex ( roadmap step 4 ): a three-column photo grid and a two-column
+    calc(50% - 4px) grid under gap, a tag cloud broken by its content, a wrap-reverse row, align-content-->
+<view class="page">
+  <view class="grid3">
+    <image class="g3" src="/image/pic_quads.png" mode="aspectFill"/>
+    <image class="g3" src="/image/pic_quads.png" mode="aspectFill"/>
+    <image class="g3" src="/image/pic_quads.png" mode="aspectFill"/>
+    <image class="g3" src="/image/pic_wide.png" mode="aspectFill"/>
+    <image class="g3" src="/image/pic_wide.png" mode="aspectFill"/>
+    <image class="g3" src="/image/pic_wide.png" mode="aspectFill"/>
+  </view>
+  <view class="grid2">
+    <view class="g2 ga"/>
+    <view class="g2 gb"/>
+    <view class="g2 gc"/>
+    <view class="g2 gd"/>
+  </view>
+  <view class="tags">
+    <view class="tag">车位</view>
+    <view class="tag">集市</view>
+    <view class="tag">社区</view>
+    <view class="tag">发布</view>
+    <view class="tag">我的</view>
+    <view class="tag">收藏</view>
+    <view class="tag">设置</view>
+    <view class="tag">关于</view>
+  </view>
+  <view class="rev">
+    <view class="rit ra"/>
+    <view class="rit rb"/>
+    <view class="rit rc"/>
+  </view>
+  <view class="acbox">
+    <view class="ait da"/>
+    <view class="ait db"/>
+    <view class="ait dc"/>
+  </view>
+</view>

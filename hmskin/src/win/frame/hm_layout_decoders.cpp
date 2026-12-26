@@ -280,9 +280,9 @@ static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOrig
 	const hm_css_transform& xf = pNode->m_style.m_transform;
 	if ( !xf.m_bUnsupported ) {
 		if ( xf.m_x.IsDefinite() )
-			dblShiftX += xf.m_x.IsPercent() ? pNode->m_dW * xf.m_x.m_dValue / 100.0 : xf.m_x.m_dValue;
+			dblShiftX += xf.m_x.IsPercent() ? pNode->m_dW * xf.m_x.m_dValue / 100.0 + xf.m_x.m_dPx : xf.m_x.m_dValue;
 		if ( xf.m_y.IsDefinite() )
-			dblShiftY += xf.m_y.IsPercent() ? pNode->m_dH * xf.m_y.m_dValue / 100.0 : xf.m_y.m_dValue;
+			dblShiftY += xf.m_y.IsPercent() ? pNode->m_dH * xf.m_y.m_dValue / 100.0 + xf.m_y.m_dPx : xf.m_y.m_dValue;
 	}
 	RECT rc;
 	if ( bNone ) {
@@ -365,9 +365,9 @@ void hm_layoutdecoder_css::decoderLayout()
 	if ( !pRoot->m_style.m_transform.m_bUnsupported ) {
 		const hm_css_transform& xf = pRoot->m_style.m_transform;
 		if ( xf.m_x.IsDefinite() )
-			dblShiftX = xf.m_x.IsPercent() ? pRoot->m_dW * xf.m_x.m_dValue / 100.0 : xf.m_x.m_dValue;
+			dblShiftX = xf.m_x.IsPercent() ? pRoot->m_dW * xf.m_x.m_dValue / 100.0 + xf.m_x.m_dPx : xf.m_x.m_dValue;
 		if ( xf.m_y.IsDefinite() )
-			dblShiftY = xf.m_y.IsPercent() ? pRoot->m_dH * xf.m_y.m_dValue / 100.0 : xf.m_y.m_dValue;
+			dblShiftY = xf.m_y.IsPercent() ? pRoot->m_dH * xf.m_y.m_dValue / 100.0 + xf.m_y.m_dPx : xf.m_y.m_dValue;
 	}
 	rcRoot.left = rcViewport.left + _CssScalePx( dblShiftX );
 	rcRoot.top = rcViewport.top + _CssScalePx( dblShiftY );

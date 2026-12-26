@@ -41,6 +41,9 @@ void hm_css_style::Reset() {
 	m_dFlexGrow = 0.0;
 	m_dFlexShrink = 1.0;
 	m_flexBasis = hm_css_len::Auto();
+	m_eFlexWrap = HM_CSS_WRAP_NOWRAP;
+	m_eAlignContent = HM_CSS_ALIGN_CONTENT_NORMAL;
+	m_rowGap = m_columnGap = hm_css_len::Auto();
 	m_dFontSize = 16.0;
 	m_nFontWeight = 400;
 	m_strFontFamily.clear();
@@ -529,7 +532,9 @@ static hm_wxss_string _PxText( double dPx ) {
 	return hm_wxss_string( buf );
 }
 
-// calc( a + b - c ): terms are lengths ( rpx / px / 0 / env() ), no percent
+// calc( a + b - c ): terms are lengths ( rpx / px / em / 0 / env() ) - a percent
+// term keeps the length a percent with the px terms as its offset ( lllclient's
+// two columns: calc(50% - 4px) )
 static bool _ParseCalc( const hm_wxss_string& inner, const hm_wxss_ctx& ctx, hm_css_len& len ) {
 	hm_wxss_string expr = inner;
 	// env( ... ) -> its inset in px before the terms are split ( the name
@@ -545,7 +550,7 @@ static bool _ParseCalc( const hm_wxss_string& inner, const hm_wxss_ctx& ctx, hm_
 		_EnvInset( expr.substr( p + 4, e - p - 4 ), ctx, dInset );
 		expr.replace( p, e - p + 1, _PxText( dInset ) );
 	}
-	double dTotal = 0.0;
+	double dTotal = 0.0, dPct = 0.0;
 	double dSign = 1.0;
 	size_t i = 0;
 	int nTerms = 0;
@@ -570,14 +575,17 @@ static bool _ParseCalc( const hm_wxss_string& inner, const hm_wxss_ctx& ctx, hm_
 			++i;
 		hm_wxss_string term = expr.substr( s, i - s );
 		hm_css_len l;
-		if ( !hm_wxss_parse_len( term, ctx, l ) || !l.IsPx() )
+		if ( !hm_wxss_parse_len( term, ctx, l ) || !l.IsDefinite() )
 			return false;
-		dTotal += dSign * l.m_dValue;
+		if ( l.IsPercent() )
+			dPct += dSign * l.m_dValue;
+		else
+			dTotal += dSign * l.m_dValue;
 		++nTerms;
 	}
 	if ( nTerms == 0 )
 		return false;
-	len = hm_css_len::Px( dTotal );
+	len = ( dPct != 0.0 ) ? hm_css_len::PctPx( dPct, dTotal ) : hm_css_len::Px( dTotal );
 	return true;
 }
 
@@ -639,6 +647,10 @@ bool HMLIB_API hm_wxss_parse_len( const hm_wxss_string& strValue, const hm_wxss_
 	}
 	if ( unit == _T("vw") && ctx.m_dDesignWidth > 0.0 ) {
 		len = hm_css_len::Px( dNum * ctx.m_dDesignWidth / 100.0 );
+		return true;
+	}
+	if ( unit == _T("em") && ctx.m_dFontPx > 0.0 ) {
+		len = hm_css_len::Px( dNum * ctx.m_dFontPx );   // of the element's own font size, whatever the declaration order
 		return true;
 	}
 	return false;
@@ -813,7 +825,7 @@ static bool _ParseBgSize( const hm_wxss_string& value, const hm_wxss_ctx& ctx, h
 	for ( size_t i = 0; i < parts.size(); ++i ) {
 		if ( parts[ i ] == _T("auto") )
 			lens[ i ] = hm_css_len::Auto();
-		else if ( !hm_wxss_parse_len( parts[ i ], ctx, lens[ i ] ) || lens[ i ].IsAuto() )
+		else if ( !hm_wxss_parse_len( parts[ i ], ctx, lens[ i ] ) || lens[ i ].IsAuto() || lens[ i ].HasOffset() )
 			return false;
 	}
 	style.m_bgSize[ 0 ] = lens[ 0 ];
@@ -848,7 +860,7 @@ static bool _ParseBgPos( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm
 		} else if ( p == _T("bottom") ) {
 			lens[ i ] = hm_css_len::Pct( 100 );
 			nAxis[ i ] = 2;
-		} else if ( !hm_wxss_parse_len( p, ctx, lens[ i ] ) || lens[ i ].IsAuto() ) {
+		} else if ( !hm_wxss_parse_len( p, ctx, lens[ i ] ) || lens[ i ].IsAuto() || lens[ i ].HasOffset() ) {
 			return false;
 		}
 	}
@@ -1257,6 +1269,45 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		else if ( value == _T("center") ) style.m_eAlignItems = HM_CSS_ALIGN_CENTER;
 		else if ( value == _T("baseline") ) style.m_eAlignItems = HM_CSS_ALIGN_BASELINE;
 		else bOk = false;
+	} else if ( name == _T("flex-wrap") ) {
+		if ( value == _T("nowrap") ) style.m_eFlexWrap = HM_CSS_WRAP_NOWRAP;
+		else if ( value == _T("wrap") ) style.m_eFlexWrap = HM_CSS_WRAP;
+		else if ( value == _T("wrap-reverse") ) style.m_eFlexWrap = HM_CSS_WRAP_REVERSE;
+		else bOk = false;
+	} else if ( name == _T("align-content") ) {
+		if ( value == _T("normal") || value == _T("stretch") ) style.m_eAlignContent = HM_CSS_ALIGN_CONTENT_NORMAL;
+		else if ( value == _T("flex-start") || value == _T("start") ) style.m_eAlignContent = HM_CSS_ALIGN_CONTENT_START;
+		else if ( value == _T("flex-end") || value == _T("end") ) style.m_eAlignContent = HM_CSS_ALIGN_CONTENT_END;
+		else if ( value == _T("center") ) style.m_eAlignContent = HM_CSS_ALIGN_CONTENT_CENTER;
+		else if ( value == _T("space-between") ) style.m_eAlignContent = HM_CSS_ALIGN_CONTENT_BETWEEN;
+		else if ( value == _T("space-around") ) style.m_eAlignContent = HM_CSS_ALIGN_CONTENT_AROUND;
+		else bOk = false;
+	} else if ( name == _T("gap") || name == _T("row-gap") || name == _T("column-gap") ) {
+		// gap: <row> [<column>]: one value sets both ( css names the physical
+		// axes ); normal = auto = 0
+		hm_wxss_string v;
+		std::vector< hm_wxss_string > parts;
+		hm_css_len lRow, lCol;
+		if ( !_ResolveVar( value, ctx.m_pVars, v ) ) {
+			bOk = false;
+		} else {
+			_SplitTopLevel( v, _T( ' ' ), parts );
+			if ( parts.size() == 1 && parts[ 0 ] == _T("normal") ) {
+				lRow = lCol = hm_css_len::Auto();
+			} else if ( parts.empty() || parts.size() > 2 || !hm_wxss_parse_len( parts[ 0 ], ctx, lRow ) || !lRow.IsDefinite() ) {
+				bOk = false;
+			} else {
+				lCol = lRow;
+				if ( parts.size() == 2 && ( !hm_wxss_parse_len( parts[ 1 ], ctx, lCol ) || !lCol.IsDefinite() ) )
+					bOk = false;
+			}
+			if ( bOk ) {
+				if ( name == _T("gap") || name == _T("row-gap") )
+					style.m_rowGap = lRow;
+				if ( name == _T("gap") || name == _T("column-gap") )
+					style.m_columnGap = lCol;
+			}
+		}
 	} else if ( name == _T("position") ) {
 		if ( value == _T("static") ) style.m_ePosition = HM_CSS_POSITION_STATIC;
 		else if ( value == _T("relative") ) style.m_ePosition = HM_CSS_POSITION_RELATIVE;
@@ -1369,7 +1420,9 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		bOk = hm_wxss_parse_len( value, ctx, style.m_flexBasis );
 	} else if ( name == _T("font-size") ) {
 		hm_css_len l;
-		bOk = hm_wxss_parse_len( value, ctx, l ) && l.IsPx();
+		hm_wxss_ctx ctxInherit = ctx;   // an em in font-size is of the INHERITED size ( css )
+		ctxInherit.m_dFontPx = ctx.m_dFontPxParent;
+		bOk = hm_wxss_parse_len( value, ctxInherit, l ) && l.IsPx();
 		if ( bOk )
 			style.m_dFontSize = l.m_dValue;
 	} else if ( name == _T("font-family") ) {
@@ -1490,7 +1543,7 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		hm_css_len ary[ 4 ];
 		bOk = !parts.empty() && parts.size() <= 4;
 		for ( size_t i = 0; bOk && i < parts.size(); ++i )
-			bOk = hm_wxss_parse_len( parts[ i ], ctx, ary[ i ] ) && ( ary[ i ].IsPx() || ary[ i ].IsPercent() );   // "a / b" ( elliptical ) is not supported
+			bOk = hm_wxss_parse_len( parts[ i ], ctx, ary[ i ] ) && ( ary[ i ].IsPx() || ary[ i ].IsPercent() ) && !ary[ i ].HasOffset();   // "a / b" ( elliptical ) is not supported
 		if ( bOk ) {
 			style.m_radius[ 0 ] = ary[ 0 ];
 			style.m_radius[ 1 ] = ( parts.size() > 1 ) ? ary[ 1 ] : ary[ 0 ];
@@ -1783,6 +1836,20 @@ static void _ComputeNode( const hm_wxss_sheet& sheet, hm_css_node* pNode, const 
 		}
 	}
 	ctx.m_pVars = &style.m_mapVars;
+	// an em length ( gap, padding, ... ) resolves against the font size this
+	// element ends up with, whatever the declaration order: the last font-size
+	// of the set decides it before anything is applied ( its own em is of the inherited size )
+	ctx.m_dFontPx = inherited.m_dFontSize;
+	ctx.m_dFontPxParent = inherited.m_dFontSize;
+	for ( size_t i = 0; i < decls.size(); ++i ) {
+		if ( _Lower( decls[ i ].m_strName ) == _T("font-size") ) {
+			hm_css_len l;
+			hm_wxss_ctx ctxParent = ctx;
+			ctxParent.m_dFontPx = inherited.m_dFontSize;
+			if ( hm_wxss_parse_len( decls[ i ].m_strValue, ctxParent, l ) && l.IsPx() )
+				ctx.m_dFontPx = l.m_dValue;
+		}
+	}
 	// pass 2: apply; what the author declared for color / background is remembered - WeChat's
 	// default pressed look gives way to it ( measured: a styled button does not change pressed )
 	for ( size_t i = 0; i < decls.size(); ++i ) {

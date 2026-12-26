@@ -179,6 +179,20 @@ static bool _box_is( const hm_css_node* pNode, double x, double y, double w, dou
 	       && fabs( pNode->m_dW - w ) < 1e-6 && fabs( pNode->m_dH - h ) < 1e-6;
 }
 
+// a laid-out node's box and its children's, for a failing case's print
+static void _print_box( const char* szLabel, const hm_css_node* pNode ) {
+	if ( !pNode ) {
+		printf( "      %s: (no node)\n", szLabel );
+		return;
+	}
+	printf( "      %s box (%g, %g, %g, %g):", szLabel, pNode->m_dX, pNode->m_dY, pNode->m_dW, pNode->m_dH );
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+		const hm_css_node* k = pNode->m_containerChildren[ i ];
+		printf( " (%g, %g, %g, %g)", k->m_dX, k->m_dY, k->m_dW, k->m_dH );
+	}
+	printf( "\n" );
+}
+
 // a computed length of the first node carrying a class ( logical px; a value
 // no style can have = the node was not found )
 static double _len_of( hm_css_node* pRoot, const wchar_t* szCls, hm_css_len hm_css_style::* pLen ) {
@@ -1327,6 +1341,181 @@ int wmain( int argc, wchar_t** argv ) {
 		       && fill->MaxScrollTop() == 300.0,
 		       "cssmincase a definite size is not pushed past by taller content; a clipping flex: 1 item gets the rest ( its scroll extent beyond )" );
 	}
+
+	// ---- multi-line flex ( roadmap step 4 ): flex-wrap, gap, align-content -
+	// the devtools specimens ( doc/WCMP.md 9.4 ): 100 x 50 items that do not
+	// shrink, in 250px rows and a 230 x 300 box ----
+	{
+		printf( "wrapcase: begin\n" );
+		hm_css_node root;
+		hm_wxss_sheet sheet;
+		hm_wxss_parse( _T( ".page { background: #ffffff; } .c { display: flex; background: #eef; margin: 8px; }"
+		                   " .c1 { width: 250px; flex-wrap: wrap; gap: 10px; } .c2 { width: 250px; flex-wrap: wrap; gap: 16px 20px; }"
+		                   " .c3 { width: 230px; height: 120px; flex-direction: column; flex-wrap: wrap; gap: 16px 20px; }"
+		                   " .c4 { width: 230px; height: 300px; flex-wrap: wrap; gap: 10px; }"
+		                   " .acs { align-content: flex-start; } .acc { align-content: center; } .acb { align-content: space-between; }"
+		                   " .aca { align-content: space-around; }"
+		                   " .c5 { width: 230px; height: 120px; flex-wrap: wrap-reverse; align-items: flex-start; gap: 10px; }"
+		                   " .it { width: 100px; height: 50px; flex-shrink: 0; } .c6 .it, .c7 .it { height: auto; min-height: 0; }" ), sheet );
+		hm_wxml_parse( _T( "<view class=\"page\">"
+		                   "<view class=\"c c1\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"c c2\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"c c3\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"c c4 acn\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"c c4 acs\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"c c4 acc\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"c c4 acb\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"c c4 aca\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"c c4 acn c6\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"c c4 acs c7\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"c c5\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "</view>" ), &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
+		hm_css_metrics_fake fake;
+		hm_css_layout_ctx ctx;
+		ctx.m_pMetrics = &fake;
+		const bool bLayout = hm_css_layout( &root, 375.0, 667.0, ctx );
+		hm_css_node* page = _at( &root, 0 );
+		hm_css_node* c1 = page ? _at( page, 0 ) : NULL;
+		hm_css_node* c2 = page ? _at( page, 1 ) : NULL;
+		hm_css_node* c3 = page ? _at( page, 2 ) : NULL;
+		hm_css_node* c4 = page ? _at( page, 3 ) : NULL;
+		hm_css_node* acs = page ? _at( page, 4 ) : NULL;
+		hm_css_node* acc = page ? _at( page, 5 ) : NULL;
+		hm_css_node* acb = page ? _at( page, 6 ) : NULL;
+		hm_css_node* aca = page ? _at( page, 7 ) : NULL;
+		hm_css_node* c6 = page ? _at( page, 8 ) : NULL;
+		hm_css_node* c7 = page ? _at( page, 9 ) : NULL;
+		hm_css_node* c5 = page ? _at( page, 10 ) : NULL;
+		// the row: two on the first line, the third 60 below ( 50 + the gap ); the
+		// auto height is the lines plus the gap, and the next container follows it
+		const bool bC1 = bLayout && c1 && _box_is( c1, 8.0, 8.0, 250.0, 110.0 ) && _at( c1, 0 ) && _box_is( _at( c1, 0 ), 0.0, 0.0, 100.0, 50.0 )
+		                 && _at( c1, 1 ) && _box_is( _at( c1, 1 ), 110.0, 0.0, 100.0, 50.0 )
+		                 && _at( c1, 2 ) && _box_is( _at( c1, 2 ), 0.0, 60.0, 100.0, 50.0 );
+		const bool bC2 = c2 && _box_is( c2, 8.0, 134.0, 250.0, 116.0 ) && _at( c2, 1 ) && _box_is( _at( c2, 1 ), 120.0, 0.0, 100.0, 50.0 )
+		                 && _at( c2, 2 ) && _box_is( _at( c2, 2 ), 0.0, 66.0, 100.0, 50.0 );
+		// a column: the row gap ( 16 ) lies between the items down the column, the
+		// column gap ( 20 ) between the lines; the two lines share the free 10
+		const bool bC3 = c3 && _box_is( c3, 8.0, 266.0, 230.0, 120.0 ) && _at( c3, 1 ) && _box_is( _at( c3, 1 ), 0.0, 66.0, 100.0, 50.0 )
+		                 && _at( c3, 2 ) && _box_is( _at( c3, 2 ), 125.0, 0.0, 100.0, 50.0 );
+		// align-content over two lines of 50 in 300 ( free 190 ): normal stretches
+		// every line by 95 ( a definite-height item keeps its 50 at the line's
+		// start ); flex-start packs them; centred, between, around
+		const bool bAcn = c4 && _box_is( c4, 8.0, 402.0, 230.0, 300.0 ) && _at( c4, 0 ) && _box_is( _at( c4, 0 ), 0.0, 0.0, 100.0, 50.0 )
+		                  && _at( c4, 3 ) && _box_is( _at( c4, 3 ), 110.0, 155.0, 100.0, 50.0 );
+		const bool bAcs = acs && _at( acs, 0 ) && _box_is( _at( acs, 0 ), 0.0, 0.0, 100.0, 50.0 )
+		                  && _at( acs, 3 ) && _box_is( _at( acs, 3 ), 110.0, 60.0, 100.0, 50.0 );
+		const bool bAcc = acc && _at( acc, 0 ) && _box_is( _at( acc, 0 ), 0.0, 95.0, 100.0, 50.0 )
+		                  && _at( acc, 2 ) && _box_is( _at( acc, 2 ), 0.0, 155.0, 100.0, 50.0 );
+		const bool bAcb = acb && _at( acb, 0 ) && _box_is( _at( acb, 0 ), 0.0, 0.0, 100.0, 50.0 )
+		                  && _at( acb, 2 ) && _box_is( _at( acb, 2 ), 0.0, 250.0, 100.0, 50.0 );
+		const bool bAca = aca && _at( aca, 0 ) && _box_is( _at( aca, 0 ), 0.0, 47.5, 100.0, 50.0 )
+		                  && _at( aca, 2 ) && _box_is( _at( aca, 2 ), 0.0, 202.5, 100.0, 50.0 );
+		// items without a height: stretched to the grown line under normal, 0 under flex-start
+		const bool bC6 = c6 && _at( c6, 0 ) && _box_is( _at( c6, 0 ), 0.0, 0.0, 100.0, 145.0 )
+		                 && _at( c6, 3 ) && _box_is( _at( c6, 3 ), 110.0, 155.0, 100.0, 145.0 );
+		const bool bC7 = c7 && _at( c7, 0 ) && _box_is( _at( c7, 0 ), 0.0, 0.0, 100.0, 0.0 )
+		                 && _at( c7, 2 ) && _box_is( _at( c7, 2 ), 0.0, 10.0, 100.0, 0.0 );
+		// wrap-reverse: the lines from the cross end, and flex-start within a line
+		// reads as its end
+		const bool bC5 = c5 && _box_is( c5, 8.0, 2614.0, 230.0, 120.0 ) && _at( c5, 0 ) && _box_is( _at( c5, 0 ), 0.0, 70.0, 100.0, 50.0 )
+		                 && _at( c5, 1 ) && _box_is( _at( c5, 1 ), 110.0, 70.0, 100.0, 50.0 )
+		                 && _at( c5, 2 ) && _box_is( _at( c5, 2 ), 0.0, 5.0, 100.0, 50.0 );
+		if ( !( bLayout && bC1 && bC2 && bC3 && bAcn && bAcs && bAcc && bAcb && bAca && bC6 && bC7 && bC5 ) ) {
+			printf( "      wrapcase: layout %d, children %d\n", (int)bLayout, page ? _count( page ) : 0 );
+			_print_box( "c1", c1 ); _print_box( "c2", c2 ); _print_box( "c3", c3 ); _print_box( "c4", c4 ); _print_box( "acs", acs );
+			_print_box( "acc", acc ); _print_box( "acb", acb ); _print_box( "aca", aca ); _print_box( "c6", c6 ); _print_box( "c7", c7 ); _print_box( "c5", c5 );
+		}
+		CHECK( bC1, "wrapcase a 250px row, three 100px items, gap 10: two on the first line, the third 60 below; the auto height is the two lines plus the gap ( devtools )" );
+		CHECK( bC2, "wrapcase gap: 16px 20px in a row: 20 between the items, 16 between the lines ( css names the physical axes ); the flow goes on from its 116 ( the page is a column flex container: the margins do not collapse )" );
+		CHECK( bC3, "wrapcase gap in a column container: row-gap 16 down the main axis, column-gap 20 between the lines; normal align-content shares the free 10 out to the lines" );
+		CHECK( bAcn, "wrapcase align-content normal ( the default ): each line grows by the same share of the 190 left, the next line 155 down ( devtools )" );
+		CHECK( bAcs, "wrapcase align-content: flex-start: the lines packed from the start" );
+		CHECK( bAcc, "wrapcase align-content: center: the block of lines in the middle ( 95 above, 95 below )" );
+		CHECK( bAcb, "wrapcase align-content: space-between: the first line on the start, the last on the end" );
+		CHECK( bAca, "wrapcase align-content: space-around: half a share at each end ( devtools: 47.5 / 202.5 )" );
+		CHECK( bC6, "wrapcase auto-height items under normal align-content stretch to the grown lines ( devtools: 145 )" );
+		CHECK( bC7, "wrapcase auto-height items under flex-start keep their 0: the second line sits a gap below the first ( devtools )" );
+		CHECK( bC5, "wrapcase flex-wrap: wrap-reverse: the lines from the cross end, flex-start within a line reads as its end ( devtools: 70 / 5 )" );
+	}
+
+	// ---- the gaps and the auto margins beyond the specimens: a block container
+	// ignores both, percentages, em, shrink, calc; the free space goes to the
+	// auto margins before justify-content / align-items ----
+	{
+		printf( "gapcase: begin\n" );
+		hm_css_node root;
+		hm_wxss_sheet sheet;
+		hm_wxss_parse( _T( ".page { background: #ffffff; } .it { width: 100px; height: 50px; flex-shrink: 0; }"
+		                   " .blk { width: 250px; gap: 10px; } .nfw { width: 250px; flex-wrap: wrap; }"
+		                   " .btw { display: flex; justify-content: space-between; gap: 10px; width: 250px; }"
+		                   " .pct { display: flex; flex-wrap: wrap; gap: 10%; width: 250px; }"
+		                   " .em { display: flex; flex-wrap: wrap; gap: 1em; width: 250px; font-size: 20px; }"
+		                   " .shr { display: flex; gap: 10px; width: 250px; } .shr .it { width: 150px; flex-shrink: 1; }"
+		                   " .half { display: flex; flex-wrap: wrap; gap: 8px; width: 336px; } .half .it { width: calc(50% - 4px); }"
+		                   " .ctr { width: 375px; } .ctr .it { width: 200px; margin-left: auto; margin-right: auto; }"
+		                   " .push { display: flex; width: 250px; justify-content: center; } .push .last { margin-left: auto; }"
+		                   " .mid { display: flex; width: 250px; } .mid .it { margin-left: auto; margin-right: auto; }"
+		                   " .over { display: flex; width: 100px; } .over .last { margin-left: auto; }" ), sheet );
+		hm_wxml_parse( _T( "<view class=\"page\">"
+		                   "<view class=\"blk\"><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"nfw\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"btw\"><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"pct\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"em\"><view class=\"it\"/><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"shr\"><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"half\"><view class=\"it\"/><view class=\"it\"/></view>"
+		                   "<view class=\"ctr\"><view class=\"it\"/></view>"
+		                   "<view class=\"push\"><view class=\"it\"/><view class=\"it last\"/></view>"
+		                   "<view class=\"mid\"><view class=\"it\"/></view>"
+		                   "<view class=\"over\"><view class=\"it\"/><view class=\"it last\"/></view>"
+		                   "</view>" ), &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
+		hm_css_metrics_fake fake;
+		hm_css_layout_ctx ctx;
+		ctx.m_pMetrics = &fake;
+		const bool bLayout = hm_css_layout( &root, 375.0, 667.0, ctx );
+		hm_css_node* page = _at( &root, 0 );
+		hm_css_node* blk = page ? _at( page, 0 ) : NULL;
+		hm_css_node* nfw = page ? _at( page, 1 ) : NULL;
+		hm_css_node* btw = page ? _at( page, 2 ) : NULL;
+		hm_css_node* pct = page ? _at( page, 3 ) : NULL;
+		hm_css_node* em = page ? _at( page, 4 ) : NULL;
+		hm_css_node* shr = page ? _at( page, 5 ) : NULL;
+		hm_css_node* half = page ? _at( page, 6 ) : NULL;
+		hm_css_node* ctr = page ? _at( page, 7 ) : NULL;
+		hm_css_node* push = page ? _at( page, 8 ) : NULL;
+		hm_css_node* mid = page ? _at( page, 9 ) : NULL;
+		hm_css_node* over = page ? _at( page, 10 ) : NULL;
+		const bool bBlk = bLayout && blk && _box_is( blk, 0.0, 0.0, 250.0, 100.0 ) && _at( blk, 1 ) && _box_is( _at( blk, 1 ), 0.0, 50.0, 100.0, 50.0 )
+		                  && nfw && _box_is( nfw, 0.0, 100.0, 250.0, 150.0 ) && _at( nfw, 2 ) && _box_is( _at( nfw, 2 ), 0.0, 100.0, 100.0, 50.0 );
+		const bool bBtw = btw && _box_is( btw, 0.0, 250.0, 250.0, 50.0 ) && _at( btw, 1 ) && _box_is( _at( btw, 1 ), 150.0, 0.0, 100.0, 50.0 );
+		const bool bPct = pct && _box_is( pct, 0.0, 300.0, 250.0, 100.0 ) && _at( pct, 1 ) && _box_is( _at( pct, 1 ), 125.0, 0.0, 100.0, 50.0 )
+		                 && _at( pct, 2 ) && _box_is( _at( pct, 2 ), 0.0, 50.0, 100.0, 50.0 );
+		const bool bEm = em && _box_is( em, 0.0, 400.0, 250.0, 120.0 ) && _at( em, 1 ) && _box_is( _at( em, 1 ), 120.0, 0.0, 100.0, 50.0 )
+		                && _at( em, 2 ) && _box_is( _at( em, 2 ), 0.0, 70.0, 100.0, 50.0 );
+		const bool bShr = shr && _box_is( shr, 0.0, 520.0, 250.0, 50.0 ) && _at( shr, 0 ) && _box_is( _at( shr, 0 ), 0.0, 0.0, 120.0, 50.0 )
+		                  && _at( shr, 1 ) && _box_is( _at( shr, 1 ), 130.0, 0.0, 120.0, 50.0 );
+		const bool bHalf = half && _box_is( half, 0.0, 570.0, 336.0, 50.0 ) && _at( half, 1 ) && _box_is( _at( half, 1 ), 172.0, 0.0, 164.0, 50.0 );
+		const bool bCtr = ctr && _box_is( ctr, 0.0, 620.0, 375.0, 50.0 ) && _at( ctr, 0 ) && _box_is( _at( ctr, 0 ), 87.5, 0.0, 200.0, 50.0 );
+		const bool bPush = push && _at( push, 1 ) && _box_is( _at( push, 1 ), 150.0, 0.0, 100.0, 50.0 )
+		                   && mid && _at( mid, 0 ) && _box_is( _at( mid, 0 ), 75.0, 0.0, 100.0, 50.0 );
+		const bool bOver = over && _at( over, 1 ) && _box_is( _at( over, 1 ), 100.0, 0.0, 100.0, 50.0 );
+		if ( !( bLayout && bBlk && bBtw && bPct && bEm && bShr && bHalf && bCtr && bPush && bOver ) ) {
+			printf( "      gapcase: layout %d, children %d\n", (int)bLayout, page ? _count( page ) : 0 );
+			_print_box( "blk", blk ); _print_box( "nfw", nfw ); _print_box( "btw", btw ); _print_box( "pct", pct ); _print_box( "em", em ); _print_box( "shr", shr );
+			_print_box( "half", half ); _print_box( "ctr", ctr ); _print_box( "push", push ); _print_box( "mid", mid ); _print_box( "over", over );
+		}
+		CHECK( bBlk, "gapcase a block container ( no display: flex ) takes neither gap nor flex-wrap: the children stack as before" );
+		CHECK( bBtw, "gapcase justify-content: space-between with a gap: the gap first, the 40 left between the items" );
+		CHECK( bPct, "gapcase a percentage gap: of the container's definite axis ( 10% of 250 = 25 between the items ), 0 on the indefinite one ( the auto height )" );
+		CHECK( bEm, "gapcase an em gap is of the element's own font size ( 1em = 20 under font-size: 20px, declared after the gap )" );
+		CHECK( bShr, "gapcase the gap comes out before the items shrink ( 150 + 150 + 10 in 250: 120 each )" );
+		CHECK( bHalf, "gapcase lllclient's two columns, calc(50% - 4px) with gap: 8: exactly one line ( the epsilon keeps the sum from breaking it )" );
+		CHECK( bCtr, "gapcase a block container: auto left / right margins centre a definite-width child ( the base library's button, devtools )" );
+		CHECK( bPush, "gapcase a row: an auto main margin takes the line's free space ( justify-content has none left ), both margins centre the item" );
+		CHECK( bOver, "gapcase no free space on the line: the auto margin is 0 and the item overflows as before" );
+	}
 	// a box is never smaller than its own padding ( css: the content width
 	// cannot go below 0 ): width 0 with a 16px padding is 16px wide, on the
 	// main and on the cross axis
@@ -2369,6 +2558,7 @@ int wmain( int argc, wchar_t** argv ) {
 	const bool bTabPage = ( _tcsstr( szPage, _T( "tabtest" ) ) != NULL );
 	const bool bXformPage = ( _tcsstr( szPage, _T( "xformtest" ) ) != NULL );
 	const bool bFontPage = ( _tcsstr( szPage, _T( "fonttest" ) ) != NULL );
+	const bool bWrapPage = ( _tcsstr( szPage, _T( "wraptest" ) ) != NULL );
 	regression_listener listener;
 	hm_startup_param param( (HINSTANCE)::GetModuleHandle( NULL ), &listener, 144 );
 	hm_uiroot* pRoot = NULL;
@@ -2744,6 +2934,47 @@ int wmain( int argc, wchar_t** argv ) {
 		CHECK( bPx2 && nRoundTL == RED && nRoundBR == BLUE && nRoundCorner == WHITE,
 		       "imgpage a round aspectFill avatar shows the picture's middle ( red upper left, blue lower right ), the corner stays the page" );
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_imgtest.png" ) ), "imgpage page painted to wcmp_imgtest.png" );
+	} else if ( bWrapPage ) {
+		// ---- multi-line flex through the loader chain ( roadmap step 4, doc/WCMP.md 9.4 ): a photo grid of
+		// 200rpx cells under gap: 8 ( three to a line in the 336 content width, the second line a gap below,
+		// the container as tall as both ), lllclient's two calc(50% - 4px) columns, a tag cloud broken by its
+		// content ( six 40px tags to a line, the seventh wraps ), a wrap-reverse row ( the first line at the
+		// cross end, flex-start reading as end ), align-content: space-between over a 120px box; pixels read back
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		COLORREF clr = 0;
+		const bool bGrid = _qr( pRoot, _T( "grid3" ), 0, 20.0, 20.0, 336.0, 168.0 )
+		                   && _qr( pRoot, _T( "g3" ), 0, 20.0, 20.0, 100.0, 80.0 ) && _qr( pRoot, _T( "g3" ), 1, 128.0, 20.0, 100.0, 80.0 )
+		                   && _qr( pRoot, _T( "g3" ), 2, 236.0, 20.0, 100.0, 80.0 ) && _qr( pRoot, _T( "g3" ), 3, 20.0, 108.0, 100.0, 80.0 )
+		                   && _qr( pRoot, _T( "g3" ), 4, 128.0, 108.0, 100.0, 80.0 ) && _qr( pRoot, _T( "g3" ), 5, 236.0, 108.0, 100.0, 80.0 );
+		CHECK( bGrid, "wrappage the photo grid: three 200rpx cells to a line, 8 between them, the second line a gap below; the auto height is both lines plus the gap" );
+		const bool bCols = _qr( pRoot, _T( "grid2" ), 0, 20.0, 200.0, 336.0, 108.0 )
+		                   && _qr( pRoot, _T( "g2" ), 0, 20.0, 200.0, 164.0, 50.0 ) && _qr( pRoot, _T( "g2" ), 1, 192.0, 200.0, 164.0, 50.0 )
+		                   && _qr( pRoot, _T( "g2" ), 2, 20.0, 258.0, 164.0, 50.0 ) && _qr( pRoot, _T( "g2" ), 3, 192.0, 258.0, 164.0, 50.0 );
+		CHECK( bCols, "wrappage lllclient's two columns, calc(50% - 4px) with gap: 8: two to a line, exactly filling the width" );
+		const bool bTags = _qr( pRoot, _T( "tags" ), 0, 20.0, 320.0, 336.0, 54.0, 2 )
+		                   && _qr( pRoot, _T( "tag" ), 0, 20.0, 320.0, 40.0, 24.0, 2 ) && _qr( pRoot, _T( "tag" ), 5, 270.0, 320.0, 40.0, 24.0, 2 )
+		                   && _qr( pRoot, _T( "tag" ), 6, 20.0, 350.0, 40.0, 24.0, 2 ) && _qr( pRoot, _T( "tag" ), 7, 70.0, 350.0, 40.0, 24.0, 2 );
+		CHECK( bTags, "wrappage the tag cloud: content-sized tags, six to a line ( 40 + 10 each in 336 ), the seventh on the second line a row-gap below" );
+		const bool bRev = _qr( pRoot, _T( "rev" ), 0, 20.0, 386.0, 336.0, 100.0 )
+		                  && _qr( pRoot, _T( "rit" ), 0, 20.0, 446.0, 150.0, 40.0 ) && _qr( pRoot, _T( "rit" ), 1, 180.0, 446.0, 150.0, 40.0 )
+		                  && _qr( pRoot, _T( "rit" ), 2, 20.0, 391.0, 150.0, 40.0 );
+		CHECK( bRev, "wrappage wrap-reverse in a 100px row with align-items: flex-start: the first line 60 down ( at the end of its 45 ), the second 5 down" );
+		const bool bAc = _qr( pRoot, _T( "acbox" ), 0, 20.0, 498.0, 336.0, 120.0 )
+		                 && _qr( pRoot, _T( "ait" ), 0, 20.0, 498.0, 150.0, 40.0 ) && _qr( pRoot, _T( "ait" ), 1, 180.0, 498.0, 150.0, 40.0 )
+		                 && _qr( pRoot, _T( "ait" ), 2, 20.0, 578.0, 150.0, 40.0 );
+		CHECK( bAc, "wrappage align-content: space-between over a 120px box: the first line on the top, the second on the bottom" );
+		const bool bPx = bGrid && bCols && bTags && bRev && bAc
+		                 && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "g3" ), 0, 6, 6, clr ) && clr != RGB( 0xff, 0xff, 0xff )
+		                 && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "g2" ), 0, _px( 82 ), _px( 25 ), clr ) && clr == RGB( 0xff, 0x00, 0x00 )
+		                 && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "g2" ), 3, _px( 82 ), _px( 25 ), clr ) && clr == RGB( 0xff, 0xff, 0x00 )
+		                 && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "tag" ), 0, 3, _px( 12 ), clr ) && clr == RGB( 0xee, 0xee, 0xee )
+		                 && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "rit" ), 0, _px( 75 ), _px( 20 ), clr ) && clr == RGB( 0xff, 0x00, 0x00 )
+		                 && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "rit" ), 2, _px( 75 ), _px( 20 ), clr ) && clr == RGB( 0x00, 0x00, 0xff )
+		                 && _pixel_of( hWnd, pKeelObjRoot, pRoot, _T( "ait" ), 2, _px( 75 ), _px( 20 ), clr ) && clr == RGB( 0x99, 0x99, 0x99 );
+		if ( !bPx )
+			printf( "      wrappage pixels: last %06x\n", (unsigned int)clr );
+		CHECK( bPx, "wrappage the boxes are painted where they were laid out: a picture in the grid's first cell, red / yellow in the columns, the tag's grey padding, the reversed row's red and blue, the grey line at the box's end" );
+		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_wraptest.png" ) ), "wrappage page painted to wcmp_wraptest.png" );
 	} else if ( bMinePage ) {
 		// ---- lllclient's mine page ( roadmap step 3 ) through the loader chain: the user card with a 1rpx
 		// border and a gradient avatar ring, the menu lists with hairlines between their items and none under
@@ -2870,10 +3101,15 @@ int wmain( int argc, wchar_t** argv ) {
 		}
 		// ---- <button> through hm_wmp_button: the look, the pressed look ( the
 		// default darkening - nobody styled hover-class ), the disabled look ----
+		// a 200px button in the page's column: the base library's margin-left /
+		// margin-right: auto centres it in the line's cross space ( css: a block
+		// box with auto margins; measured in the devtools - a 200px button in a
+		// 300px view sits at x 50 )
+		const double dBtnX = ( W - 200.0 ) / 2.0;
 		CHECK( hm_wcmp_query_rect( pRoot, _T( "btn" ), 0, &rc )
-		       && abs( (int)( rc.left - _px( 20 ) ) ) <= 1 && abs( (int)( rc.top - _px( 20 ) ) ) <= 1
-		       && abs( (int)( rc.right - _px( 220 ) ) ) <= 1 && abs( (int)( rc.bottom - _px( 70 ) ) ) <= 1,
-		       "wcmpbtncase button rect == its css box" );
+		       && abs( (int)( rc.left - _px( dBtnX ) ) ) <= 1 && abs( (int)( rc.top - _px( 20 ) ) ) <= 1
+		       && abs( (int)( rc.right - _px( dBtnX + 200.0 ) ) ) <= 1 && abs( (int)( rc.bottom - _px( 70 ) ) ) <= 1,
+		       "wcmpbtncase button rect: 200px, centred by its auto margins ( the base library's button rule ), top 20" );
 		COLORREF clr = 0;
 		POINT ptBg = { rc.left + 6, rc.top + 6 };   // inside the padding: background only
 		POINT ptMid = { ( rc.left + rc.right ) / 2, ( rc.top + rc.bottom ) / 2 };
@@ -2912,9 +3148,9 @@ int wmain( int argc, wchar_t** argv ) {
 		_pixel_at( hWnd, pKeelObjRoot, rcDis.left + 6, rcDis.top + 6, clr );
 		printf( "      disabled pixel: %06x ( want f7f7f7 )\n", (unsigned int)clr );
 		CHECK( hm_wcmp_query_rect( pRoot, _T( "btn2" ), 0, &rcDis )
-		       && abs( (int)( rcDis.left - _px( 20 ) ) ) <= 1 && abs( (int)( rcDis.top - _px( 70 ) ) ) <= 1
+		       && abs( (int)( rcDis.left - _px( dBtnX ) ) ) <= 1 && abs( (int)( rcDis.top - _px( 70 ) ) ) <= 1
 		       && _pixel_at( hWnd, pKeelObjRoot, rcDis.left + 6, rcDis.top + 6, clr ) && clr == RGB( 0xf7, 0xf7, 0xf7 ),
-		       "wcmpbtncase disabled button shows the disabled look" );
+		       "wcmpbtncase disabled button shows the disabled look ( centred like the first one )" );
 		POINT ptDis = { ( rcDis.left + rcDis.right ) / 2, ( rcDis.top + rcDis.bottom ) / 2 };
 		::SendMessage( hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM( ptDis.x, ptDis.y ) );
 		::SendMessage( hWnd, WM_LBUTTONUP, 0, MAKELPARAM( ptDis.x, ptDis.y ) );
