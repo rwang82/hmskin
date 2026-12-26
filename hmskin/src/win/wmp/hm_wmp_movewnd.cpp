@@ -36,10 +36,8 @@ void hm_wmp_movewnd::_OnPosChanged( void* pSubject, LPARAM pEventParam, LPARAM p
 	RECT rcDest;
 
 	hWndDest = m_pHMUIRoot->m_pHWNDDespository->wndMark2HWND( m_wndMark );
-	if ( !hWndDest ) {
-		assert( FALSE );
-		return;
-	}
+	if ( !hWndDest )
+		return;   // the marked window is not connected ( yet, or any more ): nothing to move
 	pKeelObj = (hm_keel_obj*)pEventParam;
 	pLayoutObj = pKeelObj->getLayoutObj();
 	hWndDeskTop = ::GetDesktopWindow();

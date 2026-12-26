@@ -151,7 +151,7 @@ static hm_css_text_size _MeasureText( const hm_css_node* pNode, const hm_css_lay
 		return ctx.m_pMetrics->Measure( pNode->m_strText.c_str(), pNode->m_style.m_dFontSize,
 		                                 pNode->m_style.m_nFontWeight, dblMaxW,
 		                                 hm_css_resolve_font_family( pNode->m_style.m_strFontFamily ) );
-	hm_css_text_size empty;
+	hm_css_text_size empty = { 0.0, 0.0 };   // no metrics ( the pure tests ): nothing measured
 	return empty;
 }
 
@@ -662,7 +662,7 @@ hm_css_metrics_gdiplus::~hm_css_metrics_gdiplus() {
 }
 
 hm_css_text_size hm_css_metrics_gdiplus::Measure( const TCHAR* szText, double dblFontPx, int nWeight, double dblMaxW, const TCHAR* szFace ) {
-	hm_css_text_size r;
+	hm_css_text_size r = { 0.0, 0.0 };
 	if ( !szText || !m_pImpl )
 		return r;
 	_GdiMetrics* pImpl = ( _GdiMetrics* )m_pImpl;

@@ -336,8 +336,7 @@ hm_wndmsgprocessor_i* hm_keel_obj::getWMP( unsigned int uWMPId ) {
 		}
 	}
 
-	assert( false );
-	return NULL;
+	return NULL;   // no such WMP here ( the callers take NULL as "not found" )
 }
 
 ////

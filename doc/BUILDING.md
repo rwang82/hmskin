@@ -67,3 +67,9 @@ assertions ( lifecycle, DPI math, contracts, scroll, msgout ). Exit
 code = number of failed cases; output lands in `regression.log`. Unlike
 `tools/smoke_test.py` / `e2e_test.py` ( which drive the GUI demo and need
 an interactive desktop session ), this gate runs anywhere - even over ssh.
+It builds Release: asserts are compiled out and a release that only
+"happened not to crash" passes. `tools\run_regression_debug.cmd` is the
+same gate with both regression exes built in Debug and every path run
+( the JSON gate + the sixteen page-skin paths ): run it after changes to
+lifetimes - releases / destroys, observers, posted messages. Output lands
+in `regression_debug.log`; exit code as above.

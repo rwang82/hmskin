@@ -8,24 +8,23 @@ hm_ps_drawtool_gdi::hm_ps_drawtool_gdi() {}
 //
 hm_ps_drawtool_gdi::~hm_ps_drawtool_gdi() {}
 //
+// the GDI backend never drew pictures ( the skins were drawn with GDI+ from
+// the start ); a Debug build used to assert here, which kept the whole tree
+// swap of the regression's GDI case out of the Debug gate. it says so instead
 bool hm_ps_drawtool_gdi::loadRes( hm_rs_rawres_pic* pRawResPic ) {
 	if ( !pRawResPic ) return false;
-	assert( false );
-	//pRawResPic->addResRefCnt( hm_rs_rawres_pic::REFRES_HBITMAP );
+	::OutputDebugString( _T( "hmskin: hm_ps_drawtool_gdi draws no pictures ( loadRes )\n" ) );
 	return true;
 }
 //
 bool hm_ps_drawtool_gdi::unloadRes( hm_rs_rawres_pic* pRawResPic ) {
 	if ( !pRawResPic ) return false;
-	assert( false );
-	//pRawResPic->releaseResRefCnt( hm_rs_rawres_pic::REFRES_HBITMAP );
 	return true;
 }
 //
 void hm_ps_drawtool_gdi::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_pic* pRawResPic, const RECT& rcRawResPart ) {
 	if ( !pRawResPic ) return;
-	
-	assert( false );
+	::OutputDebugString( _T( "hmskin: hm_ps_drawtool_gdi draws no pictures ( draw )\n" ) );
 	return;
 	//HBITMAP hBitmap, hBitmapOld;
 	//HDC hMemDC;

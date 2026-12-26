@@ -59,4 +59,7 @@ HMSkinRegressionWcmp\{Platform}\{Configuration}\  HMSkinRegressionWcmp.exe + wcm
 HMSkinRegression 控制台项目并运行无头引擎断言（生命周期/DPI 数学/契约/滚动/消息列表）。
 退出码 = 失败用例数；输出落 `regression.log`。与 `tools/smoke_test.py` /
 `e2e_test.py`（驱动 GUI demo、必须交互桌面会话）不同，这道门禁随处可跑——
-ssh 直连也行。
+ssh 直连也行。它建的是 Release：断言被编掉，「释放后碰巧没崩」也能过。
+`tools\run_regression_debug.cmd` 是同一道门禁的 Debug 版——两个回归 exe 都建成 Debug、
+每条路径都跑（JSON 门禁 + 页面皮肤十六条）：改了生命周期相关的代码（释放 / 销毁、
+观察者、投递消息）之后跑它。输出落 `regression_debug.log`；退出码同上。
