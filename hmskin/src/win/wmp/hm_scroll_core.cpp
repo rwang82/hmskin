@@ -63,6 +63,9 @@ void hm_scroll_core::syncBar( hm_wmp_scrollbar* pBar, hm_keel_obj* pKeelObjBar )
 	if ( !pBar )
 		return;
 	// value range == the pixel overflow; value unit == 1 scaled px.
+	int nMinOld = 0, nMaxOld = 0;
+	pBar->getValRange( nMinOld, nMaxOld );
+	bool bHadRange = ( nMaxOld > nMinOld );
 	pBar->setValRange( 0, getMaxTop() );
 	pBar->setCurValue( m_nTop );
 
@@ -88,4 +91,10 @@ void hm_scroll_core::syncBar( hm_wmp_scrollbar* pBar, hm_keel_obj* pKeelObjBar )
 		}
 	}
 	pBar->setTrackThumbLen( (unsigned int)nThumbLen );
+
+	// the empty-range bar draws no thumb: repaint when the range appears or
+	// disappears, even if the value itself did not move ( a fixed thumb
+	// would otherwise stay hidden until the next unrelated paint ).
+	if ( bHadRange != ( getMaxTop() > 0 ) )
+		pBar->drawSelf();
 }

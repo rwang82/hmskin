@@ -52,7 +52,7 @@
 │  │ hm_event_defs.h（17 个事件,全部 observer 总线 id,p1/p2 逐条注释）                        │   │
 │  │ hmskin_event_listener_base（宿主事件监听面）                       │   │
 │  └────────────────────────────────────────────────────────────────────┘   │
-│  公共 API: hmskin.h 32 函数正门（宿主只说 manifest id,不碰引擎内部）      │
+│  公共 API: hmskin.h 34 函数正门（宿主只说 manifest id,不碰引擎内部）      │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -238,6 +238,8 @@ drawtrigger 收同一条 WM_SIZE: 扩内存画布 + InvalidateRect( NULL )——
 贴底则 scrollTo(maxTop),否则保位 = 免打扰)、`scrollTo()->moved`、`syncBar(bar, barKeelObj)`
 (范围 = 溢出像素、值 = top、滑块定长或视口/内容比例下限 MinThumb)。宿主 WMP 自己订阅输入并
 转调 `scrollTo`;bar 的 TRACKTHUMB_MOVED 按值转发(HETMPARAM 堆分配即删,不得缓存)。
+值域为 0（内容未超出视口）时 bar **不画滑块、不响应悬停/拖动**——空轨道即「无可滚动」；
+`syncBar` 在值域跨 0 变化时主动重绘，滑块不会残影（否则固定 48px 滑块看着能拖、实际只能报 0）。
 
 **hm_wmp_scrollview**——静态子树滚动(整棵 manifest 子树平移),非 keelobj 子类:
 
@@ -416,7 +418,7 @@ virtual void Update( void* pSubject, UINT idEvent, LPARAM p1, LPARAM p2, BOOL* p
 - RegEvts 数值 = hm_event_defs 的 (HM_EVENT_BEGIN+N) 值（如 6=DRAWSELF, 11=KEELOBJ_POSCHANGED）
 - 几何键一律素名（`AvatarLen`/`WheelStep`…）,整份 manifest 都是 96 基准,由 loader 咽喉点缩放
 
-## 6. 公共 API 正门（hmskin.h,32 函数）
+## 6. 公共 API 正门（hmskin.h,34 函数）
 
 ```
 会话:     hm_lib_startup / hm_lib_shutdown / hm_wndpropid_connect / disconnect
@@ -425,7 +427,7 @@ virtual void Update( void* pSubject, UINT idEvent, LPARAM p1, LPARAM p2, BOOL* p
 控件操纵: hm_keelobj_set_visible / set_clip_children
 文字:     hm_wmp_set_text / set_text_at / get_text
 消息列表: hm_msgout_append_text / append_item(宿主条目类) / append_image(路径|HBITMAP)
-          / hm_msgout_clear / hm_msgout_get_scroll_top
+          / hm_msgout_clear / hm_msgout_get_scroll_top / hm_msgout_set_scroll_top
 渲染:     hm_set_drawtool_all / hm_lib_warm_render(首绘预热) / hm_layout_scale(转发)
 页面皮肤: hm_page_set_data / set_data_at(后台页) / hm_page_show(程序的页: 按需建、常驻、切到前台)
           / hm_page_input_text / input_confirm / hm_page_set_device / hm_page_set_tab_bar_data

@@ -93,6 +93,10 @@ public:
 	void clear();
 	unsigned int getCount() const { return (unsigned int)m_containerItems.size(); }
 	int getScrollTop() const { return m_core.getTop(); }
+	// host-driven scroll position ( restores a saved position, jumps to the
+	// top after a refill ). returns false when the top is out of range or
+	// the list is already there.
+	bool setScrollTop( int nTop );
 
 	// interface of hm_wndmsgprocessor_i
 public:

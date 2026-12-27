@@ -366,6 +366,13 @@ void hm_wmp_msgout::_ensureWiring() {
 	m_bWired = true;
 }
 
+bool hm_wmp_msgout::setScrollTop( int nTop ) {
+	if ( !m_core.scrollTo( nTop ) )
+		return false;
+	_scrollApplied( true );
+	return true;
+}
+
 void hm_wmp_msgout::_scrollApplied( bool bRepaintBar ) {
 	if ( m_bWired && m_pWMPBar ) {
 		m_pWMPBar->setCurValue( m_core.getTop() );

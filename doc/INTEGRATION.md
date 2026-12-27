@@ -3,7 +3,7 @@
 [中文](INTEGRATION.zh-CN.md) | **English**
 
 hmskin is a Win32 skinning library: **hooks existing windows + GDI/GDI+
-bitmap self-drawing + a declarative skin** - a JSON manifest, or a WeChat
+bitmap self-drawing + a declarative skin** - a JSON manifest, or a WXML/WXSS
 mini-program project read as written ( section 9 ).
 This guide targets C++ integrators: minimal hookup, manifest syntax, the
 control (WMP) catalog, the event table, page skins and known pitfalls.
@@ -11,6 +11,10 @@ Living examples: the whole `demo/` application ( JSON skin ) and `demo_wcmp/`
 ( a page skin ) are runnable integration samples.
 
 ---
+
+> *Trademark note*: WeChat is a trademark of Tencent Holdings Ltd. This project is
+> independent and is not affiliated with or endorsed by Tencent. WXML / WXSS
+> are used as format names only.
 
 ## 1. Minimal hookup ( five steps )
 
@@ -64,7 +68,7 @@ manifest + the skin bitmap directory sit next to the exe.
 | Window binding | `hm_wndpropid_connect` / `hm_wndpropid_disconnect` |
 | keelobj control | `hm_get_keelobj` ( advanced-face pointer ) / `hm_keelobj_set_visible` / `hm_keelobj_set_clip_children` / `hm_keelobj_get_layout_rect` / `hm_keelobj_dump_tree` ( JSON tree dump, agent/debug ) |
 | Text | `hm_wmp_set_text` / `hm_wmp_set_text_at` ( multi-text targeting ) / `hm_wmp_get_text` ( two-call read ) |
-| Message list | `hm_msgout_append_text` / `hm_msgout_append_item` ( host item class deriving `hm_msgout_item_i`, the list owns it ) / `hm_msgout_append_image` ( file path or HBITMAP ) / `hm_msgout_clear` / `hm_msgout_get_scroll_top` |
+| Message list | `hm_msgout_append_text` / `hm_msgout_append_item` ( host item class deriving `hm_msgout_item_i`, the list owns it ) / `hm_msgout_append_image` ( file path or HBITMAP ) / `hm_msgout_clear` / `hm_msgout_get_scroll_top` / `hm_msgout_set_scroll_top` |
 | Rendering | `hm_set_drawtool_all` ( `HM_DRAWTOL_GDI/GDIPLUS/D2D` backend swap for every WMP ) / `hm_lib_warm_render` ( offscreen first-render warm-up between connect and ShowWindow - kills the startup flash ) / `hm_layout_scale`, `hm_layout_scale_px` ( 96-baseline conversion ) |
 | Menus | `hm_lib_enable_trackpopupmenu_hook` / `hm_lib_popupmenu_show` |
 | Page skins ( section 9 ) | `hm_page_set_data` / `hm_page_set_data_at` / `hm_page_show` / `hm_page_set_tab_bar_data` / `hm_page_set_device` / `hm_page_set_formatter` / `hm_page_input_text` / `hm_page_input_confirm` / `hm_wcmp_query_rect` / `hm_wcmp_query_node` |
@@ -137,7 +141,7 @@ rects; fixed ).
 | `hm_wmp_tabheader` | tab strip | `left/right` arrow cycling ( wrap ); sprite tri-state + SEL |
 | `hm_wmp_scrollbar` | scrollbar | `setValRange/setCurValue/setTrackThumbLen/setStartThumbLen/setEndThumbLen`; wheel auto-steps while hovering the parent container; hit-test synced to the value on press |
 | `hm_wmp_scrollview` | static subtree scroller | translates a manifest-declared content subtree inside a ClipChildren viewport; `ScrollViewCfg` ( bar / content ids, `FixedThumbLen`, `WheelStep`…, all 96-baseline px ); vertical state in the shared `hm_scroll_core` |
-| `hm_wmp_msgout` | chat message list ( MsgOutEditor v1b ) | self-owns scrolling on the viewport keelobj ( `hm_scroll_core` embed, drives the bar directly, no content keelobj ); items plug in through `hm_msgout_item_i` ( text + GDI+ image built in, `hm_msgout_append_item` / `append_image` ); peer/self/system rows with bubbles hugging the content and avatar blocks; stick-to-bottom / do-not-disturb; inertial wheel; drag-select + Ctrl+A / Ctrl+C ( `HMSKIN_EVENT_MSGOUT_COPY` ); `hm_msgout_append_text` / `clear` / `get_scroll_top` |
+| `hm_wmp_msgout` | chat message list ( MsgOutEditor v1b ) | self-owns scrolling on the viewport keelobj ( `hm_scroll_core` embed, drives the bar directly, no content keelobj ); items plug in through `hm_msgout_item_i` ( text + GDI+ image built in, `hm_msgout_append_item` / `append_image` ); peer/self/system rows with bubbles hugging the content and avatar blocks; stick-to-bottom / do-not-disturb; inertial wheel; drag-select + Ctrl+A / Ctrl+C ( `HMSKIN_EVENT_MSGOUT_COPY` ); `hm_msgout_append_text` / `clear` / `get_scroll_top` / `set_scroll_top` |
 | `hm_wmp_rootmenu` | skin menu bar | labels read straight from the HMENU ( GetMenuItemInfo ) |
 | `hm_wmp_popupmenu` | skin popup menu | `HMWM_BINDMENU` binds an HMENU; self-sizing, self-drawn items; work-area edge flip, keyboard navigation (arrows/Enter/Esc), disabled items and hairline separators ( native parity ); label font/colors configurable via MenuCfg `FontId` / `TextColor` / `TextColorDisabled` / `SeparatorColor` |
 | `hm_wmp_button_nca`/`bkgnd_nca`/`drawtrigger_nca` | the non-client trio | title-bar buttons / borders; NC tracking uses `TME_LEAVE\|TME_NONCLIENT` |
@@ -347,7 +351,7 @@ Rules learned the hard way:
 
 ---
 
-## 9. Page skins ( a WeChat mini-program project as the skin )
+## 9. Page skins ( a mini-program project as the skin )
 
 The second skin source. The manifest handed to `hm_lib_startup` may be a
 mini program's `app.json` instead of a JSON skin: the engine then reads the
@@ -355,7 +359,7 @@ pages' `.wxml` / `.wxss` / `.json` and their components **as written** - no
 code generation - and the five steps of section 1 stay the same ( listener,
 startup, connect, events, shutdown ). What changes is the vocabulary:
 
-| WeChat | Host side |
+| Mini-program | Host side |
 | --- | --- |
 | `app.json` ( pages, tabBar, window, style ) | the manifest: `hm_lib_startup( &param, L"wcmp\\app.json", &pRoot )`; `pages[0]` is the entry page |
 | `Page( { data } )` / `this.setData( {...} )` | `hm_page_set_data( pRoot, json )` - merged the setData way, the page re-renders from a posted message ( safe inside an event handler ) |
@@ -386,7 +390,7 @@ void onHKSkinEvent( unsigned int uEvent, void* p1, void* ) {
 
 What the engine does not do ( the host's policy ): the page stack
 ( `navigateTo` / `navigateBack` ), page lifecycles, `app.js`. Layout is a flex
-subset of what the pages use; the known gaps and the measured WeChat
+subset of what the pages use; the known gaps and the measured mini-program
 behaviours behind every rule are in `doc/WCMP.md` ( sections 9 and 10 for the
 roadmap and the program ).
 

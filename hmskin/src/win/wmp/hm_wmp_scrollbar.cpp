@@ -408,6 +408,12 @@ bool hm_wmp_scrollbar::_getTrackThumbRefRect( const RECT& rcKeelObj, RECT& rcTra
 hm_wmp_scrollbar::ENUMCURSORPOS hm_wmp_scrollbar::_getCursorPos( const RECT& rcKeelObj, const POINT& curPos ) {
 	RECT rcDest;
 	RECT rcTrackThumbRefRect;
+
+	// no overflow: the bar has nothing to scroll. no thumb, no hover, no
+	// drag - a 48px thumb parked on an empty track invited a drag that
+	// could only ever report 0 ( the 2026-12-28 report ).
+	if ( m_nValMax <= m_nValMin )
+		return ECP_BKGND;
 	
 	// check start thumb
 	if ( m_pPosDecoderStartThumb ) {
@@ -654,6 +660,11 @@ void scrollbar_state_nondragtrackthumb::_OnLButtonDown( hm_wmp_scrollbar* pScrol
 	hm_layout_obj* pLayoutObj = NULL;
 	HDC hDC;
 	hm_wmp_scrollbar::ENUMCURSORPOS eCursorPos;
+
+	// empty range: nothing to scroll - do not capture the mouse or arm a
+	// drag that can never move.
+	if ( pScrollBarCtx->m_nValMax <= pScrollBarCtx->m_nValMin )
+		return;
 	
 	// get rcKeelObj.
 	pLayoutObj = pKeelObj->getLayoutObj();
@@ -889,7 +900,10 @@ void scrollbar_state_nondragtrackthumb::_doDrawSkinRaw( hm_wmp_scrollbar* pScrol
 	// update current value to trackthumb positon.
 	pScrollBarCtx->_updateCurVal2TrackThumbPos( rcCanvas );
 
-	if ( pScrollBarCtx->m_pPosDecoderTrackThumb ) {
+	// an empty range draws the track and arrows but no thumb: the missing
+	// thumb is the "nothing to scroll" signal ( no dead 48px handle ).
+	if ( pScrollBarCtx->m_pPosDecoderTrackThumb
+	     && ( pScrollBarCtx->m_nValMax > pScrollBarCtx->m_nValMin ) ) {
 		//
 		if ( pScrollBarCtx->m_uMouseStatusFlags & SCRBAR_FLAG_TRACKTHUMB_LBTNDOWN )
 			idDistrict = hm_wmp_scrollbar::EDISTRICTID_THUMB_TRACK_PRE;
@@ -1130,7 +1144,10 @@ void scrollbar_state_dragtrackthumb::_doDrawSkinRaw( hm_wmp_scrollbar* pScrollBa
 	// calc track thumb position.
 	//pScrollBarCtx->_updateCurVal2TrackThumbPos( rcCanvas ); // no need in this state.
 
-	if ( pScrollBarCtx->m_pPosDecoderTrackThumb ) {
+	// an empty range draws the track and arrows but no thumb: the missing
+	// thumb is the "nothing to scroll" signal ( no dead 48px handle ).
+	if ( pScrollBarCtx->m_pPosDecoderTrackThumb
+	     && ( pScrollBarCtx->m_nValMax > pScrollBarCtx->m_nValMin ) ) {
 
 		//
 		if ( pScrollBarCtx->m_uMouseStatusFlags & SCRBAR_FLAG_TRACKTHUMB_LBTNDOWN )

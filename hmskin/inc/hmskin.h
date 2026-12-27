@@ -109,7 +109,7 @@ HMLIB_API bool hm_wcmp_query_node( hm_uiroot* pHMUIRoot, const TCHAR* szClass, i
 HMLIB_API bool hm_page_set_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
 //////////////////////////////////////////////////////////////////////////
 // page skins, section 10 ( doc/WCMP.md ): the program's pages. a page is built
-// the first time it is shown and stays alive - WeChat's tab pages do - so
+// the first time it is shown and stays alive - mini-program tab pages do - so
 // showing it again only brings it to the front: its data, its scroll and its
 // focus are as they were. the page in front goes behind it ( its focus ends:
 // the blur reaches the host at once ). the host decides what to show when:
@@ -130,13 +130,13 @@ HMLIB_API bool hm_page_set_data_at( hm_uiroot* pHMUIRoot, const TCHAR* szPagePat
 // page skins, step 3-4: what the user typed into the focused <input> ( the
 // host collects the text its own way - HMSKIN_EVENT_PAGE_INPUT tells it
 // where the input is ). the engine shows the text ( never past maxlength )
-// and reports it the WeChat way: hm_page_input_text fires the input's
+// and reports it the platform way: hm_page_input_text fires the input's
 // bindinput, hm_page_input_confirm its bindconfirm. false = none is focused.
 HMLIB_API bool hm_page_input_text( hm_uiroot* pHMUIRoot, const TCHAR* szValue );
 HMLIB_API bool hm_page_input_confirm( hm_uiroot* pHMUIRoot, const TCHAR* szValue );
 //////////////////////////////////////////////////////////////////////////
 // page skins, step 4: the device the page believes it runs on ( doc/WCMP.md
-// 8 ). szJson = a JSON OBJECT with WeChat's field names ( wx.getWindowInfo /
+// 8 ). szJson = a JSON OBJECT with the platform's field names ( wx.getWindowInfo /
 // getDeviceInfo / getMenuButtonBoundingClientRect ), logical px; every field
 // optional ( a missing one keeps its default ), the whole profile replaces
 // the previous one, NULL or "" = the desktop default. the devtools' iPhone
@@ -152,7 +152,7 @@ HMLIB_API bool hm_page_input_confirm( hm_uiroot* pHMUIRoot, const TCHAR* szValue
 //     "menuButton":     { "width": 87, "left": 296, "top": 51, "right": 383, "bottom": 83 }
 //   }
 // a phone's platform ( ios / android / devtools / ohos ) gives the page
-// WeChat's capsule room and its safe areas ( the capsule itself is never
+// the platform's capsule room and its safe areas ( the capsule itself is never
 // drawn ), and is the page's viewport while the page has no window; the
 // render is posted - at once while no window is connected ( doc/WCMP.md
 // 8.1, 8.3 ). false = not a JSON object.
@@ -162,7 +162,7 @@ HMLIB_API bool hm_page_set_device( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
 // tab page carries ( app.json tabBar.custom lists the page: the engine
 // instantiates custom-tab-bar/index at the end of the page itself ). szJson =
 // a JSON OBJECT merged the setData way into that component's data - what
-// WeChat's this.getTabBar().setData( {...} ) does in a tab page's onShow; its
+// the platform's this.getTabBar().setData( {...} ) does in a tab page's onShow; its
 // keys are the component's own ( whatever its markup binds against ). the
 // north-star program's bar takes one field, the highlighted item's place in
 // the bar's own numbering ( 0 parking, 1 market, 3 community, 4 mine; the
@@ -252,6 +252,9 @@ HMLIB_API bool hm_msgout_clear( hm_uiroot* pHMUIRoot, unsigned int uKeelObjId, u
 HMLIB_API bool hm_msgout_append_item( hm_uiroot* pHMUIRoot, unsigned int uKeelObjId, unsigned int uWMPId, hm_msgout_item_i* pItem, int eSender );
 HMLIB_API bool hm_msgout_append_image( hm_uiroot* pHMUIRoot, unsigned int uKeelObjId, unsigned int uWMPId, int eSender, const TCHAR* szImagePath, HBITMAP hBmp );
 HMLIB_API bool hm_msgout_get_scroll_top( hm_uiroot* pHMUIRoot, unsigned int uKeelObjId, unsigned int uWMPId, int* pnTop );
+// set the scroll position ( clamped to the content; false when out of range
+// or already there ) - a refill that should open at the top uses this.
+HMLIB_API bool hm_msgout_set_scroll_top( hm_uiroot* pHMUIRoot, unsigned int uKeelObjId, unsigned int uWMPId, int nTop );
 //////////////////////////////////////////////////////////////////////////
 
 

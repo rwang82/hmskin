@@ -901,6 +901,15 @@ HMLIB_API bool hm_msgout_get_scroll_top( hm_uiroot* pHMUIRoot, unsigned int uKee
 	return true;
 }
 
+HMLIB_API bool hm_msgout_set_scroll_top( hm_uiroot* pHMUIRoot, unsigned int uKeelObjId, unsigned int uWMPId, int nTop ) {
+	if ( !pHMUIRoot )
+		return false;
+	hm_wmp_msgout* pWMPMsgOut = _get_wmp_msgout( pHMUIRoot, uKeelObjId, uWMPId );
+	if ( !pWMPMsgOut )
+		return false;
+	return pWMPMsgOut->setScrollTop( nTop );
+}
+
 HMLIB_API bool hm_msgout_clear( hm_uiroot* pHMUIRoot, unsigned int uKeelObjId, unsigned int uWMPId ) {
 	if ( !pHMUIRoot )
 		return false;

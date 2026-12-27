@@ -3,11 +3,14 @@
 **中文** | [English](INTEGRATION.md)
 
 hmskin 是 Win32 换肤库：**hook 已有窗口 + GDI/GDI+ 位图自绘 + 声明式皮肤**——一份 JSON manifest，
-或一个原样读取的微信小程序工程（§9）。
+或一个原样读取的小程序工程（WXML / WXSS）（§9）。
 本文面向 C++ 集成者，覆盖最小接入、manifest 语法、控件（WMP）清单、事件表、页面皮肤与已知坑。
 活例子：`demo/` 整个演示程序（JSON 皮肤）和 `demo_wcmp/`（页面皮肤）都是可运行的集成样例。
 
 ---
+
+> **商标说明**：微信是腾讯公司的商标。本项目为独立项目，与腾讯无关联，未获其背书。
+> 文中的 WXML / WXSS 仅指格式名称。
 
 ## 1. 最小接入（五步）
 
@@ -55,7 +58,7 @@ hm_lib_shutdown( pRoot );
 | 窗口绑定 | `hm_wndpropid_connect` / `hm_wndpropid_disconnect` |
 | keelobj 控制 | `hm_get_keelobj`（取高级面指针）/ `hm_keelobj_set_visible` / `hm_keelobj_set_clip_children` / `hm_keelobj_get_layout_rect` / `hm_keelobj_dump_tree`（JSON 树转储，agent/调试） |
 | 文字 | `hm_wmp_set_text` / `hm_wmp_set_text_at`（多文字定位）/ `hm_wmp_get_text`（两段式读） |
-| 消息列表 | `hm_msgout_append_text` / `hm_msgout_append_item`（宿主条目类继承 `hm_msgout_item_i`，列表接管所有权）/ `hm_msgout_append_image`（文件路径或 HBITMAP）/ `hm_msgout_clear` / `hm_msgout_get_scroll_top` |
+| 消息列表 | `hm_msgout_append_text` / `hm_msgout_append_item`（宿主条目类继承 `hm_msgout_item_i`，列表接管所有权）/ `hm_msgout_append_image`（文件路径或 HBITMAP）/ `hm_msgout_clear` / `hm_msgout_get_scroll_top` / `hm_msgout_set_scroll_top` |
 | 渲染 | `hm_set_drawtool_all`（`HM_DRAWTOL_GDI/GDIPLUS/D2D` 全量换后端）/ `hm_lib_warm_render`（connect 与 ShowWindow 之间的离屏首绘预热，消启动白闪）/ `hm_layout_scale`、`hm_layout_scale_px`（96 基准换算） |
 | 菜单 | `hm_lib_enable_trackpopupmenu_hook` / `hm_lib_popupmenu_show` |
 | 页面皮肤（§9） | `hm_page_set_data` / `hm_page_set_data_at` / `hm_page_show` / `hm_page_set_tab_bar_data` / `hm_page_set_device` / `hm_page_set_formatter` / `hm_page_input_text` / `hm_page_input_confirm` / `hm_wcmp_query_rect` / `hm_wcmp_query_node` |
@@ -119,7 +122,7 @@ KeelObj          [{idKeelObj, WndMsgSource, ParentKeelObjId, LayoutObj{CSId, Lay
 | `hm_wmp_tabheader` | Tab 条 | `←/→` 键循环切换（wrap）；雪碧图三态+SEL |
 | `hm_wmp_scrollbar` | 滚动条 | `setValRange/setCurValue/setTrackThumbLen/setStartThumbLen/setEndThumbLen`；滚轮悬停父容器内自动步进；按下时按当前值同步命中判定 |
 | `hm_wmp_scrollview` | 静态子树滚动 | 在 ClipChildren 视口内平移整棵 manifest 内容子树；`ScrollViewCfg`（bar/content id、`FixedThumbLen`、`WheelStep`…，几何键均为 96 基准素名）；纵向状态在共享的 `hm_scroll_core` |
-| `hm_wmp_msgout` | 聊天消息列表（ MsgOutEditor v1b ） | 在视口 keelobj 上**自持滚动**（内嵌 `hm_scroll_core`，直接驱动 bar，无内容 keelobj）；条目经 `hm_msgout_item_i` 接入（内置 text + GDI+ image，`hm_msgout_append_item` / `append_image`）；对方/自己/系统三态行，气泡贴内容、头像色块；贴底/免打扰；惯性滚轮；拖选 + Ctrl+A / Ctrl+C（`HMSKIN_EVENT_MSGOUT_COPY`）；`hm_msgout_append_text` / `clear` / `get_scroll_top` |
+| `hm_wmp_msgout` | 聊天消息列表（ MsgOutEditor v1b ） | 在视口 keelobj 上**自持滚动**（内嵌 `hm_scroll_core`，直接驱动 bar，无内容 keelobj）；条目经 `hm_msgout_item_i` 接入（内置 text + GDI+ image，`hm_msgout_append_item` / `append_image`）；对方/自己/系统三态行，气泡贴内容、头像色块；贴底/免打扰；惯性滚轮；拖选 + Ctrl+A / Ctrl+C（`HMSKIN_EVENT_MSGOUT_COPY`）；`hm_msgout_append_text` / `clear` / `get_scroll_top` / `set_scroll_top` |
 | `hm_wmp_rootmenu` | 皮肤菜单栏 | 标签直接读 HMENU（GetMenuItemInfo） |
 | `hm_wmp_popupmenu` | 皮肤弹出菜单 | `HMWM_BINDMENU` 绑 HMENU，自适尺寸、自绘条目；边缘翻转、键盘导航（方向键/Enter/Esc）、禁用项与发丝分隔线（原生对齐）；字体/颜色经 MenuCfg `FontId` / `TextColor` / `TextColorDisabled` / `SeparatorColor` 配置 |
 | `hm_wmp_button_nca`/`bkgnd_nca`/`drawtrigger_nca` | 非客户区三件套 | 标题栏按钮/边框；NC 跟踪用 `TME_LEAVE\|TME_NONCLIENT` |
@@ -274,13 +277,13 @@ InvalidateRect。
 
 ---
 
-## 9. 页面皮肤（用微信小程序工程当皮肤）
+## 9. 页面皮肤（用小程序工程当皮肤）
 
 第二种皮肤源。交给 `hm_lib_startup` 的清单可以是一个小程序的 `app.json`，而不是 JSON 皮肤：
 引擎于是**原样读**各页的 `.wxml` / `.wxss` / `.json` 和组件——不生成代码——§1 的五步
 （监听器、启动、连接、事件、退出）原样成立，变的只是词汇：
 
-| 微信 | 宿主侧 |
+| 小程序 | 宿主侧 |
 | --- | --- |
 | `app.json`（pages、tabBar、window、style） | 就是清单：`hm_lib_startup( &param, L"wcmp\\app.json", &pRoot )`；`pages[0]` 是入口页 |
 | `Page( { data } )` / `this.setData( {...} )` | `hm_page_set_data( pRoot, json )`——按 setData 的方式合并，页面从投递的消息重渲染（事件处理函数里同步调也安全） |
@@ -310,7 +313,7 @@ void onHKSkinEvent( unsigned int uEvent, void* p1, void* ) {
 ```
 
 引擎不做的（宿主的策略）：页面栈（`navigateTo` / `navigateBack`）、页面生命周期、`app.js`。
-布局是页面所用到的 flex 子集；已知缺口、每条规则背后实测的微信行为都在 `doc/WCMP.md`
+布局是页面所用到的 flex 子集；已知缺口、每条规则背后实测的小程序行为都在 `doc/WCMP.md`
 （§9 路线图、§10 程序与多页）。
 
 `demo_wcmp/` 是完整的宿主——约 250 行、五段带注释的代码，`ReadMe.txt` 逐步讲解；
