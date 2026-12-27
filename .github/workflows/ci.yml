@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: Headless regression (x64 Release)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The gate is headless and needs no desktop session. It is built and run
+      # on x64 because GitHub's windows runners are x64 ( an ARM64 exe cannot
+      # run there ); the ARM64 build itself is covered by the build matrix.
+      - name: Build + run every regression case
+        shell: cmd
+        run: run_regression.cmd x64 Release
+
+      - name: Regression log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: regression-log
+          path: regression.log
+          if-no-files-found: ignore
+
+  build:
+    name: Build ${{ matrix.platform }} Release
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [Win32, x64, ARM64]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        shell: cmd
+        run: build.cmd Release ${{ matrix.platform }}
+
+      - name: Build log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-log-${{ matrix.platform }}
+          path: build.log
+          if-no-files-found: ignore
+
+      # a runnable demo is the fastest way for someone to try the engine:
+      # keep the exe, the dll, the manifest and the bitmaps together
+      - name: Demo artifact (x64)
+        if: matrix.platform == 'x64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: hmskin-demo-x64
+          path: |
+            demo/x64/Release/demo.exe
+            demo/x64/Release/hmskin.dll
+            demo/x64/Release/demo.hm.manifest
+            demo/x64/Release/image/
+          if-no-files-found: error

@@ -46,3 +46,9 @@ HMSkinRegression/ARM64/Release/hmskin_tree.regression.json
 .DS_Store
 __pycache__/
 *.pyc
+
+# release packaging ( make_release.cmd )
+dist/
+
+# gif recording frames ( tools/make_demo_gif.py )
+doc/img/_gif_frames/
