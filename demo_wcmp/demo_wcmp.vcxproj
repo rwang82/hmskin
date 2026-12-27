@@ -284,6 +284,12 @@ if exist "$(SolutionDir)hmskin\$(Platform)\$(Configuration)\hmskin.pdb" copy /Y 
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ResourceCompile Include="demo_wcmp.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="demo_wcmp.ico" />
+  </ItemGroup>
+  <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>

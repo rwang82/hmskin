@@ -1,0 +1,7 @@
+// Microsoft Visual C++ generated resource script.
+//
+// the window icon: the same mark as the Gallery demo, so the two demos read
+// as one project in the taskbar and the README screenshots.
+#include "winres.h"
+
+1 ICON "demo_wcmp.ico"

@@ -30,7 +30,7 @@ tools\demo_wcmp.cmd 只是一个双击启动器（优先 Release、没有就用 
 ------------------------
 1. 启动：hm_lib_startup( &param, L"wcmp\\app.json", &pRoot )
    清单是程序的 app.json；入口页 = pages[0]（小程序规则），在这里建好。
-   dpi = 96 × 比例（命令行第一个参数，默认 1 → 375×667 的窗口；传 1.5 是手机像素比 → 562×1000）：
+   dpi = 96 × 比例（命令行第一个参数，默认 1.5 = 手机像素比 → 562×1000 的窗口；传 1 → 375×667）：
    页面里所有长度是逻辑 px，引擎按比例放大，字体和盒子一起跟着走。
 2. 开窗：CreateWindow（375×667 逻辑 × 比例）→ hm_wndpropid_connect( pRoot, hWnd, 258 )
    → hm_lib_warm_render → ShowWindow。258 是启动参数里指定的「页面窗口」id。

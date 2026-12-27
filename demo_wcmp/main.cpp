@@ -1,4 +1,4 @@
-// demo_wcmp - a WeChat mini-program PROJECT as the skin of a window.
+// demo_wcmp - a WXML/WXSS mini-program PROJECT as the skin of a window.
 //
 // everything a host writes is in this file, in five steps:
 //   1. startup     - the program's app.json is the manifest; pages[0] is the entry page
@@ -51,7 +51,19 @@ static bool _format_date( void*, const hm_js_value* const* args, size_t nArgs, h
 	return true;
 }
 
-static const TCHAR* s_szProgram = _T( "wcmp\\app.json" );   // the skin: the mini program
+// the exe's own directory: the program manifest and the sample data live
+// next to the binary, but the working directory belongs to the launcher
+// ( a shortcut, a scheduled task ) - resolve instead of trusting the cwd.
+static std::wstring _ExeDir() {
+	TCHAR szExe[ MAX_PATH ];
+	if ( !::GetModuleFileName( NULL, szExe, MAX_PATH ) )
+		return std::wstring( L".\\" );
+	std::wstring str( szExe );
+	size_t pos = str.find_last_of( L'\\' );
+	return ( pos == std::wstring::npos ) ? std::wstring( L".\\" ) : str.substr( 0, pos + 1 );
+}
+
+static std::wstring s_strProgram = _ExeDir() + L"wcmp\\app.json";   // the skin: the mini program
 static const unsigned int s_uPageWndPropId = 258;           // the window the page skin binds to
 
 // a UTF-8 text file as TCHAR text ( a sample's JSON )
@@ -123,7 +135,7 @@ public:
 			strPage.erase( 0, 1 );
 		std::replace( strPage.begin(), strPage.end(), L'/', L'\\' );
 		std::wstring strData;
-		if ( !_ReadTextFile( ( std::wstring( L"wcmp\\" ) + strPage + L".sample.json" ).c_str(), strData ) )
+		if ( !_ReadTextFile( ( _ExeDir() + L"wcmp\\" + strPage + L".sample.json" ).c_str(), strData ) )
 			return;
 		hm_page_set_data( m_pRoot, strData.c_str() );   // the page re-renders from a posted message
 		// the list the page shows is the host's to answer from ( a filter tap picks from it )
@@ -331,14 +343,15 @@ static LRESULT CALLBACK _wndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 
 int APIENTRY _tWinMain( HINSTANCE hInstance, HINSTANCE, LPTSTR lpCmdLine, int nCmdShow ) {
 	::SetProcessDPIAware();
-	// the command line is the layout scale ( "1.5" = the phone's pixel ratio, a 562 x 1000 window );
-	// none = 1: a 375 x 667 window - what the tools\show_wcmp*.cmd launchers open too. every length of
+	// the command line is the layout scale. none = 1.5, the phone's pixel ratio: a 562 x 1000 window,
+	// the size the README screenshots show - a 375 x 667 window ( scale 1 ) is a bit small on a
+	// desktop; pass 1 for it, the tools\show_wcmp*.cmd launchers open that size. every length of
 	// the page is a logical px, the engine scales it, so fonts and boxes follow
-	double dblCmdScale = 0.0;
+	double dblCmdScale = 1.5;
 	if ( lpCmdLine && _stscanf_s( lpCmdLine, _T( "%lf" ), &dblCmdScale ) != 1 )
-		dblCmdScale = 0.0;
+		dblCmdScale = 1.5;
 	if ( dblCmdScale < 0.5 || dblCmdScale > 3.0 )
-		dblCmdScale = 1.0;
+		dblCmdScale = 1.5;
 	const int nDpi = (int)( 96.0 * dblCmdScale + 0.5 );
 	static page_host host;   // outlives the session: the events reach it until the shutdown
 
@@ -347,7 +360,7 @@ int APIENTRY _tWinMain( HINSTANCE hInstance, HINSTANCE, LPTSTR lpCmdLine, int nC
 	//    engine scales it; the id is the window the page skin binds to ( step 2 )
 	hm_startup_param param( hInstance, &host, nDpi, s_uPageWndPropId );
 	hm_uiroot* pRoot = NULL;
-	if ( !hm_lib_startup( &param, s_szProgram, &pRoot ) || !pRoot ) {
+	if ( !hm_lib_startup( &param, s_strProgram.c_str(), &pRoot ) || !pRoot ) {
 		::MessageBox( NULL, _T( "hm_lib_startup failed - wcmp\\app.json next to the exe?" ), _T( "demo_wcmp" ), MB_ICONERROR );
 		return 1;
 	}
@@ -374,7 +387,7 @@ int APIENTRY _tWinMain( HINSTANCE hInstance, HINSTANCE, LPTSTR lpCmdLine, int nC
 	const double dblScale = hm_layout_scale();
 	RECT rc = { 0, 0, (LONG)( 375.0 * dblScale ), (LONG)( 667.0 * dblScale ) };
 	::AdjustWindowRectEx( &rc, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, FALSE, 0 );
-	HWND hWnd = ::CreateWindowEx( 0, _T( "hm_demo_wcmp_page" ), _T( "demo_wcmp - a mini program as the skin" ),
+	HWND hWnd = ::CreateWindowEx( 0, _T( "hm_demo_wcmp_page" ), _T( "hmskin - mini-program skin" ),
 	                              WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
 	                              rc.right - rc.left, rc.bottom - rc.top, NULL, NULL, hInstance, NULL );
 	if ( !hWnd ) {
