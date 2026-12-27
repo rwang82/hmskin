@@ -1,4 +1,4 @@
-<!--xformtest.wxml - transform: translate and the not-painted / not-hit switches ( step 4-4, doc/WCMP.md 8.8 ): a centered fixed dialog, a translated box in the flow, nested translates, an opacity 0 box a class turns on, a hidden box, a cover that takes no taps-->
+<!--xformtest.wxml - transform: translate and the not-painted / not-hit switches ( step 4-4, doc/WCMP.md 8.8 ), ::before / ::after boxes and rotate( 90deg ) on a leaf ( roadmap step 5 ): a centered fixed dialog, a translated box in the flow, nested translates, an opacity 0 box a class turns on, a hidden box, a cover that takes no taps-->
 <view class="page">
   <view class="dlg"><button class="dlgbtn" bindtap="onDlg">ok</button></view>
   <view class="flow">
@@ -11,4 +11,8 @@
   <view class="ghost" bindtap="onGhost"/>
   <view class="under" bindtap="onUnder"/>
   <view class="cover" bindtap="onCover"/>
+  <!-- ::before / ::after boxes ( roadmap step 5 ): the FAB's cross - a bar and its rotated ::after; a rule without content makes none; a class from the data turns one on -->
+  <view class="plus"/>
+  <view class="pb"/>
+  <view class="tg {{dot ? 'dot' : ''}}" bindtap="onDot"/>
 </view>

@@ -2796,6 +2796,107 @@ int wmain( int argc, wchar_t** argv ) {
 		s_formatters.clear();
 	}
 
+	// ---- ::before / ::after boxes ( roadmap step 5 ): made where a pseudo rule applies to
+	// an element, gone where none does; content decides whether they are boxes; plain
+	// rules never style them, :nth-child never counts them, a loop's clone grows its own;
+	// rotate( 90deg ) is whole quarter turns, on a leaf the rect turns with them
+	{
+		printf( "pseudocase: begin\n" );
+		hm_css_node root;
+		hm_wxss_sheet sheet;
+		const bool bParsed = hm_wxss_parse( _T( ".plus { position: relative; width: 16px; height: 2px; background: #fff; }"
+		                                       " .plus::after { content: ''; position: absolute; width: 16px; height: 2px; background: #fff; transform: rotate(90deg); }"
+		                                       " .pb { width: 60px; height: 40px; } .pb::after { border: none; } .pb:after { content: none; }"
+		                                       " .both { width: 40px; height: 40px; } .both::before { content: ''; width: 10px; height: 10px; background: #f00; } .both::after { content: url(/image/x.png); width: 10px; height: 10px; background: #0f0; }"
+		                                       " .lst > view:nth-child(2) { background: #00f; } .lst > view::before { content: ''; width: 4px; height: 4px; background: #ff0; }"
+		                                       " .row { display: flex; width: 100px; height: 20px; } .row > view { width: 20px; height: 20px; background: #888; }"
+		                                       " .r90 { width: 16px; height: 2px; transform: rotate(-90deg); } .r180 { width: 16px; height: 2px; transform: rotate(180deg); }"
+		                                       " .r45 { width: 16px; height: 2px; transform: rotate(45deg); } .rt { transform: rotate(1turn); }"
+		                                       " .li::after { content: ''; width: 4px; height: 4px; background: #f00; }"
+		                                       " .rottext { transform: rotate(90deg); } .rotb { transform: rotate(90deg); border: 1px solid #000; width: 10px; height: 10px; }" ), sheet );
+		hm_wxml_parse( _T( "<view class=\"page\">"
+		                   "<view class=\"plus\"/><view class=\"pb\"/><view class=\"both\"/>"
+		                   "<view class=\"lst\"><view class=\"l1\"/><view class=\"l2\"/><view class=\"l3\"/></view>"
+		                   "<view class=\"row\"><view class=\"c1\"/><view class=\"c2\"/></view>"
+		                   "<view class=\"r90\"/><view class=\"r180\"/><view class=\"r45\"/><view class=\"rt\"/>"
+		                   "<view class=\"loop\" wx:for=\"{{3}}\"><view class=\"li\"/></view>"
+		                   "<view class=\"rotb\"/><text class=\"rottext\">A</text>"
+		                   "</view>" ), &root, hm_wxml_ctx() );
+		hm_wcmp_doc doc;
+		doc.setData( L"{ \"3\": 3 }", NULL );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
+		hm_css_metrics_fake fake;
+		hm_css_layout_ctx ctx;
+		ctx.m_pMetrics = &fake;
+		const bool bLayout = hm_css_layout( &root, 375.0, 667.0, ctx );
+		hm_css_node* page = _at( &root, 0 );
+		hm_css_node* plus = page ? _at( page, 0 ) : NULL;
+		hm_css_node* pb = page ? _at( page, 1 ) : NULL;
+		hm_css_node* both = page ? _at( page, 2 ) : NULL;
+		hm_css_node* lst = page ? _at( page, 3 ) : NULL;
+		hm_css_node* row = page ? _at( page, 4 ) : NULL;
+		hm_css_node* r90 = page ? _at( page, 5 ) : NULL;
+		hm_css_node* r180 = page ? _at( page, 6 ) : NULL;
+		hm_css_node* r45 = page ? _at( page, 7 ) : NULL;
+		hm_css_node* rt = page ? _at( page, 8 ) : NULL;
+		hm_css_node* plusAfter = plus ? _at( plus, 0 ) : NULL;
+		if ( !( bParsed && bLayout && plus && pb && both && lst && row && r90 && r180 && r45 && rt ) )
+			printf( "      pseudocase: parsed %d layout %d page %s children %d\n", (int)bParsed, (int)bLayout, page ? "ok" : "null", page ? _count( page ) : 0 );
+		if ( plus ) _print_box( "plus", plus );
+		if ( both ) _print_box( "both", both );
+		if ( lst ) _print_box( "lst", lst );
+		CHECK( plus && plus->m_containerChildren.size() == 1 && plusAfter && plusAfter->m_bPseudoChild && plusAfter->m_ePseudo == HM_WXSS_PSEUDO_AFTER
+		       && plusAfter->m_uId != 0 && plusAfter->m_pParent == plus && plusAfter->m_style.m_bContentSet && !plusAfter->m_style.m_bContentNone
+		       && !plusAfter->m_bHidden && plusAfter->m_style.m_transform.m_nRotateQuarter == 1 && hm_css_rotatable_leaf( plusAfter )
+		       && _box_is( plusAfter, 0.0, 0.0, 16.0, 2.0 ),
+		       "pseudocase .plus::after with content: '': a box hung off the element ( its last child ), numbered, styled by the pseudo rule alone - absolute 16 x 2 at the element's origin, rotate( 90deg ) as one quarter turn" );
+		CHECK( pb && pb->m_containerChildren.empty(),
+		       "pseudocase a pseudo rule without content ( border: none, content: none ) makes no box: nothing stays in the tree ( css )" );
+		CHECK( both && both->m_containerChildren.size() == 2 && _at( both, 0 ) && _at( both, 0 )->m_ePseudo == HM_WXSS_PSEUDO_BEFORE
+		       && _at( both, 1 ) && _at( both, 1 )->m_ePseudo == HM_WXSS_PSEUDO_AFTER && _at( both, 1 )->m_style.m_bContentSet
+		       && both->m_style.m_bContentSet == false,
+		       "pseudocase ::before comes first, ::after last; a url() content makes the box too; the element's own style has no content" );
+		CHECK( lst && lst->m_containerChildren.size() == 3 && _at( lst, 0 ) && _at( lst, 0 )->m_containerChildren.size() == 1
+		       && _at( _at( lst, 0 ), 0 )->m_bPseudoChild && _at( lst, 1 ) && !_at( lst, 1 )->m_bPseudoChild && _at( lst, 1 )->m_style.m_bBackground
+		       && _at( lst, 1 )->m_style.m_clrBackground == RGB( 0, 0, 0xff ) && _at( lst, 1 )->m_containerChildren.size() == 1
+		       && _at( _at( lst, 1 ), 0 )->m_bPseudoChild && _at( lst, 2 ) && !_at( lst, 2 )->m_style.m_bBackground,
+		       "pseudocase :nth-child counts the elements, never the pseudo boxes among them ( the second view is blue, its ::before inside ); a plain rule styles no pseudo box" );
+		CHECK( row && _at( row, 0 ) && _box_is( _at( row, 0 ), 0.0, 0.0, 20.0, 20.0 ) && _at( row, 1 ) && _box_is( _at( row, 1 ), 20.0, 0.0, 20.0, 20.0 ),
+		       "pseudocase a flex row's items are its elements ( the pseudo boxes are absolute elsewhere here )" );
+		CHECK( r90 && r90->m_style.m_transform.m_nRotateQuarter == -1 && !r90->m_style.m_transform.m_bUnsupported
+		       && r180 && r180->m_style.m_transform.m_nRotateQuarter == 2 && rt && rt->m_style.m_transform.m_nRotateQuarter == 4
+		       && r45 && r45->m_style.m_transform.m_bUnsupported && r45->m_style.m_transform.m_nRotateQuarter == 0,
+		       "rotatecase rotate( -90deg / 180deg / 1turn ) are whole quarter turns ( -1, 2, 4 ); 45deg is not done ( unsupported, as before )" );
+		CHECK( plusAfter && hm_css_rotatable_leaf( plusAfter ) && pb && hm_css_rotatable_leaf( pb ) && r90 && hm_css_rotatable_leaf( r90 )
+		       && _find_cls( &root, L"rotb" ) && !hm_css_rotatable_leaf( _find_cls( &root, L"rotb" ) )
+		       && _find_cls( &root, L"rottext" ) && !hm_css_rotatable_leaf( _find_cls( &root, L"rottext" ) )
+		       && _find_cls( &root, L"both" ) && !hm_css_rotatable_leaf( _find_cls( &root, L"both" ) ) && !hm_css_rotatable_leaf( NULL ),
+		       "rotatecase a leaf colour box is rotatable ( a hidden pseudo child does not count ); a border, text or a shown child makes it not" );
+		// the loop's clones are made before the pseudo pass: each grows its own pseudo box, numbered apart from the template's
+		hm_css_node* loopTpl = NULL;   // the template sits after its clones
+		for ( size_t i = 0; page && i < page->m_containerChildren.size(); ++i )
+			if ( page->m_containerChildren[ i ]->m_bLoopTpl )
+				loopTpl = page->m_containerChildren[ i ];
+		int nLoopPseudo = 0;
+		std::vector< unsigned int > ids;
+		for ( size_t i = 0; page && i < page->m_containerChildren.size(); ++i ) {
+			hm_css_node* pIns = page->m_containerChildren[ i ];
+			if ( !pIns->m_bLoopIns )
+				continue;
+			hm_css_node* pLi = _at( pIns, 0 );
+			if ( pLi && pLi->m_containerChildren.size() == 1 && pLi->m_containerChildren[ 0 ]->m_bPseudoChild && pLi->m_containerChildren[ 0 ]->m_uId ) {
+				++nLoopPseudo;
+				ids.push_back( pLi->m_containerChildren[ 0 ]->m_uId );
+			}
+		}
+		bool bDistinct = ( ids.size() == 3 );
+		for ( size_t a2 = 0; bDistinct && a2 < ids.size(); ++a2 )
+			for ( size_t b2 = a2 + 1; b2 < ids.size(); ++b2 )
+				bDistinct = ( ids[ a2 ] != ids[ b2 ] );
+		CHECK( loopTpl && loopTpl->m_bLoopTpl && nLoopPseudo == 3 && bDistinct,
+		       "pseudocase a wx:for's clones are made before the pseudo pass: each item grows its own ::after ( three, numbered apart )" );
+	}
+
 	// ---- a program's pages ( doc/WCMP.md section 10 ): every page's numbers sit in its own slot of the
 	// number space - page 0 keeps the plain base, another page's statics and loop instances never meet it,
 	// and a document answers only for its own numbers ( one page's orphan scan leaves another's alone )
@@ -3913,6 +4014,33 @@ int wmain( int argc, wchar_t** argv ) {
 			const bool bOn = bSet && _qro( pRoot, _T( "fade" ), 0, 200.0, 200.0, 60.0, 40.0, rcFade ) && _qro( pRoot, _T( "keep" ), 0, 200.0, 240.0, 60.0, 40.0, rcKeep )
 			                 && _pixel_at( hWnd, pKeelObjRoot, _px( 230 ), _px( 220 ), clr ) && clr == clrCyan;
 			CHECK( bOn, "xformpage opacity 0 turned to 1 by a bound class ( setData ): painted after the re-render, the neighbour where it was" );
+		}
+		// ---- ::before / ::after boxes and rotate( 90deg ) on a leaf ( roadmap step 5 ): the
+		// FAB's cross - the bar and its ::after turned about the centre; a rule with no
+		// content makes no box; a class the data turns on makes one
+		{
+			RECT rcPlus, rcPb, rcTg;
+			const COLORREF clrDark = RGB( 0x20, 0x20, 0x20 );
+			bool bDot = hm_page_set_data( pRoot, L"{ \"dot\": true }" );
+			_pump( hWnd );
+			const bool bRects = _qro( pRoot, _T( "plus" ), 0, 20.0, 480.0, 16.0, 2.0, rcPlus ) && _qro( pRoot, _T( "pb" ), 0, 100.0, 470.0, 60.0, 40.0, rcPb )
+			                     && _qro( pRoot, _T( "tg" ), 0, 200.0, 470.0, 20.0, 20.0, rcTg );
+			// the cross: white on the bar's row at its centre, white 6px above it ( the turned ::after ), the page 10px above ( past the stroke )
+			COLORREF c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0;
+			const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, rcPlus.left + _px( 8 ), rcPlus.top + 1, c1 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcPlus.left + _px( 8 ), rcPlus.top - _px( 6 ), c2 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcPlus.left + _px( 8 ), rcPlus.top - _px( 10 ), c3 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcTg.left + _px( 10 ), rcTg.top + _px( 10 ), c4 );
+			hm_page_set_data( pRoot, L"{ \"dot\": false }" );
+			_pump( hWnd );
+			const bool bPxOff = bRects && _pixel_at( hWnd, pKeelObjRoot, rcTg.left + _px( 10 ), rcTg.top + _px( 10 ), c5 );
+			printf( "      pseudo: bar %06x above %06x far %06x; dot on %06x off %06x; pb %ldx%ld\n", (unsigned)c1, (unsigned)c2, (unsigned)c3, (unsigned)c4, (unsigned)c5,
+			        rcPb.right - rcPb.left, rcPb.bottom - rcPb.top );
+			CHECK( bDot && bPx && _near( c1, RGB( 0xff, 0xff, 0xff ), 30 ) && _near( c2, RGB( 0xff, 0xff, 0xff ), 30 ) && c3 == clrDark,
+			       "xformpage ::after with content: a box - the FAB's second stroke, rotate( 90deg ) turning the 16 x 2 leaf into 2 x 16 about its centre" );
+			CHECK( bPx && bPxOff && _near( c4, RGB( 0xff, 0x00, 0xff ), 10 ) && _near( c5, RGB( 0x55, 0x55, 0x55 ), 10 ),
+			       "xformpage a pseudo box comes and goes with the class its rule names ( the data ): magenta over the grey while dot is on, grey when off" );
+			CHECK( bRects && _rc_sz( rcPb, 60, 40 ), "xformpage a pseudo rule without content ( a button reset ) makes no box: the element is as it was" );
 		}
 		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_xformtest.png" ) ), "xformpage page painted to wcmp_xformtest.png" );
 		// the window changes size: the centred dialog follows ( percentages of the viewport and of its own box )

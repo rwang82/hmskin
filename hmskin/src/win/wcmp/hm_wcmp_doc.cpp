@@ -694,6 +694,127 @@ static void _DeriveTextRuns( hm_css_node* pNode, hm_css_text_metrics_i* pMetrics
 	pNode->m_dTextW = dX;
 }
 
+// does a rule's subject describe a ::before / ::after box of this element?
+// the element part of that compound is matched against the element itself
+static bool _PseudoRuleApplies( const hm_css_node* pNode, const hm_wxss_sheet& sheet, HM_WXSS_PSEUDO ePseudo ) {
+	for ( size_t r = 0; r < sheet.m_containerRules.size(); ++r ) {
+		const hm_wxss_rule& rule = sheet.m_containerRules[ r ];
+		for ( size_t s = 0; s < rule.m_containerSelectors.size(); ++s ) {
+			const hm_wxss_selector& sel = rule.m_containerSelectors[ s ];
+			if ( sel.m_containerParts.empty() )
+				continue;
+			const hm_wxss_compound& subject = sel.m_containerParts.back();
+			if ( subject.m_ePseudo != ePseudo )
+				continue;
+			if ( sel.m_eReach == HM_WXSS_REACH_SCOPED && pNode->m_uScope != sel.m_uScope )
+				continue;
+			if ( sel.m_eReach == HM_WXSS_REACH_SHARED && !pNode->m_bAcceptShared )
+				continue;
+			if ( !hm_wxss_element_part_matches( pNode, subject, sel.m_uScope ) )
+				continue;   // the element part of the pseudo box's compound
+			// the ancestors, right to left, as _MatchSelector walks them
+			const hm_css_node* pAnc = pNode->m_pParent;
+			while ( pAnc && pAnc->m_bTransparent )
+				pAnc = pAnc->m_pParent;
+			size_t k = sel.m_containerParts.size() - 1;
+			bool bOk = true;
+			while ( k-- > 0 ) {
+				const bool bChild = sel.m_containerParts[ k + 1 ].m_bChild;
+				while ( pAnc && !hm_wxss_compound_matches( pAnc, sel.m_containerParts[ k ], sel.m_uScope ) ) {
+					if ( bChild ) {
+						bOk = false;
+						break;
+					}
+					pAnc = pAnc->m_pParent;
+					while ( pAnc && pAnc->m_bTransparent )
+						pAnc = pAnc->m_pParent;
+				}
+				if ( !bOk || !pAnc ) {
+					bOk = false;
+					break;
+				}
+				pAnc = pAnc->m_pParent;
+				while ( pAnc && pAnc->m_bTransparent )
+					pAnc = pAnc->m_pParent;
+			}
+			if ( bOk )
+				return true;
+		}
+	}
+	return false;
+}
+
+// the ::before / ::after boxes ( css ): one per kind per element, made where a
+// pseudo rule applies to it and dropped where none does any more ( a class the
+// data turned off ); the last of the children for after, the first for before.
+// their numbers come from the loop counter: they are not markup, nothing
+// static was ever numbered for them
+static void _SyncPseudoChildren( hm_css_node* pNode, const hm_wxss_sheet& sheet, _BindCtx& ctx ) {
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+		if ( !pNode->m_containerChildren[ i ]->m_bPseudoChild )
+			_SyncPseudoChildren( pNode->m_containerChildren[ i ], sheet, ctx );
+	}
+	if ( pNode->m_bLoopTpl || pNode->m_bTransparent || pNode->m_ePseudo != HM_WXSS_PSEUDO_NONE )
+		return;
+	static const HM_WXSS_PSEUDO s_aryKind[ 2 ] = { HM_WXSS_PSEUDO_BEFORE, HM_WXSS_PSEUDO_AFTER };
+	for ( int k = 0; k < 2; ++k ) {
+		const HM_WXSS_PSEUDO eKind = s_aryKind[ k ];
+		hm_css_node* pPseudo = NULL;
+		for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+			if ( pNode->m_containerChildren[ i ]->m_bPseudoChild && pNode->m_containerChildren[ i ]->m_ePseudo == eKind ) {
+				pPseudo = pNode->m_containerChildren[ i ];
+				break;
+			}
+		}
+		const bool bWanted = _PseudoRuleApplies( pNode, sheet, eKind );
+		if ( bWanted && !pPseudo ) {
+			pPseudo = pNode->AddChild();
+			pPseudo->m_ePseudo = eKind;
+			pPseudo->m_bPseudoChild = true;
+			pPseudo->m_uScope = pNode->m_uScope;
+			pPseudo->m_bAcceptShared = pNode->m_bAcceptShared;
+			pPseudo->m_uStandIn = 0;
+			if ( ctx.m_pNextLoopId )
+				pPseudo->m_uId = ( *ctx.m_pNextLoopId )++;
+			if ( eKind == HM_WXSS_PSEUDO_BEFORE ) {
+				// the first child, as css places it
+				hm_css_node::container_type& kids = pNode->m_containerChildren;
+				kids.insert( kids.begin(), pPseudo );
+				kids.pop_back();
+			}
+		} else if ( !bWanted && pPseudo ) {
+			hm_css_node::container_type& kids = pNode->m_containerChildren;
+			for ( size_t i = 0; i < kids.size(); ++i ) {
+				if ( kids[ i ] == pPseudo ) {
+					kids.erase( kids.begin() + i );
+					break;
+				}
+			}
+			_ForgetIds( pPseudo, ctx );
+			delete pPseudo;
+		}
+	}
+}
+
+// css: a ::before / ::after whose content is none / normal ( or never set )
+// generates no box - it leaves the tree again, so an element whose only pseudo
+// rule says nothing ( a button's border reset ) stays the text leaf it was
+static void _DropEmptyPseudo( hm_css_node* pNode, _BindCtx& ctx ) {
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i )
+		_DropEmptyPseudo( pNode->m_containerChildren[ i ], ctx );
+	if ( !pNode->m_bPseudoChild || ( pNode->m_style.m_bContentSet && !pNode->m_style.m_bContentNone ) )
+		return;
+	hm_css_node::container_type& kids = pNode->m_pParent->m_containerChildren;
+	for ( size_t i = 0; i < kids.size(); ++i ) {
+		if ( kids[ i ] == pNode ) {
+			kids.erase( kids.begin() + i );
+			break;
+		}
+	}
+	_ForgetIds( pNode, ctx );
+	delete pNode;
+}
+
 static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,
                       double dblDesignWidth, double dblViewportH, const hm_wcmp_device* pDevice, _BindCtx& ctx,
                       const hm_page_formatter_map* pFormatters = NULL ) {
@@ -706,6 +827,8 @@ static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_
 		ctx.m_pStandIn = &standInNavBar;
 	}
 	_BindNode( pRoot, scope, false, ctx );
+	if ( pSheet )
+		_SyncPseudoChildren( pRoot, *pSheet, ctx );   // between the bind and the cascade: the ::before / ::after boxes exist by then
 	if ( pSheet ) {
 		hm_wxss_ctx styleCtx;
 		styleCtx.m_dDesignWidth = dblDesignWidth;
@@ -719,6 +842,7 @@ static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_
 		}
 		hm_wxss_compute( *pSheet, pRoot, styleCtx );
 		hm_wxss_compute_states( *pSheet, pRoot, styleCtx );
+		_DropEmptyPseudo( pRoot, ctx );   // css: a ::before / ::after with no content makes no box
 	}
 	_DeriveVisuals( pRoot, false, false );
 	if ( pSheet )

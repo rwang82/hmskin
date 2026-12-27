@@ -848,6 +848,27 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 	}
 }
 
+// a leaf the painter draws as one rect: rotate( 90deg ) on it is a rect with
+// the sides swapped - nothing inside would need turning
+bool HMLIB_API hm_css_rotatable_leaf( const hm_css_node* pNode ) {
+	if ( !pNode || pNode->m_bHidden || pNode->m_bTransparent )
+		return false;
+	const hm_wxss_string& tag = pNode->m_strTag;
+	if ( tag == _T( "image" ) || tag == _T( "input" ) || tag == _T( "textarea" ) )
+		return false;
+	if ( !pNode->m_strText.empty() || !pNode->m_strTextTpl.empty() )
+		return false;
+	for ( size_t i = 0; i < pNode->m_containerChildren.size(); ++i ) {
+		const hm_css_node* pKid = pNode->m_containerChildren[ i ];
+		if ( !pKid->m_bHidden && !pKid->m_bTransparent )
+			return false;
+	}
+	const hm_css_style& s = pNode->m_style;
+	if ( s.m_border.HasAny() || !s.m_strBackgroundImage.empty() || s.m_bGradient || s.HasMask() )
+		return false;
+	return true;
+}
+
 //////////////////////////////////////////////////////////////////////////
 // text-overflow: ellipsis
 size_t HMLIB_API hm_css_text_ellipsis_cut( hm_css_text_metrics_i* pMetrics, const TCHAR* szText, double dblFontPx, int nWeight,

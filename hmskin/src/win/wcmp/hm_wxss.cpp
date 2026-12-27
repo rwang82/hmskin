@@ -48,6 +48,9 @@ void hm_css_style::Reset() {
 	m_dFontSize = 16.0;
 	m_nFontWeight = 400;
 	m_bItalic = false;
+	m_strContent.clear();
+	m_bContentSet = false;
+	m_bContentNone = false;
 	m_strFontFamily.clear();
 	m_dLineHeight = 0.0;
 	m_clrText = hm_css_color( RGB( 0, 0, 0 ) );
@@ -81,6 +84,7 @@ hm_css_node::hm_css_node()
 , m_bFromSlot( false )
 , m_bLoopTpl( false )
 , m_bLoopIns( false )
+, m_ePseudo( HM_WXSS_PSEUDO_NONE ), m_bPseudoChild( false )
 , m_pParent( NULL )
 , m_uId( 0 )
 , m_bHidden( false )
@@ -122,8 +126,8 @@ hm_css_node* hm_css_node::Clone() const {
 	pCopy->m_bFromSlot = m_bFromSlot;
 	pCopy->m_bLoopTpl = m_bLoopTpl;
 	for ( size_t i = 0; i < m_containerChildren.size(); ++i ) {
-		if ( m_containerChildren[ i ]->m_bLoopIns )
-			continue;
+		if ( m_containerChildren[ i ]->m_bLoopIns || m_containerChildren[ i ]->m_bPseudoChild )
+			continue;   // a loop's instances and a ::before / ::after box are not markup: the bind makes them
 		hm_css_node* pKid = m_containerChildren[ i ]->Clone();
 		pKid->m_pParent = pCopy;
 		pCopy->m_containerChildren.push_back( pKid );
@@ -283,7 +287,7 @@ static bool _ParseNth( const hm_wxss_string& strIn, int& a, int& b ) {
 static void _DomKids( const hm_css_node* pParent, std::vector< const hm_css_node* >& out ) {
 	for ( size_t i = 0; i < pParent->m_containerChildren.size(); ++i ) {
 		const hm_css_node* pKid = pParent->m_containerChildren[ i ];
-		if ( pKid->m_bLoopTpl || pKid->m_bHidden )
+		if ( pKid->m_bLoopTpl || pKid->m_bHidden || pKid->m_bPseudoChild )
 			continue;
 		if ( pKid->m_bTransparent ) {
 			_DomKids( pKid, out );
@@ -421,11 +425,21 @@ static int _ParseCompound( hm_wxss_string str, hm_wxss_compound& part ) {
 		} else if ( str[ i ] == _T(':') ) {
 			// a structural pseudo-class ( css ): :first-child, :last-child,
 			// :nth-child( an+b ), :nth-last-child( an+b ), and :not( a, b );
-			// anything else is unsupported
+			// a pseudo-element, ::before / ::after ( the single-colon spelling
+			// too ): the last simple selector of its compound; anything else is
+			// unsupported
+			if ( i + 1 < str.size() && str[ i + 1 ] == _T(':') )
+				++i;
 			size_t s = i + 1;
 			while ( s < str.size() && str[ s ] != _T('(' ) && str[ s ] != _T('.') && str[ s ] != _T(':') && str[ s ] != _T('[' ) )
 				++s;
 			const hm_wxss_string name = str.substr( i + 1, s - ( i + 1 ) );
+			if ( ( name == _T("before") || name == _T("after") ) && s >= str.size() ) {
+				part.m_ePseudo = ( name == _T("before") ) ? HM_WXSS_PSEUDO_BEFORE : HM_WXSS_PSEUDO_AFTER;
+				nSpec += 1;   // counts like a type selector ( css )
+				i = s;
+				continue;
+			}
 			if ( name == _T("not") && s < str.size() && str[ s ] == _T('(' ) ) {
 				// :not( a, b ): the node must match none of the list; its
 				// specificity is the most specific of them ( css )
@@ -580,7 +594,9 @@ static bool _MatchAttr( const hm_css_node* pNode, const hm_wxss_attr_sel& attr )
 	return false;
 }
 
-static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& part, unsigned int uScope ) {
+// the element a compound's simple selectors describe: the node itself, or
+// - for a pseudo box's rule - the element the box hangs off
+static bool _MatchElementPart( const hm_css_node* pNode, const hm_wxss_compound& part, unsigned int uScope ) {
 	if ( !part.m_strTag.empty() && pNode->m_strTag != part.m_strTag )
 		return false;
 	if ( part.m_bHost ) {
@@ -599,7 +615,7 @@ static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& pa
 			return false;
 	}
 	for ( size_t i = 0; i < part.m_containerNot.size(); ++i ) {
-		if ( _MatchCompound( pNode, part.m_containerNot[ i ], uScope ) )
+		if ( _MatchElementPart( pNode, part.m_containerNot[ i ], uScope ) )   // a :not( ) argument never names a pseudo box
 			return false;
 	}
 	if ( part.m_bNth || part.m_bNthLast ) {
@@ -617,6 +633,27 @@ static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& pa
 	return true;
 }
 
+static bool _MatchCompound( const hm_css_node* pNode, const hm_wxss_compound& part, unsigned int uScope ) {
+	// a pseudo-element's rule matches only its pseudo box ( of that kind ); a
+	// plain compound never matches one - its box is what the pseudo rules make
+	if ( ( part.m_ePseudo != HM_WXSS_PSEUDO_NONE ) != ( pNode->m_ePseudo != HM_WXSS_PSEUDO_NONE ) )
+		return false;
+	if ( part.m_ePseudo != HM_WXSS_PSEUDO_NONE ) {
+		if ( part.m_ePseudo != pNode->m_ePseudo || !pNode->m_pParent )
+			return false;
+		pNode = pNode->m_pParent;   // the rest describes the element the box hangs off
+	}
+	return _MatchElementPart( pNode, part, uScope );
+}
+
+bool HMLIB_API hm_wxss_compound_matches( const hm_css_node* pNode, const hm_wxss_compound& part, unsigned int uScope ) {
+	return _MatchCompound( pNode, part, uScope );
+}
+
+bool HMLIB_API hm_wxss_element_part_matches( const hm_css_node* pNode, const hm_wxss_compound& part, unsigned int uScope ) {
+	return _MatchElementPart( pNode, part, uScope );
+}
+
 // the one place a rule meets a node: first how far the selector reaches,
 // then what it selects
 static bool _MatchSelector( const hm_css_node* pNode, const hm_wxss_selector& sel ) {
@@ -629,8 +666,11 @@ static bool _MatchSelector( const hm_css_node* pNode, const hm_wxss_selector& se
 	if ( !_MatchCompound( pNode, sel.m_containerParts.back(), sel.m_uScope ) )
 		return false;
 	// ancestors, right to left; a part marked m_bChild is the parent element
-	// itself ( a <block> in between is none: it has no box )
+	// itself ( a <block> in between is none: it has no box ). a pseudo box's
+	// compound already described its element: the walk starts above that
 	const hm_css_node* pAnc = pNode->m_pParent;
+	if ( pNode->m_ePseudo != HM_WXSS_PSEUDO_NONE && pAnc )
+		pAnc = pAnc->m_pParent;
 	while ( pAnc && pAnc->m_bTransparent )
 		pAnc = pAnc->m_pParent;
 	for ( int i = (int)sel.m_containerParts.size() - 2; i >= 0; --i ) {
@@ -1157,12 +1197,46 @@ static bool _ParseBgRepeat( const hm_wxss_string& value, HM_CSS_BG_REPEAT& eRepe
 // ( step 4-4 ). a function after the translate ( scale, rotate ... ) is
 // ignored and named in the diagnostics; one before it would turn the vector -
 // then nothing of the declaration applies. false = not applied
+// rotate( <angle> ) as whole quarter turns: deg / rad / grad / turn; false for
+// a fraction of a quarter or anything else
+static bool _RotateQuarters( const hm_wxss_string& strArgs, int& nQuarter ) {
+	hm_wxss_string v = strArgs;
+	_Trim( v );
+	size_t i = ( !v.empty() && ( v[ 0 ] == _T('-') || v[ 0 ] == _T('+') ) ) ? 1 : 0;
+	const size_t s = i;
+	while ( i < v.size() && ( _istdigit( (unsigned char)v[ i ] ) || v[ i ] == _T('.') ) )
+		++i;
+	if ( i == s )
+		return false;
+	const double dNum = _tcstod( v.substr( 0, i ).c_str(), NULL );
+	hm_wxss_string unit = v.substr( i );
+	_Trim( unit );
+	unit = _Lower( unit );
+	double dTurns = 0.0;
+	if ( unit == _T("deg") )
+		dTurns = dNum / 360.0;
+	else if ( unit == _T("rad") )
+		dTurns = dNum / 6.283185307179586;
+	else if ( unit == _T("grad") )
+		dTurns = dNum / 400.0;
+	else if ( unit == _T("turn") )
+		dTurns = dNum;
+	else
+		return false;
+	const double dQuarters = dTurns * 4.0;
+	if ( fabs( dQuarters - floor( dQuarters + 0.5 ) ) > 1e-6 )
+		return false;
+	nQuarter = (int)floor( dQuarters + 0.5 );
+	return true;
+}
+
 static bool _ParseTransform( const hm_wxss_string& value, const hm_wxss_ctx& ctx, hm_css_transform& xf,
                              std::vector< std::string >* pDiagnostics ) {
 	xf = hm_css_transform();
 	if ( value == _T("none" ) )
 		return true;
 	bool bHaveTranslate = false;
+	int nQuarter = 0;
 	size_t i = 0;
 	while ( i < value.size() ) {
 		while ( i < value.size() && _IsSpace( value[ i ] ) )
@@ -1218,6 +1292,11 @@ static bool _ParseTransform( const hm_wxss_string& value, const hm_wxss_ctx& ctx
 				xf.m_y = ( args.size() > 1 ) ? ly : hm_css_len::Px( 0 );
 			}
 			bHaveTranslate = true;
+		} else if ( strFn == _T( "rotate" ) && xf.m_nRotateQuarter == 0 && !bHaveTranslate && _RotateQuarters( strArgs, nQuarter ) ) {
+			// rotate( 90deg ): a whole quarter turn is exact for a leaf box the
+			// painter draws as one rect ( its rect comes out with the sides
+			// swapped ); any other angle, or a second rotate, is not done
+			xf.m_nRotateQuarter = nQuarter;
 		} else if ( !bHaveTranslate ) {
 			xf.m_bUnsupported = true;   // before the translate: the vector would turn
 			return false;
@@ -1597,6 +1676,28 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		if ( value == _T("ellipsis") ) style.m_bTextEllipsis = true;
 		else if ( value == _T("clip") ) style.m_bTextEllipsis = false;
 		else bOk = false;
+	} else if ( name == _T("content") ) {
+		// what a ::before / ::after box holds: none / normal = no box; a string
+		// or a url makes the box ( its text / picture is not drawn here )
+		if ( value == _T("none") || value == _T("normal") ) {
+			style.m_bContentSet = true;
+			style.m_bContentNone = true;
+			style.m_strContent.clear();
+		} else if ( value.size() >= 2 && ( value[ 0 ] == _T('"') || value[ 0 ] == _T('\'') ) && value[ value.size() - 1 ] == value[ 0 ] ) {
+			style.m_bContentSet = true;
+			style.m_bContentNone = false;
+			style.m_strContent = value.substr( 1, value.size() - 2 );
+			if ( !style.m_strContent.empty() && pDiagnostics )
+				pDiagnostics->push_back( "content: a string is not drawn ( the box is )" );
+		} else if ( value.compare( 0, 4, _T("url(") ) == 0 ) {
+			style.m_bContentSet = true;
+			style.m_bContentNone = false;
+			style.m_strContent.clear();
+			if ( pDiagnostics )
+				pDiagnostics->push_back( "content: url( .. ) is not drawn ( the box is )" );
+		} else {
+			bOk = false;
+		}
 	} else if ( name == _T("-webkit-line-clamp") ) {
 		// the multi-line clamp ( display: -webkit-box ): the engine lays a text
 		// out on one line, so every clamp of one or more lines is an ellipsis

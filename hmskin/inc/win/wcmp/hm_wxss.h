@@ -82,9 +82,22 @@ enum HM_CSS_VISIBILITY { HM_CSS_VISIBILITY_VISIBLE = 0, HM_CSS_VISIBILITY_HIDDEN
 // ( scale ) is ignored
 struct HMLIB_API hm_css_transform {
 	hm_css_len m_x, m_y;
+	int m_nRotateQuarter;        // rotate( 90deg ) and its whole multiples: a leaf colour box is drawn with its sides swapped ( roadmap step 5 ); 0 = none
 	bool m_bUnsupported;
-	hm_css_transform() : m_bUnsupported( false ) {}
+	hm_css_transform() : m_nRotateQuarter( 0 ), m_bUnsupported( false ) {}
 };
+
+class hm_css_node;
+
+// a pseudo-element ( css ): ::before / ::after - a box the stylesheet hangs
+// off an element ( its rule's subject is the pseudo box, the rest of the
+// compound describes the element it hangs off )
+enum HM_WXSS_PSEUDO { HM_WXSS_PSEUDO_NONE = 0, HM_WXSS_PSEUDO_BEFORE, HM_WXSS_PSEUDO_AFTER };
+
+// a box transform: rotate( <whole quarter turns> ) on a leaf the painter draws
+// as one rect ( no text, no children, no border, no picture ) is exact - its
+// rect comes out with the sides swapped about the centre ( hm_css_rotatable_leaf )
+HMLIB_API bool hm_css_rotatable_leaf( const hm_css_node* pNode );
 
 // a css colour with its alpha ( rgba, an 8-digit hex ): a COLORREF carries
 // none, and a translucent colour must stay translucent down to the GDI+ brush.
@@ -179,6 +192,12 @@ struct HMLIB_API hm_css_style {
 	double m_dFontSize;        // logical px
 	int m_nFontWeight;         // 400 / 500 / 700
 	bool m_bItalic;           // font-style: italic / oblique ( inherited )
+	// content ( css, for a ::before / ::after box ): none / normal = no box; a
+	// string or a url makes the box ( its text / picture is not drawn: the
+	// north-star app's pseudo boxes are bare - the FAB's second stroke )
+	hm_wxss_string m_strContent;
+	bool m_bContentSet;
+	bool m_bContentNone;
 	hm_wxss_string m_strFontFamily;    // the css font stack as written, "" = the default face ( hm_css_resolve_font_family )
 	double m_dLineHeight;      // logical px, 0 = normal
 	hm_css_color m_clrText;
@@ -305,6 +324,8 @@ public:
 	bool m_bFromSlot;                     // slot content: bound in the PAGE's scope, not the component's
 	bool m_bLoopTpl;                      // wx:for: never rendered itself, one clone per item sits before it
 	bool m_bLoopIns;                      // such a clone's root: bound with the item / index frame
+	HM_WXSS_PSEUDO m_ePseudo;             // a ::before / ::after box the bind hung off its parent ( css ); NONE for every element of the markup
+	bool m_bPseudoChild;                  // ... and so: never cloned with a loop, never counted by :nth-child, styled by the pseudo rules only
 	std::vector< hm_css_node* > m_containerInstances;   // a template's clones ( the parent's children list owns them )
 	hm_css_node* m_pParent;
 	container_type m_containerChildren;
@@ -378,7 +399,8 @@ struct HMLIB_API hm_wxss_compound {
 	std::vector< hm_wxss_attr_sel > m_containerAttrs;   // every attribute condition must hold
 	std::vector< hm_wxss_compound > m_containerNot;     // :not( a, b ): none of them may match ( the specificity of the most specific one )
 	bool m_bChild;                                     // "a > this": the part to the left is the parent element itself ( a <block> in between is none )
-	hm_wxss_compound() : m_bHost( false ), m_bNth( false ), m_bNthLast( false ), m_nNthA( 0 ), m_nNthB( 0 ), m_bChild( false ) {}
+	HM_WXSS_PSEUDO m_ePseudo;                          // "::after" at the end of the compound: a pseudo box's rule
+	hm_wxss_compound() : m_bHost( false ), m_bNth( false ), m_bNthLast( false ), m_nNthA( 0 ), m_nNthB( 0 ), m_bChild( false ), m_ePseudo( HM_WXSS_PSEUDO_NONE ) {}
 };
 
 // how far a selector reaches ( WeChat's style isolation, measured in its
@@ -430,6 +452,12 @@ public:
 	int m_nMaxOrder;
 	hm_wxss_sheet() : m_nMaxOrder( 0 ) {}
 };
+
+// a compound against a node: the whole thing ( a pseudo-element's compound
+// matches only its pseudo box, the rest of it the element the box hangs off );
+// the element part alone - what the bind asks an element about its pseudo boxes
+HMLIB_API bool hm_wxss_compound_matches( const hm_css_node* pNode, const hm_wxss_compound& part, unsigned int uScope );
+HMLIB_API bool hm_wxss_element_part_matches( const hm_css_node* pNode, const hm_wxss_compound& part, unsigned int uScope );
 
 // parse a WXSS document ( several files may be appended into one sheet;
 // the cascade order is the parse order ). origin says who wrote it, which

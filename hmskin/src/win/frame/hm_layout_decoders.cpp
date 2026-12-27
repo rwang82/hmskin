@@ -288,6 +288,15 @@ static void _CssApplyTree( hm_css_node* pNode, double dblOriginX, double dblOrig
 	if ( bNone ) {
 		rc.left = rc.right = _CssScalePx( dblOriginX + dblShiftX );
 		rc.top = rc.bottom = _CssScalePx( dblOriginY + dblShiftY );
+	} else if ( ( pNode->m_style.m_transform.m_nRotateQuarter & 1 ) && hm_css_rotatable_leaf( pNode ) ) {
+		// rotate( 90deg ) or 270 on a box the painter draws as one rect: the
+		// rect with its sides swapped about the centre is that box turned
+		const double cx = dblOriginX + dblShiftX + pNode->m_dX + pNode->m_dW * 0.5;
+		const double cy = dblOriginY + dblShiftY + pNode->m_dY + pNode->m_dH * 0.5;
+		rc.left = _CssScalePx( cx - pNode->m_dH * 0.5 );
+		rc.top = _CssScalePx( cy - pNode->m_dW * 0.5 );
+		rc.right = _CssScalePx( cx + pNode->m_dH * 0.5 );
+		rc.bottom = _CssScalePx( cy + pNode->m_dW * 0.5 );
 	} else {
 		rc.left = _CssScalePx( dblOriginX + dblShiftX + pNode->m_dX );
 		rc.top = _CssScalePx( dblOriginY + dblShiftY + pNode->m_dY );
