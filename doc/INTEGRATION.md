@@ -67,7 +67,7 @@ manifest + the skin bitmap directory sit next to the exe.
 | Message list | `hm_msgout_append_text` / `hm_msgout_append_item` ( host item class deriving `hm_msgout_item_i`, the list owns it ) / `hm_msgout_append_image` ( file path or HBITMAP ) / `hm_msgout_clear` / `hm_msgout_get_scroll_top` |
 | Rendering | `hm_set_drawtool_all` ( `HM_DRAWTOL_GDI/GDIPLUS/D2D` backend swap for every WMP ) / `hm_lib_warm_render` ( offscreen first-render warm-up between connect and ShowWindow - kills the startup flash ) / `hm_layout_scale`, `hm_layout_scale_px` ( 96-baseline conversion ) |
 | Menus | `hm_lib_enable_trackpopupmenu_hook` / `hm_lib_popupmenu_show` |
-| Page skins ( section 9 ) | `hm_page_set_data` / `hm_page_set_data_at` / `hm_page_show` / `hm_page_set_tab_bar_data` / `hm_page_set_device` / `hm_page_input_text` / `hm_page_input_confirm` / `hm_wcmp_query_rect` / `hm_wcmp_query_node` |
+| Page skins ( section 9 ) | `hm_page_set_data` / `hm_page_set_data_at` / `hm_page_show` / `hm_page_set_tab_bar_data` / `hm_page_set_device` / `hm_page_set_formatter` / `hm_page_input_text` / `hm_page_input_confirm` / `hm_wcmp_query_rect` / `hm_wcmp_query_node` |
 
 Common operations ( chapter switching, scroll containers, text, invalidation
 rects ) **never need an engine pointer** - ids in, results out;
@@ -363,6 +363,7 @@ startup, connect, events, shutdown ). What changes is the vocabulary:
 | `wx.switchTab( { url } )` | `hm_page_show( pRoot, L"/pages/x/x" )` - built on first use, then brought to the front; a tab page stays alive ( data, scroll, focus as they were ); at most 16 pages |
 | `this.getTabBar().setData( { selected } )` | `hm_page_set_tab_bar_data( pRoot, json )` - the custom tab bar the engine instantiates on a tab page |
 | `wx.getWindowInfo()` / the device | `hm_page_set_device( pRoot, json )` - a phone profile ( platform, safe areas, the capsule's room ); omitted = the desktop default |
+| `<wxs module="utils">` | `hm_page_set_formatter( pRoot, L"joinLocation", fn, pUser )` - the engine runs no wxs: a binding's `utils.joinLocation( .. )` on a module the data does not hold calls the host's function registered under that name ( roadmap step 5 ) |
 | `bindtap="onXxx"` | `HMSKIN_EVENT_PAGE_EVENT` - the handler NAME + the element's dataset ( JSON ); what it means is the host's |
 | `<input>` typing | `HMSKIN_EVENT_PAGE_INPUT` ( focus / blur with the rect, font, colour ) - the host brings an editor, feeds text back with `hm_page_input_text` / `hm_page_input_confirm` |
 | where an element is | `hm_wcmp_query_rect( pRoot, L"class", n, &rc )` / `hm_wcmp_query_node( .. )` |

@@ -695,9 +695,11 @@ static void _DeriveTextRuns( hm_css_node* pNode, hm_css_text_metrics_i* pMetrics
 }
 
 static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_js_value* pData,
-                      double dblDesignWidth, double dblViewportH, const hm_wcmp_device* pDevice, _BindCtx& ctx ) {
+                      double dblDesignWidth, double dblViewportH, const hm_wcmp_device* pDevice, _BindCtx& ctx,
+                      const hm_page_formatter_map* pFormatters = NULL ) {
 	hm_wxss_scope scope;
 	scope.Push( pData );
+	scope.setFormatters( pFormatters );
 	hm_js_value standInNavBar;
 	if ( pDevice ) {
 		_StandInNavBar( standInNavBar, *pDevice );
@@ -755,7 +757,8 @@ hm_wcmp_doc::hm_wcmp_doc()
 , m_uNextLoopId( HM_WCMP_ID_LOOP_BASE )
 , m_dViewportW( HM_WCMP_WINDOW_W )
 , m_dViewportH( HM_WCMP_WINDOW_H )
-, m_bViewportFromWindow( false ) {
+, m_bViewportFromWindow( false )
+, m_pFormatters( NULL ) {
 	m_data.SetObject();
 	m_tabBarData.SetObject();
 }
@@ -815,7 +818,7 @@ void hm_wcmp_doc::bind() {
 	ctx.m_pIdsGone = &m_idsGone;
 	ctx.m_pTabBar = &m_tabBarData;
 	ctx.m_pNextLoopId = &m_uNextLoopId;
-	_RunBind( m_pRoot, &m_sheet, &m_data, m_dViewportW, m_dViewportH, &m_device, ctx );
+	_RunBind( m_pRoot, &m_sheet, &m_data, m_dViewportW, m_dViewportH, &m_device, ctx, m_pFormatters );
 	reindex();
 }
 

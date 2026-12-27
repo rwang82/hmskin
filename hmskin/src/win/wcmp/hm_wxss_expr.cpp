@@ -905,17 +905,37 @@ struct _ExprParser {
 					return;
 				}
 				if ( _Peek() == _T( '(' ) ) {
-					// a method call on the value: indexOf is the one in use
+					// a method call on the value: indexOf is the one in use; a call
+					// on nothing the data holds is a host formatter's ( the wxs
+					// helpers: "utils.joinLocation( a, b, c )" - hm_page_set_formatter )
 					++m_i;
 					std::vector< hm_js_value* > args;
 					_Args( args, nDepth );
-					if ( !m_bError && name == _T( "indexOf" ) && args.size() == 1 )
-						out.SetNumber( out.FindIndex( *args[ 0 ] ) );
-					else
-						out.SetUndefined();
-					_DeleteArgs( args );
-					if ( m_bError )
+					if ( m_bError ) {
+						_DeleteArgs( args );
 						return;
+					}
+					const hm_page_formatter_map* pFormatters = m_pScope ? m_pScope->formatters() : NULL;
+					const hm_page_formatter* pFmt = NULL;
+					if ( out.IsUndefined() && pFormatters ) {
+						hm_page_formatter_map::const_iterator itF = pFormatters->find( name );
+						if ( itF != pFormatters->end() && itF->second.m_fn )
+							pFmt = &itF->second;
+					}
+					if ( name == _T( "indexOf" ) && args.size() == 1 && !pFmt ) {
+						out.SetNumber( out.FindIndex( *args[ 0 ] ) );
+					} else if ( pFmt ) {
+						std::vector< const hm_js_value* > ptrs;
+						for ( size_t a = 0; a < args.size(); ++a )
+							ptrs.push_back( args[ a ] );
+						hm_js_value v;
+						if ( !pFmt->m_fn( pFmt->m_pUser, ptrs.empty() ? NULL : &ptrs[ 0 ], ptrs.size(), v ) )
+							v.SetUndefined();
+						out = v;
+					} else {
+						out.SetUndefined();
+					}
+					_DeleteArgs( args );
 					continue;
 				}
 				if ( name == _T( "length" ) ) {

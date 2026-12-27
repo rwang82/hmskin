@@ -3,7 +3,8 @@
 // everything a host writes is in this file, in five steps:
 //   1. startup     - the program's app.json is the manifest; pages[0] is the entry page
 //   2. the window  - connected to the skin, its first frame painted before it shows
-//   3. the data    - what Page( { data } ) holds, and the custom tab bar's highlight
+//   3. the data    - what Page( { data } ) holds, the custom tab bar's highlight,
+//                    and the <wxs> helpers the markup calls ( the host's functions )
 //   4. the events  - the page's handlers are the host's: switchTab shows another page,
 //                    a filter tap is answered with data, an <input>'s typing is the host's
 //   5. shutdown
@@ -18,6 +19,35 @@
 #include "win\wcmp\hm_wxss_expr.h"   // hm_js_value: the host's copy of a page's list
 #include <string>
 #include <algorithm>
+
+// the <wxs> helpers the pages' markup calls ( pages/market/market.wxs ): the
+// engine runs no wxs, the host provides the functions - registered by name
+// ( step 3 of the main ), the bindings reach them as "utils.fn( .. )"
+static bool _join_location( void*, const hm_js_value* const* args, size_t nArgs, hm_js_value& out ) {
+	hm_wxss_string s;
+	static const TCHAR* s_suffix[ 3 ] = { _T( "" ), L"\u680b", L"\u5ba4" };   // dong, shi
+	for ( size_t i = 0; i < nArgs && i < 3; ++i ) {
+		if ( !args[ i ] || !args[ i ]->IsTruthy() )
+			continue;
+		if ( !s.empty() )
+			s += _T( ' ' );
+		s += args[ i ]->ToString();
+		s += s_suffix[ i ];
+	}
+	out.SetString( s );
+	return true;
+}
+
+static bool _format_date( void*, const hm_js_value* const* args, size_t nArgs, hm_js_value& out ) {
+	if ( nArgs > 0 && args[ 0 ] && args[ 0 ]->IsTruthy() ) {
+		hm_wxss_string v = args[ 0 ]->ToString();
+		const size_t sp = v.find( _T( ' ' ) );
+		out.SetString( sp == hm_wxss_string::npos ? v : v.substr( 0, sp ) );
+	} else {
+		out.SetString( _T( "" ) );
+	}
+	return true;
+}
 
 static const TCHAR* s_szProgram = _T( "wcmp\\app.json" );   // the skin: the mini program
 static const unsigned int s_uPageWndPropId = 258;           // the window the page skin binds to
@@ -267,6 +297,10 @@ int APIENTRY _tWinMain( HINSTANCE hInstance, HINSTANCE, LPTSTR, int nCmdShow ) {
 	}
 	host.m_pRoot = pRoot;
 	host.m_hInst = hInstance;
+	// 3. the <wxs> helpers before any page that calls them renders ( "{{ utils.joinLocation( .. ) }}",
+	//    a module the data does not hold: the engine asks the host's formatters by name )
+	hm_page_set_formatter( pRoot, L"joinLocation", _join_location, NULL );
+	hm_page_set_formatter( pRoot, L"formatDate", _format_date, NULL );
 	// 3. the entry page's data and highlight before the window exists: its first frame
 	//    has them ( the same call a tab bar's switchTab answers to )
 	host.showPage( L"pages/parking/parking", 0 );

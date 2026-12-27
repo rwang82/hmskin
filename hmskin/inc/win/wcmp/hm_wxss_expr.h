@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <string>
 #include <vector>
+#include <map>
 #include <utility>
 #include "win\hm_export_defs.h"
 #include "win\wcmp\hm_wxss.h"
@@ -71,16 +72,33 @@ private:
 	object_type m_obj;
 };
 
+// a host formatter: what a <wxs> helper function would be ( the engine runs no
+// wxs - the host registers the functions the markup calls as
+// "module.fn( args )" where module is not in the data ). pArgs: the call's
+// arguments in order; out: the value the binding shows; false = undefined
+typedef bool ( *hm_page_formatter_fn )( void* pUser, const hm_js_value* const* pArgs, size_t nArgs, hm_js_value& out );
+struct HMLIB_API hm_page_formatter {
+	hm_page_formatter_fn m_fn;
+	void* m_pUser;
+	hm_page_formatter() : m_fn( NULL ), m_pUser( NULL ) {}
+	hm_page_formatter( hm_page_formatter_fn fn, void* pUser ) : m_fn( fn ), m_pUser( pUser ) {}
+};
+typedef std::map< hm_wxss_string, hm_page_formatter > hm_page_formatter_map;
+
 // the frames a binding is evaluated in, innermost first: the page data,
-// a component's literal props, a loop's item / index
+// a component's literal props, a loop's item / index; and the host's
+// formatter functions, shared by every page of the program
 class HMLIB_API hm_wxss_scope {
 public:
-	hm_wxss_scope() {}
+	hm_wxss_scope() : m_pFormatters( NULL ) {}
 	void Push( const hm_js_value* pFrame ) { if ( pFrame ) m_frames.push_back( pFrame ); }
 	void Pop() { if ( !m_frames.empty() ) m_frames.pop_back(); }
 	const hm_js_value* Lookup( const hm_wxss_string& strName ) const;   // NULL when no frame has it
+	void setFormatters( const hm_page_formatter_map* pMap ) { m_pFormatters = pMap; }
+	const hm_page_formatter_map* formatters() const { return m_pFormatters; }
 private:
 	std::vector< const hm_js_value* > m_frames;
+	const hm_page_formatter_map* m_pFormatters;
 };
 #pragma warning(pop)
 

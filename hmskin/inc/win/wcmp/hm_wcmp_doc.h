@@ -53,6 +53,10 @@ public:
 	// profile changes - the caller decides when bind() runs
 	bool setDevice( const TCHAR* szJson, hm_wxss_string* pstrError );
 	const hm_wcmp_device& getDevice() const { return m_device; }
+	// the host's formatter functions ( hm_page_set_formatter ): the program's
+	// table, shared - the bind hands it to every binding's scope
+	void setFormatters( const hm_page_formatter_map* pMap ) { m_pFormatters = pMap; }
+	const hm_page_formatter_map* getFormatters() const { return m_pFormatters; }
 
 	// the viewport the page is laid out for ( logical px ): rpx and vw are of
 	// its width, vh of its height. until the page's window has a size it is
@@ -88,6 +92,7 @@ private:
 	hm_js_value m_data;
 	hm_js_value m_tabBarData;
 	hm_wcmp_device m_device;
+	const hm_page_formatter_map* m_pFormatters;
 	std::vector< hm_css_node* > m_nodes;
 	std::map< unsigned int, hm_css_node* > m_mapIds;
 	std::vector< unsigned int > m_idsGone;

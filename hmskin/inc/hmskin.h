@@ -175,6 +175,31 @@ HMLIB_API bool hm_page_set_device( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
 // untouched = nothing is highlighted. false = not a JSON object.
 HMLIB_API bool hm_page_set_tab_bar_data( hm_uiroot* pHMUIRoot, const TCHAR* szJson );
 //////////////////////////////////////////////////////////////////////////
+// page skins, roadmap step 5 ( doc/WCMP.md 9.5 ): a <wxs> helper. the engine
+// runs no wxs; a binding like "{{ utils.joinLocation( item.block, item.building,
+// item.room ) }}" - a call on a module the data does not hold - asks the host's
+// formatters by the FUNCTION's name ( the module's name is not looked at ).
+// register once per session, before the first render of a page that uses it;
+// the pages alive re-render. fn = NULL drops the name. false = no program.
+// the north-star program's two ( pages/market/market.wxs ), as a host writes them:
+//
+//   static bool join_location( void* pUser, const hm_js_value* const* args, size_t n, hm_js_value& out ) {
+//       hm_wxss_string s;                        // "block building\u680b room\u5ba4", the falsy parts left out
+//       static const TCHAR* suffix[ 3 ] = { _T( "" ), L"\u680b", L"\u5ba4" };
+//       for ( size_t i = 0; i < n && i < 3; ++i ) {
+//           if ( !args[ i ]->IsTruthy() ) continue;
+//           if ( !s.empty() ) s += _T( ' ' );
+//           s += args[ i ]->ToString() + suffix[ i ];
+//       }
+//       out.SetString( s );
+//       return true;
+//   }
+//   hm_page_set_formatter( pRoot, L"joinLocation", join_location, NULL );
+//
+class hm_js_value;
+typedef bool ( *hm_page_formatter_fn )( void* pUser, const hm_js_value* const* pArgs, size_t nArgs, hm_js_value& out );
+HMLIB_API bool hm_page_set_formatter( hm_uiroot* pHMUIRoot, const TCHAR* szName, hm_page_formatter_fn fn, void* pUser );
+//////////////////////////////////////////////////////////////////////////
 // agent/debug aid: dump the live keelobj tree as JSON - one node per
 // keelobj { id, parentId, visible, rect } where rect is mapped into the
 // CLIENT area of hWndMain ( null + rectRaw when the mapping is

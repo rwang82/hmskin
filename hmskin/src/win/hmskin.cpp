@@ -656,6 +656,29 @@ HMLIB_API bool hm_page_set_device( hm_uiroot* pHMUIRoot, const TCHAR* szJson ) {
 	return bOk;
 }
 
+// page skins, roadmap step 5 ( doc/WCMP.md 9.5 ): a <wxs> helper the markup
+// calls as "module.fn( .. )" - the program's table, every page alive re-renders
+HMLIB_API bool hm_page_set_formatter( hm_uiroot* pHMUIRoot, const TCHAR* szName, hm_page_formatter_fn fn, void* pUser ) {
+	if ( !pHMUIRoot || !szName || !*szName )
+		return false;
+	hm_wcmp_program* pProgram = hm_wcmp_program::find( pHMUIRoot );
+	if ( !pProgram )
+		return false;
+	if ( !fn )
+		pProgram->formatters().erase( szName );
+	else
+		pProgram->formatters()[ szName ] = hm_page_formatter( fn, pUser );
+	for ( size_t i = 0; i < pProgram->pageCount(); ++i ) {
+		hm_wcmp_program::Page* pPage = pProgram->at( (unsigned int)i );
+		if ( !pPage || !pPage->m_pDecoder || !pPage->m_pDecoder->m_pDoc )
+			continue;
+		hm_wmp_page* pCtl = _PageController( pHMUIRoot, pPage->m_uIndex );
+		if ( pCtl )
+			pCtl->requestRender();
+	}
+	return true;
+}
+
 // page skins, step 4-3 ( doc/WCMP.md 8.7 ): the custom tab bar's data, what
 // getTabBar().setData takes. only the data changes, the render runs from the
 // posted message like hm_page_set_data's ( at once while no window is connected )

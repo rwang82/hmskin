@@ -511,6 +511,44 @@ static void _click_pt( HWND hWnd, POINT pt ) {
 	_pump( hWnd );
 }
 
+// the <wxs> helpers the pages' markup calls ( pages/market/market.wxs ): the
+// engine runs no wxs, the host provides the functions - registered by name
+// ( step 3 of the main ), the bindings reach them as "utils.fn( .. )"
+static bool _join_location( void*, const hm_js_value* const* args, size_t nArgs, hm_js_value& out ) {
+	hm_wxss_string s;
+	static const TCHAR* s_suffix[ 3 ] = { _T( "" ), L"\u680b", L"\u5ba4" };   // dong, shi
+	for ( size_t i = 0; i < nArgs && i < 3; ++i ) {
+		if ( !args[ i ] || !args[ i ]->IsTruthy() )
+			continue;
+		if ( !s.empty() )
+			s += _T( ' ' );
+		s += args[ i ]->ToString();
+		s += s_suffix[ i ];
+	}
+	out.SetString( s );
+	return true;
+}
+
+static bool _format_date( void*, const hm_js_value* const* args, size_t nArgs, hm_js_value& out ) {
+	if ( nArgs > 0 && args[ 0 ] && args[ 0 ]->IsTruthy() ) {
+		hm_wxss_string v = args[ 0 ]->ToString();
+		const size_t sp = v.find( _T( ' ' ) );
+		out.SetString( sp == hm_wxss_string::npos ? v : v.substr( 0, sp ) );
+	} else {
+		out.SetString( _T( "" ) );
+	}
+	return true;
+}
+
+static bool _formatter_boom( void*, const hm_js_value* const*, size_t, hm_js_value& ) {
+	return false;
+}
+
+static void _register_formatters( hm_uiroot* pRoot ) {
+	hm_page_set_formatter( pRoot, L"joinLocation", _join_location, NULL );
+	hm_page_set_formatter( pRoot, L"formatDate", _format_date, NULL );
+}
+
 static POINT _center( const RECT& rc ) {
 	POINT pt = { ( rc.left + rc.right ) / 2, ( rc.top + rc.bottom ) / 2 };
 	return pt;
@@ -837,6 +875,7 @@ static int _show( HINSTANCE hInst, const TCHAR* szPage, int nSeconds, const wcha
 		return 1;
 	}
 	printf( "hmskin: layout scale %g\n", hm_layout_scale() );
+	_register_formatters( pRoot );   // the <wxs> helpers the pages' markup calls
 	if ( _device_profile( szDevice ) ) {
 		hm_page_set_device( pRoot, _device_profile( szDevice ) );   // no window yet: rendered at once
 		printf( "hmskin: device %ls\n", szDevice );
@@ -2707,6 +2746,54 @@ int wmain( int argc, wchar_t** argv ) {
 		CHECK( ( uMask & 0xFF000000u ) == HM_WCMP_RAWID_MASK_BASE && uMask != uMask2 && ( hm_wcmp_svg_id( "<svg/>" ) & 0xFF000000u ) == HM_WCMP_RAWID_SVG_BASE
 		       && uMask != hm_wcmp_svg_id( "<svg/>" ) && sheet.m_containerDiagnostics.empty(),
 		       "maskcase a mask picture has its own id range, keyed by the svg and the colour's transparency; every mask form parses without a diagnostic" );
+	}
+
+	// ---- host formatters ( roadmap step 5 ): a <wxs> helper is a function the host
+	// registers by name; a binding's "module.fn( .. )" on a module the data does not
+	// hold calls it; a module the data holds, a method that exists, a name nobody
+	// registered are what they were
+	{
+		printf( "formattercase: begin\n" );
+		static hm_page_formatter_map s_formatters;
+		s_formatters[ L"joinLocation" ] = hm_page_formatter( _join_location, NULL );
+		s_formatters[ L"formatDate" ] = hm_page_formatter( _format_date, NULL );
+		s_formatters[ L"boom" ] = hm_page_formatter( _formatter_boom, NULL );
+		hm_js_value data;
+		data.SetObject();
+		data.ObjectSet( L"block" )->SetString( L"\u9633\u5149" );   // yang guang
+		data.ObjectSet( L"room" )->SetNumber( 1203 );
+		hm_js_value* arr = data.ObjectSet( L"list" );
+		arr->SetArray();
+		arr->ArrayAppend()->SetNumber( 7 );
+		arr->ArrayAppend()->SetNumber( 9 );
+		hm_js_value data2( data );
+		hm_js_value* utils = data2.ObjectSet( L"utils" );   // a module the data holds, without that function: its word is final
+		utils->SetObject();
+		hm_wxss_scope scope, scope2;
+		scope.Push( &data );
+		scope2.Push( &data2 );
+		hm_js_value v1, v2, v3, v4, v5, v6, v7, v8;
+		bool b1 = hm_wxss_expr_eval( L"utils.joinLocation( block, '3', room )", wcslen( L"utils.joinLocation( block, '3', room )" ), scope, v1 );   // no formatters on the scope yet: undefined
+		scope.setFormatters( &s_formatters );
+		scope2.setFormatters( &s_formatters );
+		bool b2 = hm_wxss_expr_eval( L"utils.joinLocation( block, '3', room )", wcslen( L"utils.joinLocation( block, '3', room )" ), scope, v2 );
+		bool b3 = hm_wxss_expr_eval( L"utils.formatDate( '2025-12-20 10:30:00' )", wcslen( L"utils.formatDate( '2025-12-20 10:30:00' )" ), scope, v3 );
+		bool b4 = hm_wxss_expr_eval( L"utils.formatDate( '' )", wcslen( L"utils.formatDate( '' )" ), scope, v4 );
+		bool b5 = hm_wxss_expr_eval( L"utils.joinLocation( '', '', 5 )", wcslen( L"utils.joinLocation( '', '', 5 )" ), scope, v5 );
+		bool b6 = hm_wxss_expr_eval( L"list.indexOf( 9 )", wcslen( L"list.indexOf( 9 )" ), scope, v6 );
+		bool b7 = hm_wxss_expr_eval( L"utils.nosuch( 1 )", wcslen( L"utils.nosuch( 1 )" ), scope, v7 );
+		bool b8 = hm_wxss_expr_eval( L"utils.boom( 1 )", wcslen( L"utils.boom( 1 )" ), scope, v8 );
+		bool b9 = hm_wxss_expr_eval( L"utils.joinLocation( block, '3', room )", wcslen( L"utils.joinLocation( block, '3', room )" ), scope2, v1 );
+		printf( "      formattercase: '%ls' | '%ls' '%ls' '%ls' | %g | '%ls' '%ls'\n", v2.ToString().c_str(), v3.ToString().c_str(), v4.ToString().c_str(), v5.ToString().c_str(),
+		        v6.ToNumber(), v7.ToString().c_str(), v8.ToString().c_str() );
+		CHECK( b1 && v1.IsUndefined() && b2 && v2.ToString() == L"\u9633\u5149 3\u680b 1203\u5ba4",
+		       "formattercase \"utils.joinLocation( block, '3', room )\" on a module the data does not hold is the host's formatter: the falsy parts left out, the suffixes on ( the wxs function, as the host writes it )" );
+		CHECK( b3 && v3.ToString() == L"2025-12-20" && b4 && v4.ToString().empty() && b5 && v5.ToString() == L"5\u5ba4",
+		       "formattercase formatDate takes the date part of a timestamp and nothing of an empty one; joinLocation with falsy parts skips them" );
+		CHECK( b6 && v6.ToNumber() == 1.0 && b7 && v7.IsUndefined() && b8 && v8.IsUndefined() && b9 && v1.IsUndefined(),
+		       "formattercase a real method ( indexOf ), a name nobody registered, a formatter that says false and a module the data holds without the function are what they were" );
+		CHECK( hm_page_set_formatter( NULL, L"x", _join_location, NULL ) == false, "formattercase hm_page_set_formatter without a program: false" );
+		s_formatters.clear();
 	}
 
 	// ---- a program's pages ( doc/WCMP.md section 10 ): every page's numbers sit in its own slot of the

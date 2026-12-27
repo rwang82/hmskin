@@ -30,6 +30,8 @@ tools\demo_wcmp.cmd 只是一个双击启动器（优先 Release、没有就用 
    → hm_lib_warm_render → ShowWindow。258 是启动参数里指定的「页面窗口」id。
 3. 数据：hm_page_set_data( pRoot, "<页>.sample.json" 的内容 )   （= Page 的 data / setData，页面自己重渲染）
    hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 0 }" )  （= getTabBar().setData，tab 页 onShow 里做的事）
+   hm_page_set_formatter( pRoot, L"joinLocation", fn, NULL )  （= <wxs> 里的函数：引擎不跑 wxs，宿主按名字登记，
+                  绑定里的 utils.joinLocation( .. ) 就调到它；lllclient 的两个：joinLocation / formatDate）
    窗口存在之前调，首帧就带着数据和高亮。
 4. 事件（监听器只接两种）：
    HMSKIN_EVENT_PAGE_EVENT：页面上每个被触发的处理函数名 + 该元素的 dataset（JSON）。
@@ -51,6 +53,7 @@ tools\demo_wcmp.cmd 只是一个双击启动器（优先 Release、没有就用 
   bindtap="onXxx"                               HMSKIN_EVENT_PAGE_EVENT（处理函数名 + dataset，策略在宿主）
   <input> 的输入                                HMSKIN_EVENT_PAGE_INPUT + hm_page_input_text / hm_page_input_confirm
   wx.getWindowInfo / 设备信息                   hm_page_set_device( pRoot, json )（不传 = 桌面默认档）
+  <wxs module="utils"> 里的函数                hm_page_set_formatter( pRoot, 名字, 函数, pUser )（引擎不跑 wxs，宿主登记）
   查页面里某个元素的位置                          hm_wcmp_query_rect( pRoot, L"class", n, &rc )
   页面常驻（tab 页切回状态都在）                  引擎默认：一次 hm_page_show 建页，之后只切前台
   页面栈（navigateTo / back）、app.js、生命周期   宿主策略，引擎不做（doc/WCMP.md §10）

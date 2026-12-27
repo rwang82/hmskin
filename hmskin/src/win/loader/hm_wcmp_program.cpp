@@ -62,6 +62,7 @@ hm_wcmp_program::hm_wcmp_program()
 
 void hm_wcmp_program::reset() {
 	m_pages.clear();
+	m_formatters.clear();
 	m_uCurrent = 0;
 	m_strRoot.clear();
 	m_strEntry.clear();

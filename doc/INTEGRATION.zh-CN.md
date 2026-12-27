@@ -58,7 +58,7 @@ hm_lib_shutdown( pRoot );
 | 消息列表 | `hm_msgout_append_text` / `hm_msgout_append_item`（宿主条目类继承 `hm_msgout_item_i`，列表接管所有权）/ `hm_msgout_append_image`（文件路径或 HBITMAP）/ `hm_msgout_clear` / `hm_msgout_get_scroll_top` |
 | 渲染 | `hm_set_drawtool_all`（`HM_DRAWTOL_GDI/GDIPLUS/D2D` 全量换后端）/ `hm_lib_warm_render`（connect 与 ShowWindow 之间的离屏首绘预热，消启动白闪）/ `hm_layout_scale`、`hm_layout_scale_px`（96 基准换算） |
 | 菜单 | `hm_lib_enable_trackpopupmenu_hook` / `hm_lib_popupmenu_show` |
-| 页面皮肤（§9） | `hm_page_set_data` / `hm_page_set_data_at` / `hm_page_show` / `hm_page_set_tab_bar_data` / `hm_page_set_device` / `hm_page_input_text` / `hm_page_input_confirm` / `hm_wcmp_query_rect` / `hm_wcmp_query_node` |
+| 页面皮肤（§9） | `hm_page_set_data` / `hm_page_set_data_at` / `hm_page_show` / `hm_page_set_tab_bar_data` / `hm_page_set_device` / `hm_page_set_formatter` / `hm_page_input_text` / `hm_page_input_confirm` / `hm_wcmp_query_rect` / `hm_wcmp_query_node` |
 
 常用操作（章节切换/滚动容器/文字/失效矩形）**全程不需要引擎指针**——id 进、结果出；
 控件级与布局级配置走 §3「高级面」。
@@ -288,6 +288,7 @@ InvalidateRect。
 | `wx.switchTab( { url } )` | `hm_page_show( pRoot, L"/pages/x/x" )`——第一次到才建，之后只是切到前台；tab 页常驻（数据、滚动、焦点都在）；最多 16 页 |
 | `this.getTabBar().setData( { selected } )` | `hm_page_set_tab_bar_data( pRoot, json )`——tab 页上引擎自动实例化的自定义 tab bar |
 | `wx.getWindowInfo()` / 设备 | `hm_page_set_device( pRoot, json )`——一份手机档案（平台、安全区、胶囊让位）；不传 = 桌面默认档 |
+| `<wxs module="utils">` | `hm_page_set_formatter( pRoot, L"joinLocation", fn, pUser )`——引擎不跑 wxs：绑定里 `utils.joinLocation( .. )` 这种「数据里没有的模块.函数」按函数名问宿主登记的函数（路线图 ⑤） |
 | `bindtap="onXxx"` | `HMSKIN_EVENT_PAGE_EVENT`——处理函数**名** + 该元素的 dataset（JSON）；它意味着什么由宿主定 |
 | `<input>` 的输入 | `HMSKIN_EVENT_PAGE_INPUT`（focus / blur，带矩形、字体、底色）——宿主自己放编辑框，用 `hm_page_input_text` / `hm_page_input_confirm` 把文字喂回 |
 | 某个元素在哪 | `hm_wcmp_query_rect( pRoot, L"class", n, &rc )` / `hm_wcmp_query_node( .. )` |

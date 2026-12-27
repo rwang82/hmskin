@@ -83,6 +83,7 @@ hm_wcmp_doc* hm_manifest_wcmp::detachDocument() {
 bool hm_manifest_wcmp::_prepare( hm_uiroot* pHMUIRoot ) {
 	m_pDoc = new hm_wcmp_doc();
 	hm_wcmp_program& program = hm_wcmp_program::of( pHMUIRoot );
+	m_pDoc->setFormatters( &program.formatters() );   // the host's wxs helpers, for every page
 	if ( m_bProgram ) {
 		// app.json: the program, and its entry page as page 0
 		if ( !program.readApp( m_strPagePath.c_str() ) )

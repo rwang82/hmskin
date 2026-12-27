@@ -5,6 +5,7 @@
 #include <vector>
 #include "win\hm_export_defs.h"
 #include "win\wcmp\hm_wxss.h"
+#include "win\wcmp\hm_wxss_expr.h"
 
 class hm_uiroot;
 class hm_layoutdecoder_css;
@@ -61,6 +62,10 @@ public:
 	void removeLast();
 	void reset();
 
+	// the host's formatter functions ( hm_page_set_formatter ): one table for
+	// the whole program, every page's bindings see it
+	hm_page_formatter_map& formatters() { return m_formatters; }
+
 	// the program of a session ( one uiroot per process ): a static table,
 	// the entry goes at shutdown. NULL = none
 	static hm_wcmp_program* find( hm_uiroot* pUIRoot );
@@ -69,6 +74,7 @@ public:
 
 private:
 	std::vector< Page > m_pages;
+	hm_page_formatter_map m_formatters;
 	unsigned int m_uCurrent;
 	hm_wxss_string m_strRoot;                // trailing separator
 	hm_wxss_string m_strEntry;               // app.json's pages[0], or the single page
