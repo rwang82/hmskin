@@ -105,17 +105,37 @@ HMSkinRegressionWcmp.exe --page wcmp\pages\mine\mine.wxml > ..\..\..\regression_
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
 type ..\..\..\regression_debug.tmp >> regression_debug.log
-rem path 14: the parking page on an iphone, device before the window
+rem path 14: lllclient's market page ( roadmap step 5 )
+HMSkinRegressionWcmp.exe --page wcmp\pages\market\market.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 15: my-parking ( the weui bar's back chevron, the status badges )
+HMSkinRegressionWcmp.exe --page wcmp\pages\my-parking\my-parking.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 16: my-favorite ( the mixed feed )
+HMSkinRegressionWcmp.exe --page wcmp\pages\my-favorite\my-favorite.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 17: my-market ( the ::after plus )
+HMSkinRegressionWcmp.exe --page wcmp\pages\my-market\my-market.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 18: the parking page on an iphone, device before the window
 HMSkinRegressionWcmp.exe --device-first ios > ..\..\..\regression_debug.tmp 2>&1
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
 type ..\..\..\regression_debug.tmp >> regression_debug.log
-rem path 15: the parking page on an android phone
+rem path 19: the parking page on an android phone
 HMSkinRegressionWcmp.exe --device-first android > ..\..\..\regression_debug.tmp 2>&1
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
 type ..\..\..\regression_debug.tmp >> regression_debug.log
-rem path 16: the preview host path, headless
+rem path 20: the preview host path, headless
 HMSkinRegressionWcmp.exe --show 2 > ..\..\..\regression_debug.tmp 2>&1
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp

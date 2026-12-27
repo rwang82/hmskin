@@ -10,8 +10,10 @@ assets\wcmp 是小程序本身（和微信开发者工具里的工程一模一�
   app.wxss                      全局样式
   custom-tab-bar\               开发者写的自定义 tab bar（一个组件）
   components\navigation-bar\   导航栏组件
-  pages\parking, pages\mine    lllclient 的两个真实页面（wxml / wxss / json + .sample.json 数据）
-  pages\market, pages\community 占位页（「待开发…」，路线图 ⑤ / ⑨ 接真页面时替换文件即可）
+  pages\parking, pages\mine,   lllclient 的真实页面（wxml / wxss / json + .sample.json 数据）：
+  pages\market,              车位 / 集市两个 tab 页，mine，和从 mine 菜单进的三个「我的」页
+  pages\my-parking, my-favorite, my-market
+  pages\community               占位页（「待开发…」，路线图 ⑨ 接真页面时替换文件即可）
   image\                        图片：车位卡片的三张车位照片和一个头像是画出来的示意（tools\render_demo_photos.swift
                                  重新生成；真实接入时来自后端），default_parking / default_avatar / logo 是 lllclient 自己的
 引擎直接读 wxml / wxss，不生成任何中间代码。
@@ -37,6 +39,9 @@ tools\demo_wcmp.cmd 只是一个双击启动器（优先 Release、没有就用 
    HMSKIN_EVENT_PAGE_EVENT：页面上每个被触发的处理函数名 + 该元素的 dataset（JSON）。
      switchTab  → hm_page_show( pRoot, dataset 里的 path )：第一次到的页在这里建，之后只是切到前台
                   （tab 页常驻：数据、滚动位置、焦点都在）；然后像 onShow 一样交 selected 和数据。
+     onMenuTap  → mine 的菜单项：dataset 里的 item.path 就是要开的页（ 我的车位 / 我的收藏 / 我的集市，
+                  页面脚本里是 wx.navigateTo）→ 同样 hm_page_show；这些页没有 tab bar，不交 selected。
+     back       → 三个「我的」页顶上 weui 导航栏的返回箭头（ 组件脚本里是 wx.navigateBack）→ 回 mine。
      onTypeChange → 宿主按类型挑出列表，hm_page_set_data 交回去（= setData），页面自己重渲染。
      其它处理函数 → 这里只 OutputDebugString；宿主自己的页面跳转写在这一点。
    HMSKIN_EVENT_PAGE_INPUT：<input> 得到 / 失去焦点。输入由宿主提供：把一个无边框 EDIT 挪到

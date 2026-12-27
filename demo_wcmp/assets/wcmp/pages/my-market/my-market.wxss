@@ -1,0 +1,181 @@
+/* my-market.wxss - 我的集市页样式 */
+page {
+  height: 100vh;
+  background: #f5f5f5;
+}
+
+.list-scroll {
+  height: 100vh;
+  padding-bottom: 120rpx;
+}
+
+.market-list {
+  padding: 16rpx 24rpx;
+}
+
+.market-card {
+  display: flex;
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
+}
+
+.card-image {
+  width: 200rpx;
+  height: 150rpx;
+  border-radius: 12rpx;
+  flex-shrink: 0;
+  background: #eee;
+}
+
+.card-info {
+  flex: 1;
+  margin-left: 24rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 150rpx;
+}
+
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-title {
+  flex: 1;
+  font-size: 15px;
+  color: #333;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+.card-price {
+  font-size: 15px;
+  color: #ff6b35;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.card-middle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-stats {
+  font-size: 11px;
+  color: #bbb;
+}
+
+.card-time {
+  font-size: 12px;
+  color: #bbb;
+}
+
+.card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-location {
+  font-size: 12px;
+  color: #999;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  max-width: 60%;
+}
+
+.card-status {
+  display: inline;
+}
+
+.status-published {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #f0faf5;
+  color: #07c160;
+}
+
+.status-offline {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #f5f5f5;
+  color: #999;
+}
+
+.republish-btn {
+  font-size: 12px;
+  color: #07c160;
+  padding: 2px 8px;
+  border: 1px solid #07c160;
+  border-radius: 4px;
+}
+
+.empty-state {
+  display: flex;
+  justify-content: center;
+  padding: 160rpx 0;
+}
+
+.empty-text {
+  color: #999;
+  font-size: 28rpx;
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 32rpx 0;
+}
+
+.load-more-text {
+  color: #999;
+  font-size: 26rpx;
+}
+
+/* 浮动发布按钮 */
+.float-publish-btn {
+  position: fixed;
+  right: 40rpx;
+  bottom: 120rpx;
+  width: 100rpx;
+  height: 100rpx;
+  background: #07c160;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8rpx 24rpx rgba(7, 193, 96, 0.4);
+}
+
+.float-plus {
+  width: 32rpx;
+  height: 4rpx;
+  background: #fff;
+  border-radius: 2rpx;
+  position: relative;
+}
+
+.float-plus::after {
+  content: '';
+  position: absolute;
+  width: 32rpx;
+  height: 4rpx;
+  background: #fff;
+  border-radius: 2rpx;
+  transform: rotate(90deg);
+}

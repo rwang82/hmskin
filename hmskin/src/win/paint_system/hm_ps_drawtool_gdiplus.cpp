@@ -249,7 +249,9 @@ bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_
 	hm_uires_text_data::tstring_type strEllipsis;
 	if ( ( pText->m_eTextFlag & hm_uires_text_data::TEXTFLAG_ELLIPSIS ) && pText->m_dTextW > 0.0 ) {
 		const double dblScaleE = hm_layout_scale();
-		const double dblAvail = ( rcCanvas.right - rcCanvas.left ) / dblScaleE;
+		// the box is whole device pixels ( floored at both edges ): a text that
+		// fills its own box may be a fraction of one past it - not a cut
+		const double dblAvail = ( rcCanvas.right - rcCanvas.left + 1 ) / dblScaleE;
 		if ( pText->m_dTextW > dblAvail + 0.01 && dblAvail > 0.0 ) {
 			if ( pText->m_dEllipsisAvail != dblAvail ) {
 				const hm_rs_font_param& fp = pRawResFont->getFontParam();

@@ -1,0 +1,83 @@
+<!--my-parking.wxml - 我的车位页面-->
+<page-meta>
+  <navigation-bar title="我的车位" back="{{true}}" color="black" background="#FFF"></navigation-bar>
+</page-meta>
+
+<view class="page-container">
+  <!-- 未登录状态 -->
+  <view class="not-logged-in" wx:if="{{!isLoggedIn}}">
+    <image class="empty-icon" src="/image/empty.png" mode="aspectFit"></image>
+    <text class="empty-text">请先登录</text>
+    <text class="empty-hint">登录后查看您发布的车位</text>
+  </view>
+
+  <!-- 已登录状态 -->
+  <block wx:else>
+    <!-- 车位列表 -->
+    <scroll-view
+      class="scrollarea"
+      scroll-y
+      type="list"
+      bindscrolltolower="onLoadMore"
+      refresher-enabled
+      refresher-triggered="{{isRefreshing}}"
+      bindrefresherrefresh="onRefresh"
+    >
+      <view class="parking-list" wx:if="{{parkingList.length > 0}}">
+        <view
+          class="parking-card {{item.status == 4 ? 'offline' : ''}}"
+          wx:for="{{parkingList}}"
+          wx:key="id"
+          bindtap="goToDetail"
+          data-id="{{item.id}}"
+        >
+          <image class="parking-image" src="{{item._thumbnailPath || item.images[0] || '/image/default_parking.png'}}" mode="aspectFill"></image>
+          <view class="parking-info">
+            <view class="parking-title-row">
+              <text class="parking-title">{{item.floor ? item.floor + '层 ' : ''}}{{item.parking_no}}</text>
+              <view class="parking-status status-{{item.status}}">
+                {{item.status == 0 ? '草稿' : item.status == 1 ? '已发布' : item.status == 2 ? '已出租' : item.status == 3 ? '已出售' : '已下架'}}
+              </view>
+            </view>
+            <view class="parking-community">{{item.community_name}}</view>
+            <view class="parking-meta">
+              <view class="parking-type type-{{item.type}}">
+                {{item.type == 1 ? '出租' : '出售'}}
+              </view>
+              <view class="parking-price">
+                <text class="price-value">{{item.price}}</text>
+                <text class="price-unit">{{item.type == 1 ? '元/月' : '万'}}</text>
+              </view>
+              <!-- 重新发布按钮，仅已下架车位显示 -->
+              <view class="republish-btn" wx:if="{{item.status == 4}}" catchtap="onRepublish" data-id="{{item.id}}">
+                重新发布
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 空状态 -->
+      <view class="empty-state" wx:if="{{!isLoading && parkingList.length === 0}}">
+        <image class="empty-icon" src="/image/empty.png" mode="aspectFit"></image>
+        <text class="empty-text">暂无发布的车位</text>
+        <text class="empty-hint">点击下方按钮发布车位</text>
+        <button class="publish-btn" bindtap="goToPublish">发布车位</button>
+      </view>
+
+      <!-- 加载更多 -->
+      <view class="load-more" wx:if="{{parkingList.length > 0}}">
+        <text wx:if="{{isLoading}}">加载中...</text>
+        <text wx:elif="{{!hasMore}}">没有更多了</text>
+      </view>
+
+      <!-- 底部安全区 -->
+      <view class="safe-bottom"></view>
+    </scroll-view>
+
+    <!-- 发布按钮 -->
+    <view class="float-publish-btn" bindtap="goToPublish">
+      <text class="publish-icon">+</text>
+    </view>
+  </block>
+</view>

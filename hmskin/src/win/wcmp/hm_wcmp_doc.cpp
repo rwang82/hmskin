@@ -290,8 +290,9 @@ struct _BindCtx {
 	std::vector< unsigned int >* m_pIdsGone;
 	const hm_js_value* m_pStandIn;
 	const hm_js_value* m_pTabBar;
+	const hm_wcmp_device* m_pDevice;   // the navigation bar's stand-in reads the capsule's room
 	unsigned int* m_pNextLoopId;   // the page's loop-instance counter ( a scratch tree: a local one )
-	_BindCtx() : m_pIdsGone( NULL ), m_pStandIn( NULL ), m_pTabBar( NULL ), m_pNextLoopId( NULL ) {}
+	_BindCtx() : m_pIdsGone( NULL ), m_pStandIn( NULL ), m_pTabBar( NULL ), m_pDevice( NULL ), m_pNextLoopId( NULL ) {}
 };
 
 static const hm_js_value* _StandInFrame( unsigned int uStandIn, const _BindCtx& ctx ) {
@@ -332,10 +333,24 @@ static const double s_dNavBarLeft = 16.0;
 // title centred - the right room equals the left slot. on android and in the
 // devtools the safe area's top ( the window info's ) goes into an inline
 // style, elsewhere env() carries it
-static void _StandInNavBar( hm_js_value& frame, const hm_wcmp_device& dev ) {
+// the room the bar keeps on its right: the capsule's ( gap + width ), or the
+// left slot's own padding where there is none; never less than dMin ( a bar
+// with the back / home button needs its wrapper's 46px: with no capsule the
+// slot would be its 16px padding and the centred title would cover the button )
+static double _NavBarRoom( const hm_wcmp_device& dev, double dMin ) {
 	const double dRoom = dev.m_bMenu ? ( dev.m_dMenuGap + dev.m_dMenuW ) : s_dNavBarLeft;
+	return ( dRoom >= dMin ) ? dRoom : dMin;
+}
+
+// the back / home button's wrapper: the 12px chevron and its padding, the
+// negative margins taken back off
+static const double s_dNavBarBack = 46.0;
+
+static void _StandInNavBar( hm_js_value& frame, const hm_wcmp_device& dev, double dMinRoom = 0.0 ) {
+	const double dRoom = _NavBarRoom( dev, dMinRoom );
+	const bool bLeft = ( dMinRoom > 0.0 ) ? true : dev.m_bMenu;
 	hm_wxss_string strRoom = _NumText( dRoom );
-	hm_wxss_string strLeft = _NumText( dev.m_bMenu ? dRoom : 0.0 );
+	hm_wxss_string strLeft = _NumText( bLeft ? dRoom : 0.0 );
 	frame.SetObject();
 	frame.ObjectSet( _T( "ios" ) )->SetBool( !dev.m_bAndroid );
 	frame.ObjectSet( _T( "innerPaddingRight" ) )->SetString( _T( "padding-right: " ) + strRoom + _T( "px" ) );
@@ -576,6 +591,15 @@ static void _BindNode( hm_css_node* pNode, hm_wxss_scope& scope, bool bHide, _Bi
 	// what the script set at attach ( or the host handed over ) is the
 	// component's data: no prop of the same name outranks it
 	const hm_js_value* pStandIn = _StandInFrame( pNode->m_uStandIn, ctx );
+	hm_js_value standInBar;
+	if ( pStandIn && pNode->m_uStandIn == HM_WCMP_STANDIN_WEUI_NAVBAR && ctx.m_pDevice
+	     && ( _AttrTruth( pNode, _T( "back" ), scope ) || _AttrTruth( pNode, _T( "homeButton" ), scope ) ) ) {
+		// a bar with the back / home button: the wrapper needs its 46px on the left even
+		// where no capsule asks for room ( css: the slot is its 16px padding then and the
+		// centre covers the button ); both sides get the room, the title stays centred
+		_StandInNavBar( standInBar, *ctx.m_pDevice, s_dNavBarBack );
+		pStandIn = &standInBar;
+	}
 	if ( pStandIn )
 		scope.Push( pStandIn );
 	_BindChildren( pNode, scope, false, ctx );
@@ -823,6 +847,7 @@ static void _RunBind( hm_css_node* pRoot, const hm_wxss_sheet* pSheet, const hm_
 	scope.setFormatters( pFormatters );
 	hm_js_value standInNavBar;
 	if ( pDevice ) {
+		ctx.m_pDevice = pDevice;
 		_StandInNavBar( standInNavBar, *pDevice );
 		ctx.m_pStandIn = &standInNavBar;
 	}
@@ -942,6 +967,7 @@ void hm_wcmp_doc::bind() {
 	ctx.m_pIdsGone = &m_idsGone;
 	ctx.m_pTabBar = &m_tabBarData;
 	ctx.m_pNextLoopId = &m_uNextLoopId;
+	ctx.m_pDevice = &m_device;
 	_RunBind( m_pRoot, &m_sheet, &m_data, m_dViewportW, m_dViewportH, &m_device, ctx, m_pFormatters );
 	reindex();
 }

@@ -6,7 +6,8 @@
 //   3. the data    - what Page( { data } ) holds, the custom tab bar's highlight,
 //                    and the <wxs> helpers the markup calls ( the host's functions )
 //   4. the events  - the page's handlers are the host's: switchTab shows another page,
-//                    a filter tap is answered with data, an <input>'s typing is the host's
+//                    mine's menu shows the page its item names, the weui bar's back shows
+//                    mine, a filter tap is answered with data, an <input>'s typing is the host's
 //   5. shutdown
 // the pages are the mini program itself ( assets\wcmp, copied next to the exe at build
 // time ): app.json, app.wxss, custom-tab-bar\, components\navigation-bar\, pages\.
@@ -111,9 +112,11 @@ public:
 	void showPage( const TCHAR* szPagePath, int nTab ) {
 		if ( !m_pRoot || !hm_page_show( m_pRoot, szPagePath ) )
 			return;   // no such page file: nothing changed
-		TCHAR szBar[ 48 ];
-		swprintf_s( szBar, 48, L"{ \"selected\": %d }", nTab );
-		hm_page_set_tab_bar_data( m_pRoot, szBar );
+		if ( nTab >= 0 ) {   // a tab page: the bar's highlight ( a page reached by a menu has no bar )
+			TCHAR szBar[ 48 ];
+			swprintf_s( szBar, 48, L"{ \"selected\": %d }", nTab );
+			hm_page_set_tab_bar_data( m_pRoot, szBar );
+		}
 		std::wstring strPage( szPagePath );
 		if ( !strPage.empty() && strPage[ 0 ] == L'/' )
 			strPage.erase( 0, 1 );
@@ -150,6 +153,21 @@ public:
 				std::wstring strPath;
 				if ( _JsonString( pEvent->m_szDataset, L"path", strPath ) )
 					showPage( strPath.c_str(), _JsonNumber( pEvent->m_szDataset, L"index" ) );
+				return;
+			}
+			if ( wcscmp( pEvent->m_szHandler, L"onMenuTap" ) == 0 ) {
+				// mine's menu: the item tapped is the dataset's ( its path ) - wx.navigateTo
+				// in the page's script; the engine shows the page, nothing is stacked ( the
+				// page behind stays alive: back is the weui bar's button below )
+				std::wstring strPath;
+				if ( _JsonString( pEvent->m_szDataset, L"path", strPath ) )
+					showPage( strPath.c_str(), -1 );
+				return;
+			}
+			if ( wcscmp( pEvent->m_szHandler, L"back" ) == 0 ) {
+				// the weui navigation bar's back button: wx.navigateBack in the component's
+				// script - here: back to the page the menu was on ( mine, the fourth tab )
+				showPage( L"/pages/mine/mine", 4 );
 				return;
 			}
 			if ( wcscmp( pEvent->m_szHandler, L"onTypeChange" ) == 0 ) {

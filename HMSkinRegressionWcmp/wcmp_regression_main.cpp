@@ -49,7 +49,7 @@ static int s_nPass = 0;
 
 class regression_listener : public hmskin_event_listener_base {
 public:
-	regression_listener() : m_nBtnClick( 0 ), m_nPageEvent( 0 ), m_bVerbose( false ), m_pRoot( NULL ), m_szDataOnEvent( NULL ), m_bSwitchOnTab( false ) {}
+	regression_listener() : m_nBtnClick( 0 ), m_nPageEvent( 0 ), m_bVerbose( false ), m_pRoot( NULL ), m_szDataOnEvent( NULL ), m_bSwitchOnTab( false ), m_bSwitchOnMenu( false ) {}
 	virtual ~regression_listener() {}
 	// what the host does about a focus change ( the preview host brings an
 	// editor up ), and about a page event ( the page's own script would )
@@ -84,6 +84,17 @@ public:
 				strPath.erase( strPath.find( L'"' ) );
 				hm_page_show( m_pRoot, strPath.c_str() );
 			}
+			// mine's menu ( the dataset's item.path ) and the weui bar's back button: the
+			// demo host's way ( roadmap step 5 ) - shown from inside the dispatch
+			if ( m_pRoot && m_bSwitchOnMenu && pEvent->m_szHandler && pEvent->m_szDataset ) {
+				if ( wcscmp( pEvent->m_szHandler, L"onMenuTap" ) == 0 && wcsstr( pEvent->m_szDataset, L"\"path\":\"" ) ) {
+					std::wstring strPath( wcsstr( pEvent->m_szDataset, L"\"path\":\"" ) + 8 );
+					strPath.erase( strPath.find( L'"' ) );
+					hm_page_show( m_pRoot, strPath.c_str() );
+				} else if ( wcscmp( pEvent->m_szHandler, L"back" ) == 0 ) {
+					hm_page_show( m_pRoot, L"/pages/mine/mine" );
+				}
+			}
 			_onPageEvent( pEvent );
 		} else if ( uEvent == HMSKIN_EVENT_PAGE_INPUT ) {
 			const hm_page_input* pInput = ( const hm_page_input* )pParam1;
@@ -117,6 +128,7 @@ public:
 	std::wstring m_strLastType, m_strLastDetail;
 	bool m_bVerbose;   // the preview host echoes the events on its console
 	bool m_bSwitchOnTab;   // the program gate: switchTab shows the page at once ( the demo host's way )
+	bool m_bSwitchOnMenu;  // ... and mine's onMenuTap ( dataset item.path ) shows that page, the bar's back shows mine - roadmap step 5
 	hm_uiroot* m_pRoot;
 	const TCHAR* m_szDataOnEvent;
 };
@@ -2953,6 +2965,7 @@ int wmain( int argc, wchar_t** argv ) {
 		return 1;
 	}
 	++s_nPass; printf( "PASS startup on a mini-program page ( CreateManifestData -> hm_manifest_wcmp )\n" );
+	_register_formatters( pRoot );   // the <wxs> helpers the market pages' markup calls, before the first render
 	// the device "--device-first" names is set while the page has no window
 	// yet: the render runs at once, the first frame is already the device's
 	if ( szDeviceFirst && !bBtnPage )
@@ -3086,6 +3099,10 @@ int wmain( int argc, wchar_t** argv ) {
 	const bool bSvgPage = ( _tcsstr( szPage, _T( "svgtest" ) ) != NULL );
 	const bool bImgPage = ( _tcsstr( szPage, _T( "imgtest" ) ) != NULL );
 	const bool bMinePage = ( _tcsstr( szPage, _T( "pages\\mine\\" ) ) != NULL );
+	const bool bMarketPage = ( _tcsstr( szPage, _T( "pages\\market\\" ) ) != NULL );
+	const bool bMyParkingPage = ( _tcsstr( szPage, _T( "my-parking" ) ) != NULL );
+	const bool bMyFavoritePage = ( _tcsstr( szPage, _T( "my-favorite" ) ) != NULL );
+	const bool bMyMarketPage = ( _tcsstr( szPage, _T( "my-market" ) ) != NULL );
 	if ( bRadiusPage ) {
 		// ---- border-radius through the loader chain, pixels read back. every
 		// specimen sits at a known place on the dark page; a corner the curve
@@ -3431,6 +3448,217 @@ int wmain( int argc, wchar_t** argv ) {
 		CHECK( abs( nPress - 223 ) <= 2 && abs( nDragOut - 223 ) <= 2 && abs( nReleaseOut - 248 ) <= 2,
 		       "wrappage a press keeps its look while the pointer is dragged off, and ends on the release outside" );
 		_pump( hWnd );
+	} else if ( bMarketPage || bMyParkingPage || bMyFavoritePage || bMyMarketPage ) {
+		// ---- roadmap step 5 ( doc/WCMP.md 9.5 ): lllclient's market ( the second tab page )
+		// and its three "my" list pages through the loader chain. the boxes are the
+		// devtools' ( 390, a status bar of 47 ) scaled to this window ( 376, the desktop
+		// profile: no status bar, no capsule room ): the weui bar is 44 high here, its
+		// back chevron 12 x 24 at 16 / 10; the rpx terms round down one by one
+		const bool bMyPage = bMyParkingPage || bMyFavoritePage || bMyMarketPage;
+		const wchar_t* szPageName = bMarketPage ? L"market" : bMyParkingPage ? L"my-parking" : bMyFavoritePage ? L"my-favorite" : L"my-market";
+		wchar_t szSample[ 160 ];
+		swprintf_s( szSample, 160, L"wcmp\\pages\\%s\\%s.sample.json", szPageName, szPageName );
+		std::wstring strSample;
+		const bool bHaveSample = _read_utf8_file( szSample, strSample );
+		CHECK( bHaveSample && hm_page_set_data( pRoot, strSample.c_str() ), "roadmap5 the page's sample data is the host's word ( Page( { data } ) ): taken" );
+		if ( bMarketPage )
+			hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 1 }" );   // the page's onShow: the second item
+		_pump( hWnd );
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		COLORREF clr = 0;
+		// the weui navigation bar: 44 high, the title centred in it; with back = true a
+		// chevron - the svg mask in the bar's colour - 16 from the left, 10 down
+		RECT rcBar, rcCentre, rcChevron;
+		// with back = true the slot takes the button wrapper's 46 on both sides ( css: with
+		// no capsule's room the slot would be its 16px padding and the centre cover the button )
+		const double dSlot = bMyPage ? 46.0 : 16.0;
+		const bool bBar = _qro( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0.0, 0.0, 376.0, 44.0, rcBar )
+		                  && _qro( pRoot, _T( "weui-navigation-bar__center" ), 0, dSlot, 0.0, 376.0 - 2.0 * dSlot, 44.0, rcCentre );
+		const bool bLeftSlot = bMyPage ? _qr( pRoot, _T( "weui-navigation-bar__left" ), 0, 0.0, 0.0, 46.0, 44.0 ) : true;
+		const bool bChevron = bMyPage && bBar && _qro( pRoot, _T( "weui-navigation-bar__btn_goback" ), 0, 16.0, 10.0, 12.0, 24.0, rcChevron );
+		int nTitleInk = bBar ? _count_dark( hWnd, pKeelObjRoot, rcCentre ) : -1;
+		int nChevronInk = bChevron ? _count_dark( hWnd, pKeelObjRoot, rcChevron ) : -1;
+		COLORREF cCorner = 0;
+		if ( bChevron )
+			_pixel_at( hWnd, pKeelObjRoot, rcChevron.left, rcChevron.top, cCorner );
+		int nRedTab = 0, nGreenTab = 0, nSat = 0;   // the tab bar's selected item ( the market block )
+		printf( "      bar: title ink %d; chevron ink %d corner %06x\n", nTitleInk, nChevronInk, (unsigned)cCorner );
+		CHECK( bBar && bLeftSlot && nTitleInk >= 20, "roadmap5 the weui navigation bar on the desktop profile: 44 high, the title centred and drawn; with back = true the left slot is the button wrapper's 46 ( the title's box 284 between the rooms )" );
+		CHECK( !bMyPage || ( bChevron && nChevronInk >= 10 && _near( cCorner, RGB( 0xff, 0xff, 0xff ), 6 ) ),
+		       "roadmap5 back = true: the chevron is the svg mask in the bar's colour ( 12 x 24 at 16 / 10 - measured in the devtools ), a dark stroke, the corners the bar" );
+		if ( bMarketPage ) {
+			// the filter bar, the list, the cards: the picture 200 x 150rpx, one line of
+			// title with the dots where WeChat clamps two, the price, the publisher row,
+			// the location joined and the date cut by the host's formatters
+			RECT rcFilter, rcChip, rcBox, rcBtn, rcList, rcCard, rcImage, rcInfo, rcTitle, rcPrice, rcAvatar, rcNick, rcStats, rcBottom, rcLoc, rcTime, rcTab;
+			const bool bRects = _qro( pRoot, _T( "filter-bar" ), 0, 0.0, 44.0, 376.0, 44.0, rcFilter )
+			                    && _qro( pRoot, _T( "filter-item" ), 0, 12.0, 51.3333, 52.0, 29.3333, rcChip )
+			                    && _qro( pRoot, _T( "search-box" ), 0, 72.0, 50.0, 224.0, 32.0, rcBox )
+			                    && _qro( pRoot, _T( "search-btn" ), 0, 304.0, 50.0, 60.0, 32.0, rcBtn )
+			                    && _qro( pRoot, _T( "list-scroll" ), 0, 0.0, 88.0, 376.0, 530.0, rcList )
+			                    && _qro( pRoot, _T( "market-card" ), 0, 12.0, 96.0, 352.0, 99.3333, rcCard )
+			                    && _qro( pRoot, _T( "card-image" ), 0, 24.0, 108.0, 100.0, 75.3333, rcImage )
+			                    && _qro( pRoot, _T( "card-info" ), 0, 136.0, 108.0, 216.0, 75.3333, rcInfo )
+			                    && _qro( pRoot, _T( "card-title" ), 0, 136.0, 108.0, 164.0, 21.3333, rcTitle )
+			                    && _qro( pRoot, _T( "card-price" ), 0, 308.0, 108.0, 44.0, 21.3333, rcPrice )
+			                    && _qro( pRoot, _T( "card-avatar" ), 0, 136.0, 137.3333, 20.0, 20.0, rcAvatar )
+			                    && _qro( pRoot, _T( "card-nick" ), 0, 162.0, 139.3333, 48.0, 16.6667, rcNick, 2 )
+			                    && _qro( pRoot, _T( "card-stats" ), 0, 304.6667, 140.0, 47.3333, 15.3333, rcStats, 2 )
+			                    && _qro( pRoot, _T( "card-bottom" ), 0, 136.0, 166.0, 216.0, 17.3333, rcBottom, 2 )
+			                    && _qro( pRoot, _T( "card-location" ), 0, 136.0, 166.0, 114.0, 17.3333, rcLoc, 2 )
+			                    && _qro( pRoot, _T( "card-time" ), 0, 285.3333, 166.0, 66.6667, 17.3333, rcTime, 2 )
+			                    && _qro( pRoot, _T( "tab-bar" ), 0, 0.0, 617.3333, 376.0, 50.6667, rcTab, 2 );
+			// the second card: a short title, the price as the words
+			const bool bSecond = bRects && _qr( pRoot, _T( "card-title" ), 1, 136.0, 217.3333, 177.3333, 20.6667, 2 )
+			                     && _qr( pRoot, _T( "card-price" ), 1, 321.3333, 217.3333, 30.6667, 20.6667, 2 );
+			// the texts the host's formatters made ( <wxs> is the host's ): the location
+			// joined with the suffixes, the date cut from the timestamp; the price + its unit
+			hm_wcmp_node_info info;
+			wchar_t szText[ 128 ] = { 0 };
+			info.m_szText = szText; info.m_nTextMax = 128;
+			const bool bLoc = hm_wcmp_query_node( pRoot, _T( "card-location" ), 0, &info ) && wcscmp( szText, L"\u9633\u5149\u82b1\u56ed 3\u680b 1203\u5ba4" ) == 0;
+			const bool bTime = hm_wcmp_query_node( pRoot, _T( "card-time" ), 0, &info ) && wcscmp( szText, L"2025-12-20" ) == 0;
+			const bool bPrice = hm_wcmp_query_node( pRoot, _T( "card-price" ), 0, &info ) && wcscmp( szText, L"300\u5143" ) == 0
+			                   && hm_wcmp_query_node( pRoot, _T( "card-price" ), 1, &info ) && wcscmp( szText, L"\u9762\u8bae" ) == 0;
+			const bool bStats = hm_wcmp_query_node( pRoot, _T( "card-stats" ), 0, &info ) && wcscmp( szText, L"42\u4eba\u770b\u8fc7" ) == 0;
+			if ( !bLoc ) printf( "      market location text: '%ls'\n", szText );
+			// the look: the chip and the button green, the price orange, the title cut with the dots
+			RECT rcDots = { rcTitle.right - _px( 20.0 ), rcTitle.top, rcTitle.right, rcTitle.bottom }, rcDotsInk;
+			const bool bDots = bRects && _ink_box( hWnd, pKeelObjRoot, rcDots, RGB( 0xff, 0xff, 0xff ), rcDotsInk, 40 );
+			int nRedPrice = 0, nGreenPrice = 0, nSatPrice = 0;
+			if ( bRects )
+				_count_hues( hWnd, pKeelObjRoot, rcPrice, nRedPrice, nGreenPrice, nSatPrice );
+			const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, rcChip.left + _px( 4 ), ( rcChip.top + rcChip.bottom ) / 2, clr ) && _near( clr, RGB( 0x07, 0xc1, 0x60 ), 8 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcBtn.left + _px( 4 ), ( rcBtn.top + rcBtn.bottom ) / 2, clr ) && _near( clr, RGB( 0x07, 0xc1, 0x60 ), 8 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcImage.left + _px( 50 ), rcImage.top + _px( 37 ), clr ) && GetBValue( clr ) > 150   // the photo
+			                 && hm_wcmp_query_rect( pRoot, _T( "tabbar_text" ), 1, &rcChip ) && ( _count_hues( hWnd, pKeelObjRoot, rcChip, nRedTab, nGreenTab, nSat ), nGreenTab > 0 );
+			printf( "      market: rects %d second %d, location %d time %d price %d stats %d, dots %d, price red %d, tab green %d, pixels %d\n", (int)bRects, (int)bSecond, (int)bLoc, (int)bTime, (int)bPrice, (int)bStats, (int)bDots, nRedPrice, nGreenTab, (int)bPx );
+			CHECK( bRects && bSecond, "marketpage the filter bar ( 44, a 64rpx chip and button, the search box between ), the list under it to the tab bar, the cards: 24rpx padding round a 200 x 150rpx picture and an info column of min-height 150rpx with its rows ( title one line here, where WeChat clamps two ), the tab bar 50.67 over the bottom" );
+			CHECK( bLoc && bTime && bPrice && bStats, "marketpage the <wxs> helpers are the host's formatters: joinLocation ( the falsy parts left out, the suffixes on ), formatDate ( the date part ); the price with its unit, or the words; N ren kan guo" );
+			CHECK( bPx && bDots && nRedPrice >= 4, "marketpage the look: the chip and the button in the green, the picture, the price in its orange, the second tab item green; the long title ends in the dots" );
+			// the empty state: the host's other sample
+			std::wstring strEmpty;
+			if ( _read_utf8_file( L"wcmp\\pages\\market\\market.empty.sample.json", strEmpty ) )
+				hm_page_set_data( pRoot, strEmpty.c_str() );
+			_pump( hWnd );
+			RECT rcEmptyText;
+			const bool bEmpty = hm_wcmp_query_rect( pRoot, _T( "empty-text" ), 0, &rcEmptyText ) && hm_wcmp_query_rect( pRoot, _T( "market-card" ), 0, &rcCard ) == false
+			                   && hm_wcmp_query_rect( pRoot, _T( "search-box" ), 0, &rcBox );
+			CHECK( bEmpty, "marketpage an empty list: the empty state's text, no card, the bar and the search box as they were" );
+			CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_market.png" ) ), "marketpage page painted to wcmp_market.png" );
+		} else if ( bMyParkingPage ) {
+			// the list of the user's parking spots: the card of the parking page with a
+			// status badge beside the title, the type chip and the price on the last
+			// row, the offline one with a republish button, the floating publish button
+			RECT rcScroll, rcCard, rcImage, rcTitleRow, rcTitle, rcStatus, rcCommunity, rcMeta, rcType, rcPrice, rcValue, rcUnit, rcRepublish, rcFab, rcIcon;
+			const bool bRects = _qro( pRoot, _T( "scrollarea" ), 0, 0.0, 44.0, 376.0, 624.0, rcScroll )
+			                    && _qro( pRoot, _T( "parking-card" ), 0, 12.0, 54.0, 352.0, 99.3333, rcCard )
+			                    && _qro( pRoot, _T( "parking-image" ), 0, 24.0, 66.0, 100.0, 75.3333, rcImage )
+			                    && _qro( pRoot, _T( "parking-title-row" ), 0, 136.0, 66.0, 216.0, 21.3333, rcTitleRow )
+			                    && _qro( pRoot, _T( "parking-title" ), 0, 136.0, 66.0, 166.0, 21.3333, rcTitle )
+			                    && _qro( pRoot, _T( "parking-status" ), 0, 310.0, 67.3333, 42.0, 18.0, rcStatus, 2 )
+			                    && _qro( pRoot, _T( "parking-community" ), 0, 136.0, 91.3333, 216.0, 16.6667, rcCommunity, 2 )
+			                    && _qro( pRoot, _T( "parking-meta" ), 0, 136.0, 116.0, 216.0, 25.3333, rcMeta, 2 )
+			                    && _qro( pRoot, _T( "parking-type" ), 0, 136.0, 118.0, 38.6667, 21.3333, rcType, 2 )
+			                    && _qro( pRoot, _T( "parking-price" ), 0, 289.3333, 116.0, 62.6667, 25.3333, rcPrice, 2 )
+			                    && _qro( pRoot, _T( "price-value" ), 0, 289.3333, 116.0, 33.3333, 25.3333, rcValue, 2 )
+			                    && _qro( pRoot, _T( "price-unit" ), 0, 324.6667, 122.6667, 27.3333, 15.3333, rcUnit, 2 )
+			                    && _qro( pRoot, _T( "republish-btn" ), 0, 282.0, 225.3333, 68.0, 24.6667, rcRepublish, 2 )
+			                    && _qro( pRoot, _T( "float-publish-btn" ), 0, 306.0, 598.0, 50.0, 50.0, rcFab )
+			                    && _qro( pRoot, _T( "publish-icon" ), 0, 320.6667, 596.0, 20.6667, 50.0, rcIcon, 2 );
+			// the offline card ( status 4 ): the price before the republish button, the badge grey
+			const bool bOffline = bRects && _qr( pRoot, _T( "parking-price" ), 1, 174.6667, 224.6667, 52.0, 25.3333, 2 )
+			                      && _qr( pRoot, _T( "price-unit" ), 1, 215.3333, 232.0, 11.3333, 15.3333, 2 );
+			hm_wcmp_node_info info;
+			wchar_t szText[ 128 ] = { 0 };
+			info.m_szText = szText; info.m_nTextMax = 128;
+			const bool bTexts = hm_wcmp_query_node( pRoot, _T( "parking-title" ), 0, &info ) && wcscmp( szText, L"2\u5c42 A-088" ) == 0
+			                   && hm_wcmp_query_node( pRoot, _T( "parking-status" ), 0, &info ) && wcscmp( szText, L"\u5df2\u53d1\u5e03" ) == 0
+			                   && hm_wcmp_query_node( pRoot, _T( "parking-status" ), 1, &info ) && wcscmp( szText, L"\u5df2\u4e0b\u67b6" ) == 0
+			                   && hm_wcmp_query_node( pRoot, _T( "parking-status" ), 2, &info ) && wcscmp( szText, L"\u8349\u7a3f" ) == 0
+			                   && hm_wcmp_query_node( pRoot, _T( "price-unit" ), 1, &info ) && wcscmp( szText, L"\u4e07" ) == 0;
+			const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, rcStatus.left + _px( 4 ), rcStatus.top + 2, clr ) && _near( clr, RGB( 0xe6, 0xf7, 0xff ), 6 )   // the published badge
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcCard.left + _px( 4 ), rcCard.top + _px( 4 ), clr ) && clr == RGB( 0xff, 0xff, 0xff )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcFab.left + _px( 6 ), ( rcFab.top + rcFab.bottom ) / 2, clr ) && _near( clr, RGB( 0x07, 0xc1, 0x60 ), 8 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, ( rcIcon.left + rcIcon.right ) / 2, ( rcIcon.top + rcIcon.bottom ) / 2, clr ) && clr == RGB( 0xff, 0xff, 0xff )   // the plus
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcRepublish.left + _px( 6 ), ( rcRepublish.top + rcRepublish.bottom ) / 2, clr ) && _near( clr, RGB( 0x07, 0xc1, 0x60 ), 30 );
+			printf( "      my-parking: rects %d offline %d texts %d pixels %d\n", (int)bRects, (int)bOffline, (int)bTexts, (int)bPx );
+			CHECK( bRects && bOffline, "myparkingpage the list fills the window under the bar ( 624 ); the card: 24rpx padding, the 200 x 150rpx picture, the title row with a 42 x 18 badge at its end, the community line, the meta row ( the type chip, the price at the end: the 36rpx value and the small unit ); the offline card's price before its republish button; the floating button 50 x 50 at 20 / 20 with its +" );
+			CHECK( bTexts, "myparkingpage the status badges are the markup's ternaries over the data ( published / offline / draft ), the title the floor + the number, a sale's unit" );
+			CHECK( bPx, "myparkingpage the look: the badge on its blue, the card white, the floating button green with a white +, the republish button green" );
+			// the floating button's tap and the chevron's: page events with the markup's names
+			const int nMark = listener.m_nPageEvent;
+			_click_pt( hWnd, _center( rcFab ) );
+			const int nFabTaps = _count_handlers( listener, nMark, L"goToPublish" );
+			const int nMark2 = listener.m_nPageEvent;
+			_click_pt( hWnd, _center( rcChevron ) );
+			const int nBackTaps = _count_handlers( listener, nMark2, L"back" );
+			const bool bFabTap = nFabTaps == 1, bBackTap = nBackTaps == 1;
+			printf( "      my-parking taps: fab %d, back %d ( events %d -> %d -> %d )\n", nFabTaps, nBackTaps, nMark, nMark2, listener.m_nPageEvent );
+			CHECK( bFabTap && bBackTap, "myparkingpage the floating button's tap is goToPublish, the bar's chevron is back - both page events ( what they do is the host's )" );
+			CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_myparking.png" ) ), "myparkingpage page painted to wcmp_myparking.png" );
+		} else if ( bMyFavoritePage ) {
+			// the mixed feed: a parking card and a market card, each with an unfavourite
+			// button; the market card here shows the time raw ( the page's own markup )
+			RECT rcParking, rcMarket, rcTitle, rcPrice, rcUnfav1, rcUnfav2, rcStats, rcTime, rcLoc;
+			const bool bRects = _qro( pRoot, _T( "parking-card" ), 0, 12.0, 54.0, 352.0, 99.3333, rcParking )
+			                    && _qro( pRoot, _T( "market-card" ), 0, 12.0, 163.3333, 352.0, 98.6667, rcMarket )
+			                    && _qro( pRoot, _T( "card-title" ), 0, 136.0, 175.3333, 164.0, 20.6667, rcTitle, 2 )
+			                    && _qro( pRoot, _T( "card-price" ), 0, 308.0, 175.3333, 44.0, 20.6667, rcPrice, 2 )
+			                    && _qro( pRoot, _T( "unfavorite-btn" ), 0, 288.0, 118.0, 64.0, 20.6667, rcUnfav1, 2 )
+			                    && _qro( pRoot, _T( "unfavorite-btn" ), 1, 288.0, 229.3333, 64.0, 20.6667, rcUnfav2, 2 )
+			                    && _qro( pRoot, _T( "card-stats" ), 0, 136.0, 204.6667, 47.3333, 15.3333, rcStats, 2 )
+			                    && _qro( pRoot, _T( "card-time" ), 0, 234.0, 204.0, 118.0, 17.3333, rcTime, 2 )
+			                    && _qro( pRoot, _T( "card-location" ), 0, 136.0, 231.3333, 114.0, 16.6667, rcLoc, 2 );
+			hm_wcmp_node_info info;
+			wchar_t szText[ 128 ] = { 0 };
+			info.m_szText = szText; info.m_nTextMax = 128;
+			const bool bTexts = hm_wcmp_query_node( pRoot, _T( "card-time" ), 0, &info ) && wcscmp( szText, L"2025-12-20 10:30:00" ) == 0   // raw: this page binds publish_time itself
+			                   && hm_wcmp_query_node( pRoot, _T( "card-location" ), 0, &info ) && wcscmp( szText, L"\u9633\u5149\u82b1\u56ed 3\u680b 1203\u5ba4" ) == 0;
+			const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, rcUnfav1.left + _px( 6 ), rcUnfav1.top + _px( 3 ), clr ) && GetRValue( clr ) > 200 && GetGValue( clr ) < 120;   // red
+			printf( "      my-favorite: rects %d texts %d pixels %d\n", (int)bRects, (int)bTexts, (int)bPx );
+			CHECK( bRects, "myfavoritepage the feed: a parking card then a market card ( the two markups the page switches on _type ), each with its unfavourite button at the row's end; the market card's stats at the left and the raw time at the right of its middle row" );
+			CHECK( bTexts && bPx, "myfavoritepage the location joined by the host's formatter, the time as this page binds it ( raw ), the unfavourite button red" );
+			CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_myfavorite.png" ) ), "myfavoritepage page painted to wcmp_myfavorite.png" );
+		} else {
+			// the user's market items: a status badge under the title, the location and the
+			// date, the offline item with a republish button; the floating button's plus is
+			// a bar and its ::after turned 90 degrees
+			RECT rcList, rcCard, rcTitle, rcPrice, rcStatus1, rcStatus2, rcLoc, rcTime, rcRepublish, rcFab, rcPlus;
+			const bool bRects = _qro( pRoot, _T( "list-scroll" ), 0, 0.0, 44.0, 376.0, 728.0, rcList )
+			                    && _qro( pRoot, _T( "market-card" ), 0, 12.0, 52.0, 352.0, 99.3333, rcCard )
+			                    && _qro( pRoot, _T( "card-title" ), 0, 136.0, 64.0, 164.0, 21.3333, rcTitle, 2 )
+			                    && _qro( pRoot, _T( "card-price" ), 0, 308.0, 64.0, 44.0, 21.3333, rcPrice, 2 )
+			                    && _qro( pRoot, _T( "card-status" ), 0, 136.0, 93.3333, 52.0, 20.6667, rcStatus1, 2 )
+			                    && _qro( pRoot, _T( "card-status" ), 1, 136.0, 199.3333, 52.0, 20.6667, rcStatus2, 2 )
+			                    && _qro( pRoot, _T( "card-location" ), 0, 136.0, 122.0, 114.0, 17.3333, rcLoc, 2 )
+			                    && _qro( pRoot, _T( "card-time" ), 0, 285.3333, 122.0, 66.6667, 17.3333, rcTime, 2 )
+			                    && _qro( pRoot, _T( "republish-btn" ), 0, 136.0, 225.3333, 66.0, 22.6667, rcRepublish, 2 )
+			                    && _qro( pRoot, _T( "float-publish-btn" ), 0, 306.0, 558.0, 50.0, 50.0, rcFab )
+			                    && _qro( pRoot, _T( "float-plus" ), 0, 323.3333, 582.0, 16.0, 2.0, rcPlus, 1 );
+			hm_wcmp_node_info info;
+			wchar_t szText[ 128 ] = { 0 };
+			info.m_szText = szText; info.m_nTextMax = 128;
+			const bool bTexts = hm_wcmp_query_node( pRoot, _T( "card-time" ), 0, &info ) && wcscmp( szText, L"2025-12-20" ) == 0
+			                   && hm_wcmp_query_node( pRoot, _T( "card-location" ), 0, &info ) && wcscmp( szText, L"\u9633\u5149\u82b1\u56ed 3\u680b 1203\u5ba4" ) == 0
+			                   && hm_wcmp_query_node( pRoot, _T( "card-status" ), 1, &info ) && wcscmp( szText, L"\u5df2\u4e0b\u67b6" ) == 0;
+			// the plus: white on the bar's row at its centre, white 6 above it ( the turned
+			// ::after ), the button's green 10 above ( past the stroke )
+			const int nCx = ( rcPlus.left + rcPlus.right ) / 2;
+			COLORREF cBar = 0, cAbove = 0, cFar = 0, cFab = 0, cBadge = 0;
+			const bool bProbes = bRects && _pixel_at( hWnd, pKeelObjRoot, nCx, ( rcPlus.top + rcPlus.bottom ) / 2, cBar )
+			                     && _pixel_at( hWnd, pKeelObjRoot, nCx, rcPlus.top - _px( 6 ), cAbove ) && _pixel_at( hWnd, pKeelObjRoot, nCx, rcPlus.top - _px( 10 ), cFar )
+			                     && _pixel_at( hWnd, pKeelObjRoot, rcFab.left + _px( 6 ), ( rcFab.top + rcFab.bottom ) / 2, cFab )
+			                     && _pixel_at( hWnd, pKeelObjRoot, rcStatus1.left + _px( 6 ), rcStatus1.top + 2, cBadge );
+			const bool bPx = bProbes && _near( cBar, RGB( 0xff, 0xff, 0xff ), 12 ) && _near( cAbove, RGB( 0xff, 0xff, 0xff ), 12 ) && _near( cFar, RGB( 0x07, 0xc1, 0x60 ), 12 )
+			                 && _near( cFab, RGB( 0x07, 0xc1, 0x60 ), 12 ) && _near( cBadge, RGB( 0xf0, 0xfa, 0xf5 ), 8 );
+			printf( "      my-market probes: bar %06x above %06x far %06x fab %06x badge %06x ( plus %ld,%ld %ldx%ld )\n", (unsigned)cBar, (unsigned)cAbove, (unsigned)cFar, (unsigned)cFab, (unsigned)cBadge,
+			        rcPlus.left, rcPlus.top, rcPlus.right - rcPlus.left, rcPlus.bottom - rcPlus.top );
+			printf( "      my-market: rects %d texts %d pixels %d\n", (int)bRects, (int)bTexts, (int)bPx );
+			CHECK( bRects, "mymarketpage the list ( 100vh + its padding, under the bar ), the cards with a status badge under the title and the location / date row, the offline item's republish button; the floating button 50 x 50 at 20 / 20 and its 16 x 2 bar" );
+			CHECK( bTexts && bPx, "mymarketpage the date and the location by the host's formatters, the badge of an offline item; the plus is the bar AND its ::after turned 90 degrees ( a white stroke above the bar ), the button green" );
+			CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_mymarket.png" ) ), "mymarketpage page painted to wcmp_mymarket.png" );
+		}
 	} else if ( bMinePage ) {
 		// ---- lllclient's mine page ( roadmap step 3 ) through the loader chain: the user card with a 1rpx
 		// border and a gradient avatar ring, the menu lists with hairlines between their items and none under
@@ -5074,14 +5302,57 @@ int wmain( int argc, wchar_t** argv ) {
 		listener.m_bSwitchOnTab = true;
 		RECT rcItem1, rcItem0, rcPh;
 		const bool bItems = hm_wcmp_query_rect( pRoot, _T( "tab-bar-item" ), 1, &rcItem1 ) && hm_wcmp_query_rect( pRoot, _T( "tab-bar-item" ), 0, &rcItem0 );
-		_click_pt( hWnd, _center( rcItem1 ) );   // the bar's second item: the market placeholder
+		_click_pt( hWnd, _center( rcItem1 ) );   // the bar's second item: the market page ( roadmap step 5: the real one )
 		hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 1 }" );
 		_pump( hWnd );
-		const bool bMarket = bItems && hm_wcmp_query_rect( pRoot, _T( "placeholder-text" ), 0, &rcPh )
-		                     && hm_wcmp_query_rect( pRoot, _T( "empty-state" ), 0, &rcEmpty ) == false;
+		// built during the dispatch, shown at once: the page without data shows its empty
+		// state; the host's sample makes the cards ( the formatters were registered at the startup )
+		RECT rcSearch, rcMkCard;
+		std::wstring strMarket;
+		const bool bReadMarket = _read_utf8_file( L"wcmp\\pages\\market\\market.sample.json", strMarket );
+		hm_page_set_data( pRoot, bReadMarket ? strMarket.c_str() : L"{}" );
+		_pump( hWnd );
+		const bool bMarketBox = hm_wcmp_query_rect( pRoot, _T( "search-box" ), 0, &rcSearch ) != NULL;
+		const bool bMarketCard = hm_wcmp_query_rect( pRoot, _T( "market-card" ), 0, &rcMkCard );
+		const bool bMarketTab = hm_wcmp_query_rect( pRoot, _T( "tab-bar" ), 0, &rcPh );
+		const bool bMarket = bItems && bMarketBox && bMarketCard && bMarketTab && rcPh.bottom <= _px( 668.0 ) + 1;
+		printf( "      program market: items %d box %d card %d tab %d ( bottom %ld ), sample read %d\n", (int)bItems, (int)bMarketBox, (int)bMarketCard, (int)bMarketTab, bMarketTab ? rcPh.bottom : -1L, (int)bReadMarket );
 		_click_pt( hWnd, _center( rcItem0 ) );   // back to the first item: parking, its empty state as left
 		const bool bBack = hm_wcmp_query_rect( pRoot, _T( "empty-state" ), 0, &rcEmpty ) != NULL;
-		CHECK( bMarket && bBack, "programcase hm_page_show from inside a page event's handler ( the demo answers switchTab right there ): the page is built during the dispatch and shown at once, the way back works" );
+		CHECK( bMarket && bBack, "programcase hm_page_show from inside a page event's handler ( the demo answers switchTab right there ): the market page is built during the dispatch and shown at once - its search box, cards from the host's data, its own bar - and the way back works" );
+		// mine's menu names the page in its dataset ( item.path ): the host shows it the
+		// same way; the bar's back brings mine back ( roadmap step 5 )
+		hm_page_show( pRoot, L"/pages/mine/mine" );
+		_pump( hWnd );
+		std::wstring strMine2;
+		if ( _read_utf8_file( L"wcmp\\pages\\mine\\mine.sample.json", strMine2 ) )
+			hm_page_set_data( pRoot, strMine2.c_str() );
+		_pump( hWnd );
+		listener.m_bSwitchOnMenu = true;
+		RECT rcMenuItem, rcGoBack, rcMyCard, rcMineCard;
+		const bool bMenu = hm_wcmp_query_rect( pRoot, _T( "menu-item" ), 1, &rcMenuItem );   // my_parking ( menuList's order )
+		const int nMarkMenu = listener.m_nPageEvent;
+		_click_pt( hWnd, _center( rcMenuItem ) );
+		std::wstring strMyParking;
+		if ( _read_utf8_file( L"wcmp\\pages\\my-parking\\my-parking.sample.json", strMyParking ) )
+			hm_page_set_data( pRoot, strMyParking.c_str() );
+		_pump( hWnd );
+		const bool bMenuTap = _count_handlers( listener, nMarkMenu, L"onMenuTap" ) == 1;
+		const bool bGoBackRect = hm_wcmp_query_rect( pRoot, _T( "weui-navigation-bar__btn_goback" ), 0, &rcGoBack );
+		const bool bMyCardRect = hm_wcmp_query_rect( pRoot, _T( "parking-card" ), 0, &rcMyCard );
+		const bool bMineHidden = hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcMineCard ) == false;   // mine is behind: its card is not the front page's
+		const bool bMyShown = bMenu && bMenuTap && bGoBackRect && bMyCardRect && bMineHidden;
+		printf( "      program my-parking parts: menu %d tap %d goback %d card %d mine hidden %d\n", (int)bMenu, (int)bMenuTap, (int)bGoBackRect, (int)bMyCardRect, (int)bMineHidden );
+		hm_keel_obj* pRootMy = NULL;   // the fourth page built here: parking, mine, market, then it - its slot's root
+		hm_get_keelobj( pRoot, hm_wcmp_page_id_base( 3 ), &pRootMy );
+		int nGoBackInk = ( bMyShown && pRootMy ) ? _count_dark( hWnd, pRootMy, rcGoBack ) : -1;
+		const int nMarkBack = listener.m_nPageEvent;
+		_click_pt( hWnd, _center( rcGoBack ) );   // the weui bar's back: the host shows mine again
+		const bool bBackHome = bMyShown && _count_handlers( listener, nMarkBack, L"back" ) == 1 && hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcMineCard );
+		printf( "      program my-parking: shown %d ( back ink %d ), back home %d\n", (int)bMyShown, nGoBackInk, (int)bBackHome );
+		CHECK( bMyShown && nGoBackInk >= 10, "programcase mine's menu item ( onMenuTap, the dataset's item.path ) shows my-parking from inside the dispatch: its bar with the back chevron, its cards from the host's data, mine behind" );
+		CHECK( bBackHome, "programcase the bar's back ( the handler back ) shows mine again from inside the dispatch" );
+		listener.m_bSwitchOnMenu = false;
 		hm_page_show( pRoot, L"/pages/mine/mine" );
 		_pump( hWnd );
 		// the tree dump names both roots; the picture for the eye
@@ -5093,7 +5364,7 @@ int wmain( int argc, wchar_t** argv ) {
 			for ( size_t q = strDump.find( L"\"parentId\": -1" ); q != std::wstring::npos; q = strDump.find( L"\"parentId\": -1", q + 1 ) )
 				++nRoots;
 		}
-		CHECK( nDump == (unsigned int)_count_keelobjs( pRoot ) && nRoots == 3, "programcase the tree dump lists every keelobj with a root per page - three pages" );
+		CHECK( nDump == (unsigned int)_count_keelobjs( pRoot ) && nRoots == 4, "programcase the tree dump lists every keelobj with a root per page - four pages ( parking, mine, market, my-parking )" );
 		CHECK( _save_png( hWnd, pRootMine, _T( "wcmp_program_mine.png" ) ), "programcase mine in front painted to wcmp_program_mine.png" );
 	}
 

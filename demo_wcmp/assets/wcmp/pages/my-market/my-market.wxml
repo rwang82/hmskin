@@ -1,0 +1,46 @@
+<!--my-market.wxml - 我的集市页-->
+<page-meta>
+  <navigation-bar title="我的集市" back="{{true}}" color="black" background="#FFF"></navigation-bar>
+</page-meta>
+
+<wxs src="../market/market.wxs" module="utils" />
+
+<scroll-view scroll-y type="list" class="list-scroll" bindscrolltolower="onLoadMore">
+  <view class="market-list">
+    <view class="market-card" wx:for="{{marketList}}" wx:key="id" data-id="{{item.id}}" bindtap="goToDetail">
+      <image class="card-image" src="{{item._thumbnailPath || (item.images && item.images[0]) || ''}}" mode="aspectFill" lazy-load binderror="onImageError" data-index="{{index}}" />
+      <view class="card-info">
+        <view class="card-top">
+          <text class="card-title">{{item.title}}</text>
+          <text class="card-price">{{item.price_unit === '面议' || item.price === 0 ? '面议' : item.price + '元'}}</text>
+        </view>
+        <view class="card-middle">
+          <text class="card-status {{item.status === 1 ? 'status-published' : 'status-offline'}}">{{item.status === 1 ? '已发布' : '已下架'}}</text>
+          <text class="card-stats" wx:if="{{item.status === 1}}">{{item.view_count || 0}}人看过</text>
+        </view>
+        <view class="card-bottom">
+          <text class="card-location" wx:if="{{item.block || item.building || item.room}}">{{utils.joinLocation(item.block, item.building, item.room)}}</text>
+          <text class="card-time" wx:if="{{item.status !== 4}}">{{utils.formatDate(item.publish_time)}}</text>
+          <text class="republish-btn" wx:if="{{item.status === 4}}" catchtap="onRepublish" data-id="{{item.id}}">重新上架</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="empty-state" wx:if="{{!isLoading && !isLoggedIn}}">
+    <text class="empty-text">请先登录后查看</text>
+  </view>
+
+  <view class="empty-state" wx:elif="{{!isLoading && marketList.length === 0}}">
+    <text class="empty-text">暂无发布记录</text>
+  </view>
+
+  <view class="load-more" wx:if="{{isLoading}}">
+    <text class="load-more-text">加载中...</text>
+  </view>
+</scroll-view>
+
+<!-- 浮动发布按钮 -->
+<view class="float-publish-btn" bindtap="goToPublish">
+  <view class="float-plus"></view>
+</view>

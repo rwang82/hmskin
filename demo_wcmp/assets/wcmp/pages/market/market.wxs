@@ -1,0 +1,17 @@
+function joinLocation(block, building, room) {
+  var parts = [];
+  if (block) parts.push(block);
+  if (building) parts.push(building + '栋');
+  if (room) parts.push(room + '室');
+  return parts.join(' ');
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  return dateStr.split(' ')[0];
+}
+
+module.exports = {
+  joinLocation: joinLocation,
+  formatDate: formatDate
+};

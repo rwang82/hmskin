@@ -1,0 +1,15 @@
+{
+  "isLoggedIn": true,
+  "isLoading": false,
+  "hasMore": false,
+  "isRefreshing": false,
+  "feedList": [
+    { "_type": "parking", "id": "f1",
+      "data": { "id": "f1", "type": 1, "status": 1, "price": 280, "floor": 1, "parking_no": "E-19", "community_name": "阳光花园小区第三期东区地下停车场",
+                "images": [ "/image/photo_parking_3.png" ] } },
+    { "_type": "market", "id": "f2",
+      "data": { "id": "f2", "title": "九成新婴儿推车，可坐可躺，轻便折叠，出门很方便，自提", "price": 300, "price_unit": "元", "status": 1,
+                "images": [ "/image/photo_parking_1.png" ], "block": "阳光花园", "building": "3", "room": "1203",
+                "publish_time": "2025-12-20 10:30:00", "view_count": 42, "publisher_nick": "浮生若梦", "publisher_avatar": "/image/avatar.png" } }
+  ]
+}

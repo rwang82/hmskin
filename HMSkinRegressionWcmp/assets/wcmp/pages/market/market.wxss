@@ -1,3 +1,230 @@
-page { height: 100vh; background: #f5f5f5; }
-.placeholder { height: 100%; display: flex; align-items: center; justify-content: center; }
-.placeholder-text { font-size: 30rpx; color: #999999; }
+/* pages/market/market.wxss */
+
+page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f5f5f5;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding-bottom: calc(50px + env(safe-area-inset-bottom));
+}
+
+.page-container {
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+/* 筛选栏 */
+.filter-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  background: #fff;
+  padding: 12rpx 24rpx;
+  flex-shrink: 0;
+}
+
+.filter-item {
+  flex: none;
+  text-align: center;
+  padding: 10rpx 24rpx;
+  font-size: 28rpx;
+  color: #666;
+  border-radius: 32rpx;
+  margin-right: 16rpx;
+}
+
+.filter-item.active {
+  background: #07c160;
+  color: #fff;
+}
+
+/* 搜索框 */
+.search-box {
+  display: flex;
+  align-items: center;
+  background: #f5f5f5;
+  border-radius: 32rpx;
+  padding: 0 16rpx;
+  height: 64rpx;
+  flex: 1;
+}
+
+.search-input {
+  flex: 1;
+  height: 64rpx;
+  font-size: 28rpx;
+}
+
+.search-btn {
+  flex-shrink: 0;
+  margin-left: 16rpx;
+  padding: 0 32rpx;
+  height: 64rpx;
+  background: #07c160;
+  border-radius: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-btn-text {
+  color: #fff;
+  font-size: 28rpx;
+  font-weight: 500;
+}
+
+/* 列表 */
+.list-scroll {
+  flex: 1;
+}
+
+.market-list {
+  padding: 8px 12px;
+}
+
+/* 卡片 */
+.market-card {
+  display: flex;
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
+}
+
+.market-card-new {
+  animation: card-breathe 0.5s ease-in-out 3;
+}
+
+@keyframes card-breathe {
+  0%, 100% { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05); }
+  50% { box-shadow: 0 0 0 3px rgba(7, 193, 96, 0.3); }
+}
+
+.card-image {
+  width: 200rpx;
+  height: 150rpx;
+  border-radius: 12rpx;
+  flex-shrink: 0;
+  background: #eee;
+}
+
+.card-info {
+  flex: 1;
+  margin-left: 24rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 150rpx;
+}
+
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-title {
+  flex: 1;
+  font-size: 15px;
+  color: #333;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+.card-price {
+  font-size: 15px;
+  color: #ff6b35;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.card-middle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-publisher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #eee;
+}
+
+.card-nick {
+  font-size: 12px;
+  color: #666;
+}
+
+.card-stats {
+  font-size: 11px;
+  color: #bbb;
+}
+
+.card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-location {
+  font-size: 12px;
+  color: #999;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  max-width: 60%;
+}
+
+.card-time {
+  font-size: 12px;
+  color: #bbb;
+}
+
+/* 空状态 */
+.empty-state {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 80px 0;
+}
+
+.empty-text {
+  color: #999;
+  font-size: 14px;
+}
+
+/* 加载更多 */
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0;
+}
+
+.load-more-text {
+  color: #999;
+  font-size: 13px;
+}
+
+/* 安全区 */
+.safe-bottom {
+  height: 20px;
+}

@@ -202,6 +202,44 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 
+rem lllclient's market page ( roadmap step 5 ): the second tab page - a search bar, cards whose
+rem location / date come from the host's <wxs> formatters, the tab bar's second item selected
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\market\market.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
+rem the three "my" list pages ( roadmap step 5 ): a weui bar with the back chevron ( a css mask ),
+rem the parking card with status badges, the feed of favourites, the market items with a ::after plus
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\my-parking\my-parking.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\my-favorite\my-favorite.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\my-market\my-market.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+
 rem the program ( doc/WCMP.md 10 ): startup on wcmp\app.json, the entry page, then
 rem hm_page_show building the mine page and bringing it to the front - the page
 rem behind keeps its state, paints nothing, takes no pointer
