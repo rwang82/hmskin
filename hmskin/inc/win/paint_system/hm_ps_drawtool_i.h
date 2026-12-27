@@ -40,6 +40,8 @@ struct hm_box_radius {
 // resolves them. STRETCH = no placement asked for: the picture fills the box
 enum HM_BG_SIZE { HM_BG_SIZE_STRETCH = 0, HM_BG_SIZE_AUTO, HM_BG_SIZE_CONTAIN, HM_BG_SIZE_COVER, HM_BG_SIZE_LENGTHS };
 enum HM_BG_REPEAT { HM_BG_TILE = 0, HM_BG_TILE_NO, HM_BG_TILE_X, HM_BG_TILE_Y };
+// a css border edge's style as the painter needs it ( double / groove ... draw solid )
+enum HM_PS_BORDER_STYLE { HM_PS_BORDER_SOLID = 0, HM_PS_BORDER_DASHED, HM_PS_BORDER_DOTTED };
 struct hm_bg_fit {
 	HM_BG_SIZE m_eSize;
 	bool m_bSizePct[ 2 ];      // x / y; else logical px. m_dSize < 0 = auto ( by the picture's proportion )
@@ -101,6 +103,10 @@ public:
 	// a css border: the four edges' widths in device px ( top, right, bottom, left; 0 = none ) in
 	// one colour, the corners following the radius; and a css linear gradient filling the box
 	virtual bool draw( HDC hDC, const RECT& rcCanvas, const int nWidths[ 4 ], hm_rs_rawres_color* pRawResColor, const hm_box_radius& radius ) { return false; }
+	// ... and the edges' styles ( HM_PS_BORDER_STYLE, one per width ): a backend that knows no dashes draws the border as it is
+	virtual bool draw( HDC hDC, const RECT& rcCanvas, const int nWidths[ 4 ], const int nStyles[ 4 ], hm_rs_rawres_color* pRawResColor, const hm_box_radius& radius ) {
+		return draw( hDC, rcCanvas, nWidths, pRawResColor, radius );
+	}
 	virtual bool draw( HDC hDC, const RECT& rcCanvas, const hm_ps_gradient& gradient, const hm_box_radius& radius ) { return false; }
 	virtual void draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_pic* pRawResPic, const RECT& rcRawResPart, const hm_box_radius& radius ) {
 		draw( hDC, rcCanvas, pRawResPic, rcRawResPart );

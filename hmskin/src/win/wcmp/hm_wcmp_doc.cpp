@@ -628,8 +628,8 @@ static void _DeriveVisuals( hm_css_node* pNode, bool bNoPaintIn, bool bNoHitIn )
 
 // fallback faces for a character the primary face lacks ( css font fallback ).
 // measured on the engine's VM: Segoe UI Emoji has every emoji and symbol the
-// north-star program writes in text, Segoe UI Symbol all but the newest; GDI+
-// draws them monochrome ( a browser shows colour - deferred )
+// north-star program writes in text, Segoe UI Symbol all but the newest; the
+// colour emoji are rasterised ( hm_emoji_raster ), the rest drawn monochrome
 static const TCHAR* s_aryFallbackFaces[] = { _T( "Segoe UI Emoji" ), _T( "Segoe UI Symbol" ) };
 
 // the code point at i and its length in UTF-16 units ( a surrogate pair is one )
@@ -646,14 +646,36 @@ static unsigned int _CodeAt( const hm_wxss_string& s, size_t i, size_t& nLen ) {
 	return u;
 }
 
-// which face draws the code point: the primary one if it has the glyph, else
-// the first fallback face that has, else the primary ( a box, as before )
+// a code point that shows as an emoji by default ( Unicode's Emoji_Presentation,
+// the BMP ranges the symbol font covers too, and the emoji planes ): the emoji face
+// draws it. every other
+// symbol - the check mark, arrows, the scissors - is text by default, and a browser's
+// fallback asks the symbol face first ( measured: Segoe UI Emoji's check sits left in
+// its advance, Symbol's is centred - lllclient's agreement box )
+static bool _EmojiByDefault( unsigned int u ) {
+	return ( u >= 0x231A && u <= 0x231B ) || ( u >= 0x23E9 && u <= 0x23F3 ) || ( u >= 0x23F8 && u <= 0x23FA )
+	        || u == 0x25FD || u == 0x25FE || u == 0x2614 || u == 0x2615 || ( u >= 0x2648 && u <= 0x2653 )
+	        || u == 0x267F || u == 0x2693 || u == 0x26A0 || u == 0x26A1 || u == 0x26AA || u == 0x26AB
+	        || u == 0x26BD || u == 0x26BE || u == 0x26C4 || u == 0x26C5 || u == 0x26CE || u == 0x26D4
+	        || u == 0x26EA || u == 0x26F2 || u == 0x26F3 || u == 0x26F5 || u == 0x26FA || u == 0x26FD
+	        || u == 0x2705 || u == 0x270A || u == 0x270B || u == 0x2728 || u == 0x274C || u == 0x274E
+	        || ( u >= 0x2753 && u <= 0x2755 ) || u == 0x2757 || u == 0x2763 || u == 0x2764
+	        || ( u >= 0x2795 && u <= 0x2797 ) || u == 0x27B0 || u == 0x27BF
+	        || u == 0x2B1B || u == 0x2B1C || u == 0x2B50 || u == 0x2B55
+	        || u >= 0x1F000;   // the emoji planes ( the symbol face has monochrome ones too )
+}
+
+// which face draws the code point: the primary one if it has the glyph, else the
+// first fallback face that has - the emoji face first for an emoji by default, else
+// the symbol face - else the primary ( a box, as before )
 static const TCHAR* _FaceFor( hm_css_text_metrics_i* pMetrics, const TCHAR* szFace, double dblPx, int nWeight, unsigned int uCodePoint ) {
 	if ( pMetrics->HasGlyph( dblPx, nWeight, uCodePoint, szFace ) )
 		return szFace;
-	for ( size_t f = 0; f < sizeof( s_aryFallbackFaces ) / sizeof( s_aryFallbackFaces[ 0 ] ); ++f ) {
-		if ( pMetrics->HasGlyph( dblPx, nWeight, uCodePoint, s_aryFallbackFaces[ f ] ) )
-			return s_aryFallbackFaces[ f ];
+	const size_t nFirst = _EmojiByDefault( uCodePoint ) ? 0 : 1;   // s_aryFallbackFaces: 0 emoji, 1 symbol
+	for ( size_t k = 0; k < 2; ++k ) {
+		const TCHAR* szTry = s_aryFallbackFaces[ ( nFirst + k ) % 2 ];
+		if ( pMetrics->HasGlyph( dblPx, nWeight, uCodePoint, szTry ) )
+			return szTry;
 	}
 	return szFace;
 }
@@ -895,6 +917,78 @@ bool HMLIB_API hm_wcmp_node_shown( const hm_css_node* pNode ) {
 	return pNode != NULL;
 }
 
+// css paints a negative z-index under the in-flow content, then what is not
+// positioned, then the positioned by z-index ( position: relative too:
+// measured in the devtools - a relative box declared before an overlapping
+// in-flow sibling paints over it ); z-index on a static box is nothing
+static int _StackZ( const hm_css_node* p ) {
+	return p->m_style.m_bZAuto ? 0 : p->m_style.m_nZIndex;
+}
+
+static int _StackRank( const hm_css_node* p ) {
+	if ( p->m_style.m_ePosition == HM_CSS_POSITION_STATIC )
+		return 1;
+	return ( _StackZ( p ) < 0 ) ? 0 : 2;
+}
+
+static bool _StacksBefore( const hm_css_node* a, const hm_css_node* b ) {
+	const int nRankA = _StackRank( a ), nRankB = _StackRank( b );
+	if ( nRankA != nRankB )
+		return nRankA < nRankB;
+	if ( nRankA == 1 )
+		return false;    // both in-flow: document order ( the stable sort keeps it )
+	return _StackZ( a ) < _StackZ( b );
+}
+
+// the fixed boxes written under pBox belong to the page root's list, in
+// document order ( under a fixed one too: css keeps them in the root context
+// unless it has a z-index )
+static void _StackCollectFixed( hm_css_node* pBox, std::vector< hm_css_node* >& kids ) {
+	const size_t n = pBox->m_containerChildren.size();
+	for ( size_t i = 0; i < n; ++i ) {
+		hm_css_node* pKid = pBox->m_containerChildren[ i ];
+		if ( pKid->m_bLoopTpl || pKid->m_bHidden )
+			continue;
+		if ( pKid->m_bTransparent ) {
+			_StackCollectFixed( pKid, kids );
+			continue;
+		}
+		if ( pKid->m_style.m_ePosition == HM_CSS_POSITION_FIXED )
+			kids.push_back( pKid );
+		_StackCollectFixed( pKid, kids );
+	}
+}
+
+// the boxes hanging under pParent's keelobj, in document order: through a
+// <block>; a fixed one is the page root's ( bRoot: collected wherever it is
+// written )
+static void _StackCollect( hm_css_node* pParent, bool bRoot, std::vector< hm_css_node* >& kids ) {
+	const size_t n = pParent->m_containerChildren.size();
+	for ( size_t i = 0; i < n; ++i ) {
+		hm_css_node* pKid = pParent->m_containerChildren[ i ];
+		if ( pKid->m_bLoopTpl || pKid->m_bHidden )
+			continue;
+		if ( pKid->m_bTransparent ) {
+			_StackCollect( pKid, bRoot, kids );
+			continue;
+		}
+		const bool bFixed = ( pKid->m_style.m_ePosition == HM_CSS_POSITION_FIXED );
+		if ( bRoot || !bFixed )
+			kids.push_back( pKid );
+		if ( bRoot )
+			_StackCollectFixed( pKid, kids );
+	}
+}
+
+bool HMLIB_API hm_wcmp_stacked_kids( hm_css_node* pParent, std::vector< hm_css_node* >& kids ) {
+	if ( !pParent || pParent->m_bTransparent || pParent->m_bLoopTpl || pParent->m_bHidden )
+		return false;
+	const size_t nBase = kids.size();
+	_StackCollect( pParent, ( pParent->m_pParent == NULL ), kids );
+	std::stable_sort( kids.begin() + nBase, kids.end(), _StacksBefore );
+	return true;
+}
+
 //////////////////////////////////////////////////////////////////////////
 // hm_wcmp_doc
 hm_wcmp_doc::hm_wcmp_doc()
@@ -970,6 +1064,12 @@ void hm_wcmp_doc::bind() {
 	ctx.m_pDevice = &m_device;
 	_RunBind( m_pRoot, &m_sheet, &m_data, m_dViewportW, m_dViewportH, &m_device, ctx, m_pFormatters );
 	reindex();
+	// the page scrolls by itself unless it hides its overflow ( css: the document's
+	// scroller - lllclient's about page has no scroll-view and its footer sits a bar
+	// below the fold, settings writes overflow: hidden ): the root is a scroll
+	// container of a kind - its items still flex against the window's height
+	if ( m_pRoot )
+		m_pRoot->m_bScrollY = ( m_pRoot->m_style.m_eOverflowX != HM_CSS_OVERFLOW_HIDDEN && m_pRoot->m_style.m_eOverflowY != HM_CSS_OVERFLOW_HIDDEN );
 }
 
 bool hm_wcmp_doc::setViewport( double dblW, double dblH, bool bFromWindow ) {

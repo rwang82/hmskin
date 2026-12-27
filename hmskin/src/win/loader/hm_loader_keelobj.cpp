@@ -13,6 +13,7 @@
 #include "win\hook_system\hm_hs_wnd_msg_dispatch.h"
 #include "win\wmp\hm_wndmsgprocessor_i.h"
 #include "common\FuncPack.h"
+#include <algorithm>
 #include <assert.h>
 
 
@@ -269,9 +270,10 @@ BOOL hm_loader_keelobj::_CreatePageKeelObj( hm_uiroot* pHMUIRoot, hm_css_node* p
 
 // the keelobj a page element's hangs under: that of the nearest box above it
 // in the document - except a fixed element's: it lies against the viewport,
-// so it is its page's root ( off any scroll-view's clip, painted last ). a
-// page root has nobody above it: the pages are the roots of the tree, the one
-// in front visible ( doc/WCMP.md section 10 )
+// so it is its page's root ( off any scroll-view's clip ). a page root has
+// nobody above it: the pages are the roots of the tree, the one in front
+// visible ( doc/WCMP.md section 10 ). the order among the children is css
+// paint order - _StackKeelObjs below
 static hm_keel_obj* _WantedKeelObjParent( hm_uiroot* pHMUIRoot, hm_css_node* pNode, hm_wcmp_doc* pDoc ) {
 	if ( pNode == pDoc->getRoot() )
 		return NULL;
@@ -289,9 +291,7 @@ static hm_keel_obj* _WantedKeelObjParent( hm_uiroot* pHMUIRoot, hm_css_node* pNo
 // loop template carry no number - no box, their children hang on the nearest
 // box above. the same load() runs again after every re-render: the engine
 // objects follow the tree - released for the elements that left it, built
-// for those that joined, shown or hidden as the page is bound now. the fixed
-// elements' keelobjs end up at the end of the page root's children, in
-// document order ( css: a positioned box paints above what is not )
+// for those that joined, shown or hidden as the page is bound now
 bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot ) {
 	if ( !pManifestData || !pHMUIRoot ) return false;
 	hm_wcmp_doc* pDoc = pManifestData->getDocument();
@@ -301,30 +301,20 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 	pDoc->takeGoneIds( idsGone );
 	for ( size_t i = 0; i < idsGone.size(); ++i )
 		_ReleasePageNode( pHMUIRoot, idsGone[ i ] );
-	std::vector< hm_keel_obj* > fixedObjs;
-	bool bReorderFixed = false;
 	for ( size_t i = 0; i < pDoc->getNodeCount(); ++i ) {
 		hm_css_node* pNode = pDoc->getNode( i );
 		if ( !pNode->m_uId )
 			continue;
 		hm_keel_obj* pNewKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( pNode->m_uId );
 		hm_keel_obj* pParentKeelObj = _WantedKeelObjParent( pHMUIRoot, pNode, pDoc );
-		const bool bFixed = ( pParentKeelObj != NULL && pNode->m_style.m_ePosition == HM_CSS_POSITION_FIXED );
 		if ( !pNewKeelObj ) {
 			if ( !_CreatePageKeelObj( pHMUIRoot, pNode, pParentKeelObj, &pNewKeelObj ) )
 				HM_LOADER_FAIL( false );
 			// its surface WMP: the wmp loader's, it runs before this one
 			hm_wcmp_attach_surface( pHMUIRoot, pNewKeelObj, pNode->m_uId );
-			// whatever joins the page root directly lands behind the fixed ones
-			if ( bFixed || pParentKeelObj == pHMUIRoot->m_pKeelObjFactory->getObj( pDoc->rootId() ) )
-				bReorderFixed = true;
 		} else if ( pParentKeelObj != pNewKeelObj->getParent() ) {
 			pNewKeelObj->setParent( pParentKeelObj );   // the data turned it fixed, or back
-			if ( bFixed )
-				bReorderFixed = true;
 		}
-		if ( bFixed )
-			fixedObjs.push_back( pNewKeelObj );
 		if ( pNode == pDoc->getRoot() ) {
 			// a page root shows what the program says: the page in front, or one behind it
 			// ( css visibility is its elements' matter )
@@ -354,14 +344,7 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 			}
 		}
 	}
-	if ( bReorderFixed ) {
-		// off and on again: setParent alone does not move a child to the end
-		hm_keel_obj* pRootKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( pDoc->rootId() );
-		for ( size_t i = 0; i < fixedObjs.size(); ++i ) {
-			fixedObjs[ i ]->setParent( NULL );
-			fixedObjs[ i ]->setParent( pRootKeelObj );
-		}
-	}
+	_StackKeelObjs( pHMUIRoot, pDoc );
 	// the safety net: a keelobj of the page whose element is gone
 	_OrphanScan scan;
 	scan.m_pDoc = pDoc;
@@ -369,6 +352,44 @@ bool hm_loader_keelobj::load( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIR
 	for ( size_t i = 0; i < scan.m_ids.size(); ++i )
 		_ReleasePageNode( pHMUIRoot, scan.m_ids[ i ] );
 	return true;
+}
+
+// the boxes under every keelobj in css paint order ( hm_wcmp_stacked_kids ):
+// the tree's child order is the paint order. load() runs again after every
+// re-render, so a list is re-hung only when it no longer matches - off and on
+// again, setParent alone does not move a child. a keelobj not in the list ( an
+// element gone, a box whose wx:if is not taken ) stays where it is: invisible,
+// or the orphan scan's
+BOOL hm_loader_keelobj::_StackKeelObjs( hm_uiroot* pHMUIRoot, hm_wcmp_doc* pDoc ) {
+	std::vector< hm_css_node* > kids;
+	std::vector< hm_keel_obj* > want, have;
+	for ( size_t i = 0; i < pDoc->getNodeCount(); ++i ) {
+		hm_css_node* pNode = pDoc->getNode( i );
+		if ( !pNode->m_uId )
+			continue;
+		hm_keel_obj* pParentKeelObj = pHMUIRoot->m_pKeelObjFactory->getObj( pNode->m_uId );
+		kids.clear();
+		if ( !pParentKeelObj || !hm_wcmp_stacked_kids( pNode, kids ) )
+			continue;
+		want.clear();
+		for ( size_t k = 0; k < kids.size(); ++k ) {
+			hm_keel_obj* pKid = kids[ k ]->m_uId ? pHMUIRoot->m_pKeelObjFactory->getObj( kids[ k ]->m_uId ) : NULL;
+			if ( pKid && pKid->getParent() == pParentKeelObj )
+				want.push_back( pKid );
+		}
+		have.clear();
+		for ( size_t k = 0; k < pParentKeelObj->m_containerKeelObjs.size(); ++k ) {
+			if ( std::find( want.begin(), want.end(), pParentKeelObj->m_containerKeelObjs[ k ] ) != want.end() )
+				have.push_back( pParentKeelObj->m_containerKeelObjs[ k ] );
+		}
+		if ( have == want )
+			continue;
+		for ( size_t k = 0; k < want.size(); ++k ) {
+			want[ k ]->setParent( NULL );
+			want[ k ]->setParent( pParentKeelObj );
+		}
+	}
+	return TRUE;
 }
 
 

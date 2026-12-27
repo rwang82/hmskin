@@ -40,21 +40,26 @@ HMLIB_API hm_layoutdecoder_css* hm_wcmp_page_decoder( hm_uiroot* pUIRoot ) {
 
 //////////////////////////////////////////////////////////////////////////
 // the hit test
-// later siblings lie on top, so they are asked first; a hidden subtree (
-// wx:if not taken, loop templates ) is not there, a <block> only passes
+// the boxes under a keelobj are asked in the reverse of css paint order (
+// hm_wcmp_stacked_kids - what paints last is asked first; a fixed box is in
+// the page root's list, never cut by a scroll-view ); a hidden subtree (
+// wx:if not taken, loop templates ) is not there;
 // only its own box is on screen: a scroll-view's viewport, or any box that
-// hides its overflow ( css: what sticks out is not there to be tapped ).
-// a fixed box is not part of this walk: it lies on top of everything and no
-// scroll-view cuts it - hm_wcmp_hit_test asks those first
+// hides its overflow ( css: what sticks out is not there to be tapped )
 static bool _ClipsKids( const hm_css_node* pKid ) {
 	return pKid->m_bScrollY || pKid->m_style.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN
 	       || pKid->m_style.m_eOverflowY == HM_CSS_OVERFLOW_HIDDEN;
 }
 
-static hm_css_node* _HitTest( hm_css_node* pNode, const POINT& pt, const RECT* prcClip, hm_css_node** ppUnclipped ) {
-	for ( size_t i = pNode->m_containerChildren.size(); i > 0; --i ) {
-		hm_css_node* pKid = pNode->m_containerChildren[ i - 1 ];
-		if ( pKid->m_bHidden || pKid->m_style.m_ePosition == HM_CSS_POSITION_FIXED )
+static hm_css_node* _HitTest( hm_css_node* pNode, const POINT& pt, const RECT* prcClip, hm_css_node** ppUnclipped,
+                              std::vector< hm_css_node* >& kids ) {
+	const size_t nBase = kids.size();
+	if ( !hm_wcmp_stacked_kids( pNode, kids ) )
+		return NULL;
+	const size_t nCount = kids.size();   // the levels below append after it
+	for ( size_t i = nCount; i > nBase; --i ) {
+		hm_css_node* pKid = kids[ i - 1 ];
+		if ( pKid->m_bHidden || pKid->m_bLoopTpl || !pKid->m_uId )
 			continue;
 		const RECT* prcKidClip = prcClip;
 		RECT rcView;
@@ -66,9 +71,10 @@ static hm_css_node* _HitTest( hm_css_node* pNode, const POINT& pt, const RECT* p
 		}
 		// a box that takes no taps ( css ) is still walked into: what it shows
 		// may be hittable, and what lies under it gets the tap otherwise
-		hm_css_node* pHit = _HitTest( pKid, pt, prcKidClip, ppUnclipped );
+		hm_css_node* pHit = _HitTest( pKid, pt, prcKidClip, ppUnclipped, kids );
 		if ( pHit )
 			return pHit;
+		kids.resize( nCount );
 	}
 	if ( pNode->m_bTransparent || !pNode->m_pUser || pNode->m_bNoHit )
 		return NULL;
@@ -91,22 +97,10 @@ HMLIB_API hm_css_node* hm_wcmp_hit_test_at( hm_uiroot* pUIRoot, unsigned int uPa
 	hm_layoutdecoder_css* pDecoder = hm_wcmp_page_decoder_at( pUIRoot, uPageIndex );
 	if ( !pDecoder || !pDecoder->m_pDoc || !pDecoder->m_pDoc->getRoot() )
 		return NULL;
-	hm_wcmp_doc* pDoc = pDecoder->m_pDoc;
-	// the fixed boxes first: they paint above everything else ( their keelobjs
-	// hang off the page root's end ), the later ones on top, never clipped
-	for ( size_t i = pDoc->getNodeCount(); i > 0; --i ) {
-		hm_css_node* pFixed = pDoc->getNode( i - 1 );
-		if ( pFixed->m_style.m_ePosition != HM_CSS_POSITION_FIXED || !hm_wcmp_node_shown( pFixed ) || pFixed->m_bNoHit )
-			continue;
-		hm_css_node* pUnclipped = NULL;   // only a hit under this box may report one
-		hm_css_node* pHit = _HitTest( pFixed, ptClient, NULL, &pUnclipped );
-		if ( pHit ) {
-			if ( ppUnclipped )
-				*ppUnclipped = pUnclipped;
-			return pHit;
-		}
-	}
-	return _HitTest( pDoc->getRoot(), ptClient, NULL, ppUnclipped );
+	// from the page root: its list holds every fixed box too ( the z-index
+	// order among them and the in-flow boxes is the painted one ), unclipped
+	std::vector< hm_css_node* > kids;
+	return _HitTest( pDecoder->m_pDoc->getRoot(), ptClient, NULL, ppUnclipped, kids );
 }
 
 // the WMP loaders of a page skin. the page controller outlives the section
@@ -348,6 +342,34 @@ bool HMLIB_API hm_wcmp_sync_fonts( hm_wcmp_doc& doc ) {
 
 // the page books its colours by id: an opaque one is the colorref, a translucent
 // one ( css rgba ) a hash - the raw colour then carries the alpha for GDI+ only
+// a colour under css opacity d ( 1 = as it is ): the alpha scaled - what a
+// leaf's paint comes to
+static hm_css_color _Faded( const hm_css_color& clr, double dOpacity ) {
+	if ( dOpacity >= 1.0 || clr.m_a == 0 )
+		return clr;
+	hm_css_color c = clr;
+	c.m_a = (unsigned char)( (double)clr.m_a * dOpacity + 0.5 );
+	return c;
+}
+
+// css opacity on a leaf ( about's grey hints, 0.7 / 0.85 ): its colours are drawn with the
+// alpha scaled - exact for a text leaf or a plain box, not done for a box with children or a
+// picture ( a subtree would be composited ), nor under a mask. 1 = no fade. the colour
+// sync books the faded colours, the surface draws them
+static double _LeafOpacity( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_style& s ) {
+	if ( pNode->m_containerChildren.empty() && s.m_dOpacity > 0.0 && s.m_dOpacity < 1.0 ) {
+		unsigned int uPicBg = 0, uPic = 0;
+		if ( !s.m_strBackgroundImage.empty() )
+			uPicBg = _PicIdOf( doc, s.m_strBackgroundImage, NULL, true );
+		if ( pNode->m_strTag == _T( "image" ) && !pNode->m_strSrc.empty() )
+			uPic = _PicIdOf( doc, pNode->m_strSrc, NULL, false );
+		const unsigned int uMask = ( pNode->IsTextLeaf() || pNode->m_strTag == _T( "input" ) ) ? 0 : _MaskIdOf( s, NULL );
+		if ( !uPicBg && !uPic && !uMask )
+			return s.m_dOpacity;
+	}
+	return 1.0;
+}
+
 static void _CreateColor( const hm_css_color& clr ) {
 	const unsigned int uIdColor = hm_wcmp_color_id( clr );
 	if ( RAWCOLORFACTORY_INSTANCE->getObj( uIdColor ) )
@@ -365,25 +387,45 @@ bool HMLIB_API hm_wcmp_sync_colors( hm_wcmp_doc& doc ) {
 		hm_css_node* pNode = doc.getNode( i );
 		if ( pNode->m_bLoopTpl )
 			continue;   // never rendered: only its clones are
-		if ( pNode->m_style.m_bBackground )
+		const double dOpacity = _LeafOpacity( doc, pNode, pNode->m_style );   // a faded leaf's colours are booked as well as the style's
+		if ( pNode->m_style.m_bBackground ) {
 			_CreateColor( pNode->m_style.m_clrBackground );
+			if ( dOpacity < 1.0 )
+				_CreateColor( _Faded( pNode->m_style.m_clrBackground, dOpacity ) );
+		}
 		for ( int k = 0; k < 4; ++k ) {
-			if ( pNode->m_style.m_border.m_styles[ k ] != HM_CSS_BORDER_NONE )
+			if ( pNode->m_style.m_border.m_styles[ k ] != HM_CSS_BORDER_NONE ) {
 				_CreateColor( pNode->m_style.m_border.m_colors[ k ] );
+				if ( dOpacity < 1.0 )
+					_CreateColor( _Faded( pNode->m_style.m_border.m_colors[ k ], dOpacity ) );
+			}
 		}
 		if ( pNode->m_style.m_bGradient ) {
-			for ( size_t k = 0; k < pNode->m_style.m_gradient.m_stops.size(); ++k )
+			for ( size_t k = 0; k < pNode->m_style.m_gradient.m_stops.size(); ++k ) {
 				_CreateColor( pNode->m_style.m_gradient.m_stops[ k ].m_clr );
+				if ( dOpacity < 1.0 )
+					_CreateColor( _Faded( pNode->m_style.m_gradient.m_stops[ k ].m_clr, dOpacity ) );
+			}
 		}
 		if ( _HasText( pNode ) ) {
 			_CreateColor( pNode->m_style.m_clrText );
+			if ( dOpacity < 1.0 )
+				_CreateColor( _Faded( pNode->m_style.m_clrText, dOpacity ) );
+			if ( dOpacity < 1.0 && !pNode->m_strPlaceholder.empty() )
+				_CreateColor( _Faded( s_clrPlaceholder, dOpacity ) );
 			if ( !pNode->m_strPlaceholder.empty() )
 				_CreateColor( s_clrPlaceholder );   // booked whenever the placeholder may show
 		}
 		for ( size_t k = 0; k < pNode->m_stateStyles.size(); ++k ) {   // a button's pressed / disabled looks
-			if ( pNode->m_stateStyles[ k ].m_bBackground )
+			const double dStateOpacity = _LeafOpacity( doc, pNode, pNode->m_stateStyles[ k ] );
+			if ( pNode->m_stateStyles[ k ].m_bBackground ) {
 				_CreateColor( pNode->m_stateStyles[ k ].m_clrBackground );
+				if ( dStateOpacity < 1.0 )
+					_CreateColor( _Faded( pNode->m_stateStyles[ k ].m_clrBackground, dStateOpacity ) );
+			}
 			_CreateColor( pNode->m_stateStyles[ k ].m_clrText );
+			if ( dStateOpacity < 1.0 )
+				_CreateColor( _Faded( pNode->m_stateStyles[ k ].m_clrText, dStateOpacity ) );
 		}
 	}
 	return true;
@@ -446,8 +488,12 @@ static int _PadPx( const hm_css_len& len ) {
 }
 
 // the css border's widths in device px on the showobj ( the stroke of the box )
-static void _BorderOf( const hm_css_style& s, hm_wcmp_showobj& so ) {
+static void _BorderOf( const hm_css_style& s, hm_wcmp_showobj& so, double dOpacity = 1.0 ) {
 	so.m_border = s.m_border;
+	if ( dOpacity < 1.0 ) {
+		for ( int k = 0; k < 4; ++k )
+			so.m_border.m_colors[ k ] = _Faded( s.m_border.m_colors[ k ], dOpacity );
+	}
 	for ( int k = 0; k < 4; ++k ) {
 		so.m_nBorder[ k ] = ( s.m_border.m_styles[ k ] != HM_CSS_BORDER_NONE ) ? _PadPx( s.m_border.m_widths[ k ] ) : 0;
 		// a border under 1 device px still shows ( css: 1rpx is a hairline ): one pixel
@@ -471,8 +517,9 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 	// has - a mask over text or children is not masked here ( the weui bar's
 		// chevron is a bare box: the one use in the north-star app )
 	const unsigned int uMask = ( pNode->IsTextLeaf() || pNode->m_strTag == _T( "input" ) ) ? 0 : _MaskIdOf( s, NULL );
+	const double dOpacity = _LeafOpacity( doc, pNode, s );
 	if ( s.m_bBackground && !uMask ) {   // css: the colour lies under the picture
-		_PushShowObj( showobjs, hm_wcmp_showobj::COLOR, hm_wcmp_color_id( s.m_clrBackground ) );
+		_PushShowObj( showobjs, hm_wcmp_showobj::COLOR, hm_wcmp_color_id( _Faded( s.m_clrBackground, dOpacity ) ) );
 		showobjs.back().m_radius = radius;
 	}
 	if ( uMask ) {
@@ -483,6 +530,8 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 		hm_wcmp_showobj so;
 		so.m_eType = hm_wcmp_showobj::GRADIENT;
 		so.m_gradient = s.m_gradient;
+		for ( size_t k = 0; dOpacity < 1.0 && k < so.m_gradient.m_stops.size(); ++k )
+			so.m_gradient.m_stops[ k ].m_clr = _Faded( so.m_gradient.m_stops[ k ].m_clr, dOpacity );
 		so.m_bGradient = true;
 		so.m_radius = radius;
 		showobjs.push_back( so );
@@ -500,25 +549,30 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 	if ( s.m_border.HasAny() ) {   // the css border: over the background and the pictures, under the text
 		hm_wcmp_showobj so;
 		so.m_eType = hm_wcmp_showobj::BORDER;
-		_BorderOf( s, so );
+		_BorderOf( s, so, dOpacity );
 		so.m_radius = radius;
 		showobjs.push_back( so );
 	}
 	if ( pNode->IsTextLeaf() || pNode->m_strTag == _T( "input" ) ) {   // an input keeps its layer for the host's text
 		hm_wcmp_showobj so;
 		so.m_eType = hm_wcmp_showobj::TEXT;
-		_BorderOf( s, so );
+		_BorderOf( s, so, dOpacity );
 		so.m_strText = pNode->m_strText;
 		so.m_uFontId = hm_wcmp_font_id( hm_css_resolve_font_family( s.m_strFontFamily ), hm_wcmp_font_px( s.m_dFontSize ), s.m_nFontWeight >= 600, s.m_bItalic );
-		so.m_uColorId = hm_wcmp_color_id( pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText );
-		so.m_nAlignment = ( s.m_eTextAlign == HM_CSS_TEXT_ALIGN_CENTER ) ? 1 : ( ( s.m_eTextAlign == HM_CSS_TEXT_ALIGN_RIGHT ) ? 2 : 0 );
+		so.m_uColorId = hm_wcmp_color_id( _Faded( pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText, dOpacity ) );
+		// a flex box's own text is an anonymous item of its own ( css ): justify-content / align-items
+		// place it - the weui close button's x sits centred in its 24px circle
+		const bool bFlexText = ( s.m_eDisplay == HM_CSS_DISPLAY_FLEX );
+		const bool bCenterH = ( s.m_eTextAlign == HM_CSS_TEXT_ALIGN_CENTER ) || ( bFlexText && s.m_eJustifyContent == HM_CSS_JUSTIFY_CENTER );
+		const bool bRightH = ( s.m_eTextAlign == HM_CSS_TEXT_ALIGN_RIGHT ) || ( bFlexText && s.m_eJustifyContent == HM_CSS_JUSTIFY_END );
+		so.m_nAlignment = bCenterH ? 1 : ( bRightH ? 2 : 0 );
 		// the text sits in the content box: the padding and the border, as the layout applies them
 		so.m_nInsetL = _PadPx( s.m_padding.m_left ) + so.m_nBorder[ 3 ];
 		so.m_nInsetT = _PadPx( s.m_padding.m_top ) + so.m_nBorder[ 0 ];
 		so.m_nInsetR = _PadPx( s.m_padding.m_right ) + so.m_nBorder[ 1 ];
 		so.m_nInsetB = _PadPx( s.m_padding.m_bottom ) + so.m_nBorder[ 2 ];
 		so.m_bClip = ( s.m_eOverflowX == HM_CSS_OVERFLOW_HIDDEN );
-		so.m_bVCenter = ( pNode->m_strTag == _T( "input" ) );   // a browser's input centers its line ( measured in the devtools )
+		so.m_bVCenter = ( pNode->m_strTag == _T( "input" ) ) || ( bFlexText && s.m_eAlignItems == HM_CSS_ALIGN_CENTER );   // a browser's input centers its line ( measured in the devtools ); so does a flex box centring its items
 		// css: text-overflow applies to a box that clips its overflow; the cut is the painter's - the box's width is only known there
 		so.m_bEllipsis = ( s.m_bTextEllipsis && so.m_bClip && !so.m_bVCenter );
 		// a css line-height taller than the font's own line: the half leading sits
@@ -535,7 +589,7 @@ static void _PushSurface( hm_wcmp_doc& doc, hm_css_node* pNode, const hm_css_sty
 			}
 		}
 		so.m_dTextW = pNode->m_dTextW;
-		const hm_css_color clrText = pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText;
+		const hm_css_color clrText = _Faded( pNode->m_bPlaceholder ? s_clrPlaceholder : s.m_clrText, dOpacity );
 		const double dblScale = hm_layout_scale();
 		for ( size_t r = 0; r < pNode->m_textruns.size(); ++r ) {   // the runs, each drawn in its own face's font
 			const hm_css_textrun& nodeRun = pNode->m_textruns[ r ];

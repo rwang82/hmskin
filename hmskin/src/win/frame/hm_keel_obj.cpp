@@ -554,6 +554,7 @@ void hm_keel_obj::doDrawAll( HDC hDC, HWND hWndCanvas, const RECT* prcDirty )
 	// well edge gets cut at the edge ). SaveDC/RestoreDC keeps the clip
 	// hermetic - later siblings are unaffected.
 	int nDCSave = 0;
+	HRGN hRgnRound = NULL;
 	if ( m_uFlag & HMKEELOBJ_FLAG_CLIPCHILDREN ) {
 		hm_layout_obj* pLayoutObjSelf = getLayoutObj();
 		const coordinate_system_hwnd* pCoordSysHwnd = pLayoutObjSelf
@@ -563,17 +564,18 @@ void hm_keel_obj::doDrawAll( HDC hDC, HWND hWndCanvas, const RECT* prcDirty )
 			&& pLayoutObjSelf->mapPosition( hWndCanvas, coordinate_system_hwnd::CSH_CLIENT_TYPE, rcSelf ) ) {
 			nDCSave = ::SaveDC( hDC );
 			::IntersectClipRect( hDC, rcSelf.left, rcSelf.top, rcSelf.right, rcSelf.bottom );
-			// a rounded box ( css overflow: hidden + border-radius ): its children stop at the curve too
-			if ( m_clipRadius.IsRound() ) {
-				HRGN hRgn = _RoundClipRgn( hDC, rcSelf );
-				if ( hRgn )
-					::ExtSelectClipRgn( hDC, hRgn, RGN_AND );
-			}
+			// a rounded box ( css overflow: hidden + border-radius ): its children stop at the
+			// curve too - after the box's own surface, which the aliased region would cut the
+			// antialiased edge off ( a page skin's rounded button )
+			if ( m_clipRadius.IsRound() )
+				hRgnRound = _RoundClipRgn( hDC, rcSelf );
 		}
 	}
 	//
 	_doDrawSelf( hDC, hWndCanvas );
 	//
+	if ( hRgnRound )
+		::ExtSelectClipRgn( hDC, hRgnRound, RGN_AND );
 	_doDrawChildKeelObjs( hDC, hWndCanvas );
 	//
 	if ( nDCSave )

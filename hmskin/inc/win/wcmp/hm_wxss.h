@@ -175,6 +175,8 @@ struct HMLIB_API hm_css_style {
 	HM_CSS_JUSTIFY m_eJustifyContent;
 	HM_CSS_ALIGN m_eAlignItems;
 	HM_CSS_POSITION m_ePosition;
+	int m_nZIndex;          // z-index of a positioned box: the order css paints in ( hm_wcmp_stacked_kids ); m_bZAuto = not written / auto
+	bool m_bZAuto;
 	HM_CSS_BOX_SIZING m_eBoxSizing;
 	HM_CSS_OVERFLOW m_eOverflowX, m_eOverflowY;
 	HM_CSS_WHITE_SPACE m_eWhiteSpace;

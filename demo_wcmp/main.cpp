@@ -6,14 +6,15 @@
 //   3. the data    - what Page( { data } ) holds, the custom tab bar's highlight,
 //                    and the <wxs> helpers the markup calls ( the host's functions )
 //   4. the events  - the page's handlers are the host's: switchTab shows another page,
-//                    mine's menu shows the page its item names, the weui bar's back shows
-//                    mine, a filter tap is answered with data, an <input>'s typing is the host's
+//                    mine's menu and its user card show the page they name, the weui bar's back
+//                    shows mine, a filter tap is answered with data, an <input>'s typing is the host's
 //   5. shutdown
 // the pages are the mini program itself ( assets\wcmp, copied next to the exe at build
 // time ): app.json, app.wxss, custom-tab-bar\, components\navigation-bar\, pages\.
 // the engine reads wxml / wxss as they are - nothing is generated ( doc/WCMP.md ).
 
 #include "stdafx.h"
+#include <stdio.h>
 #include "hmskin.h"
 #include "hmskin_event_listener_base.h"
 #include "hmskin_event_defs.h"
@@ -300,14 +301,23 @@ static LRESULT CALLBACK _wndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 	return ::DefWindowProc( hWnd, uMsg, wParam, lParam );
 }
 
-int APIENTRY _tWinMain( HINSTANCE hInstance, HINSTANCE, LPTSTR, int nCmdShow ) {
+int APIENTRY _tWinMain( HINSTANCE hInstance, HINSTANCE, LPTSTR lpCmdLine, int nCmdShow ) {
 	::SetProcessDPIAware();
+	// the command line is the layout scale ( "1.5" = the phone's pixel ratio, a 562 x 1000 window );
+	// none = 1: a 375 x 667 window - what the tools\show_wcmp*.cmd launchers open too. every length of
+	// the page is a logical px, the engine scales it, so fonts and boxes follow
+	double dblCmdScale = 0.0;
+	if ( lpCmdLine && _stscanf_s( lpCmdLine, _T( "%lf" ), &dblCmdScale ) != 1 )
+		dblCmdScale = 0.0;
+	if ( dblCmdScale < 0.5 || dblCmdScale > 3.0 )
+		dblCmdScale = 1.0;
+	const int nDpi = (int)( 96.0 * dblCmdScale + 0.5 );
 	static page_host host;   // outlives the session: the events reach it until the shutdown
 
 	// 1. startup - the PROGRAM's app.json is the manifest; the entry page ( pages[0] )
-	//    is built now. 144 = 150 percent: every length of the page is logical px, the
+	//    is built now. the dpi is 96 x the scale: every length of the page is logical px, the
 	//    engine scales it; the id is the window the page skin binds to ( step 2 )
-	hm_startup_param param( hInstance, &host, 144, s_uPageWndPropId );
+	hm_startup_param param( hInstance, &host, nDpi, s_uPageWndPropId );
 	hm_uiroot* pRoot = NULL;
 	if ( !hm_lib_startup( &param, s_szProgram, &pRoot ) || !pRoot ) {
 		::MessageBox( NULL, _T( "hm_lib_startup failed - wcmp\\app.json next to the exe?" ), _T( "demo_wcmp" ), MB_ICONERROR );

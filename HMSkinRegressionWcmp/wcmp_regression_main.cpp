@@ -40,6 +40,7 @@
 
 static int s_nFail = 0;
 static int s_nPass = 0;
+static int s_nPageDpi = 144;   // the --page paths' startup dpi ( 144 = 1.5, the gate's scale )
 
 #define CHECK( cond, name ) \
 	do { \
@@ -183,6 +184,17 @@ static hm_css_node* _find_tag( hm_css_node* pNode, const wchar_t* szTag ) {
 			return pHit;
 	}
 	return NULL;
+}
+
+// a stacked list as the first class of each box, for a case's print and check
+static std::wstring _cls_seq( const std::vector< hm_css_node* >& kids ) {
+	std::wstring str;
+	for ( size_t i = 0; i < kids.size(); ++i ) {
+		if ( i )
+			str += L' ';
+		str += ( kids[ i ]->m_containerCls.empty() ? hm_wxss_string( L"?" ) : kids[ i ]->m_containerCls[ 0 ] );
+	}
+	return str;
 }
 
 // a laid-out node's box in logical px
@@ -1000,6 +1012,12 @@ int wmain( int argc, wchar_t** argv ) {
 	// preceded a crash inside the harness log
 	setvbuf( stdout, NULL, _IONBF, 0 );
 	printf( "HMSkinRegressionWcmp: begin ( page skin gate )\n" );
+	// --dpi <n> ( with --page ): the startup dpi of a probe run - the gate at another layout
+	// scale ( 96 = 1: what the desktop launchers show ), its pictures to look at, its checks mostly off
+	for ( int a = 1; a + 1 < argc; ++a ) {
+		if ( wcscmp( argv[ a ], L"--dpi" ) == 0 )
+			s_nPageDpi = _wtoi( argv[ a + 1 ] );
+	}
 	// --show [seconds] [page] [--device x] [--sample file] [--scale n]: a number
 	// closes the window after that many seconds, anything else names the page -
 	// a path, or a bare page name under wcmp\pages ( "btntest" ->
@@ -2909,6 +2927,60 @@ int wmain( int argc, wchar_t** argv ) {
 		       "pseudocase a wx:for's clones are made before the pseudo pass: each item grows its own ::after ( three, numbered apart )" );
 	}
 
+	// ---- z-index ( roadmap step 6, doc/WCMP.md 9.6 ): the parse, and the paint order of a
+	// keelobj's children - hm_wcmp_stacked_kids - each pair measured in the devtools: z decides
+	// among the positioned whatever the document order, auto by document order, in-flow first,
+	// a negative z under it, z on a static box nothing, a z-indexed box a context, relative in
+	// the positioned layer, a fixed box in the page root's list wherever it is written
+	{
+		printf( "zcase: begin\n" );
+		hm_css_node root;
+		hm_wxss_sheet sheet, bad;
+		const bool bParsed = hm_wxss_parse( _T( ".za { position: fixed; z-index: 100; } .zb { position: fixed; z-index: 101; }"
+		                                       " .zc { position: fixed; z-index: 100; } .zd { position: fixed; } .ze { position: fixed; } .zf { position: absolute; }"
+		                                       " .zg { position: absolute; z-index: -1; } .zh { } .zi { position: fixed; z-index: 50; } .zj { position: fixed; z-index: 50; }"
+		                                       " .zk { z-index: 999; } .zl { } .zm { position: absolute; z-index: 1; } .zin { position: absolute; z-index: 1000; }"
+		                                       " .zn { position: absolute; z-index: 2; } .zo { position: relative; } .zp { } .zauto { position: fixed; z-index: auto; }"
+		                                       " .fixeddeep { position: fixed; } .fixedhid { position: fixed; z-index: 5; }"
+		                                       " .zin2 { position: fixed; z-index: inherit; } .zfrac { position: fixed; z-index: 1.5; } .zpx { position: fixed; z-index: 10px; }" ), sheet );
+		const bool bBad = hm_wxss_parse( _T( ".q { z-index: 10px; }" ), bad );
+		const size_t nRules = sheet.m_containerRules.size();
+		// the specimens are the parse root's own children, as a page's top-level boxes are the document root's
+		hm_wxml_parse( _T( "<view class=\"zb\"/><view class=\"za\"/><view class=\"zc\"/><view class=\"zd\"/><view class=\"ze\"/><view class=\"zf\"/>"
+		                   "<view class=\"zg\"/><view class=\"zh\"/>"
+		                   "<view class=\"zm\"><view class=\"zin\"/></view><view class=\"zn\"/>"
+		                   "<view class=\"zi\"/><view class=\"zj\"/><view class=\"zk\"/><view class=\"zl\"/><view class=\"zo\"/><view class=\"zp\"/>"
+		                   "<view class=\"deep\"><view class=\"fixeddeep\"/></view>"
+		                   "<view class=\"hid\" wx:if=\"{{false}}\"><view class=\"fixedhid\"/></view>"
+		                   "<block><view class=\"inblock\"/></block>"
+		                   "<view class=\"zauto\"/><view class=\"zin2\"/><view class=\"zfrac\"/><view class=\"zpx\"/>" ), &root, hm_wxml_ctx() );
+		hm_wcmp_bind_tree( &root, &sheet, NULL, 0.0, 0.0 );
+		hm_css_node* page = &root;
+		hm_css_node* za = _find_cls( &root, L"za" ), * zd = _find_cls( &root, L"zd" ), * zg = _find_cls( &root, L"zg" ), * zk = _find_cls( &root, L"zk" );
+		hm_css_node* zin2 = _find_cls( &root, L"zin2" ), * zm = _find_cls( &root, L"zm" ), * deep = _find_cls( &root, L"deep" );
+		hm_css_node* hid = _find_cls( &root, L"hid" );
+		std::vector< hm_css_node* > kids, kids2;
+		const bool bRoot = page && hm_wcmp_stacked_kids( page, kids );
+		const std::wstring strSeq = _cls_seq( kids );
+		const bool bSub = deep && zm && hm_wcmp_stacked_kids( deep, kids2 ) && kids2.empty();
+		kids2.clear();
+		const bool bCtx = bSub && zm && hm_wcmp_stacked_kids( zm, kids2 ) && _cls_seq( kids2 ) == L"zin";
+		const bool bNone = hm_wcmp_stacked_kids( NULL, kids2 ) == false;
+		if ( !bRoot || strSeq != L"zg zh zk zl zp deep inblock zd ze zf zo fixeddeep zauto zin2 zfrac zpx zm zn zi zj za zc zb" || !hid || !hid->m_bHidden )
+			printf( "      zcase: root list: %ls; hid %s hidden %d\n", bRoot ? strSeq.c_str() : L"(none)", hid ? "found" : "missing", hid ? (int)hid->m_bHidden : -1 );
+		if ( nRules != 20 )
+			printf( "      zcase: %d rules, parsed %d\n", (int)nRules, (int)bParsed );
+		CHECK( bParsed && nRules == 20,
+		       "zcase z-index is a declaration like any other: a rule of it alone is a rule ( what a bad value means is the cascade's - below )" );
+		CHECK( za && za->m_style.m_nZIndex == 100 && !za->m_style.m_bZAuto && zd && zd->m_style.m_bZAuto && zd->m_style.m_ePosition == HM_CSS_POSITION_FIXED
+		       && zg && zg->m_style.m_nZIndex == -1 && !zg->m_style.m_bZAuto && zk && zk->m_style.m_nZIndex == 999 && !zk->m_style.m_bZAuto && zk->m_style.m_ePosition == HM_CSS_POSITION_STATIC
+		       && zin2 && zin2->m_style.m_bZAuto && zin2->m_style.m_ePosition == HM_CSS_POSITION_FIXED,
+		       "zcase the cascade keeps the integer and whether it was auto; a length, a fraction and inherit are skipped at compute time - auto stays ( the rule's position stays ); z on a static box is parsed and read by nobody" );
+		CHECK( bRoot && hid && hid->m_bHidden && strSeq == L"zg zh zk zl zp deep inblock zd ze zf zo fixeddeep zauto zin2 zfrac zpx zm zn zi zj za zc zb",
+		       "zcase the page root's list: the negative z first ( under the in-flow content ), the in-flow in document order, then the positioned by z - auto by document order ( the absolute after the fixeds, the relative, a fixed written deep inside, the autos ), 1, 2, 50 twice, 100 twice, 101; a hidden subtree's fixed box is not there" );
+		CHECK( bCtx && bNone, "zcase a fixed box is never its own parent's - it is the page root's; a box's list holds its absolute children in z order; no box: false" );
+	}
+
 	// ---- a program's pages ( doc/WCMP.md section 10 ): every page's numbers sit in its own slot of the
 	// number space - page 0 keeps the plain base, another page's statics and loop instances never meet it,
 	// and a document answers only for its own numbers ( one page's orphan scan leaves another's alone )
@@ -2955,10 +3027,17 @@ int wmain( int argc, wchar_t** argv ) {
 	const bool bBtnPage = ( _tcsstr( szPage, _T( "btntest" ) ) != NULL );
 	const bool bTabPage = ( _tcsstr( szPage, _T( "tabtest" ) ) != NULL );
 	const bool bXformPage = ( _tcsstr( szPage, _T( "xformtest" ) ) != NULL );
+	const bool bSettingsPage = ( _tcsstr( szPage, _T( "pages\\settings\\" ) ) != NULL );
+	const bool bAboutPage = ( _tcsstr( szPage, _T( "pages\\about\\" ) ) != NULL );
+	const bool bCompleteProfilePage = ( _tcsstr( szPage, _T( "complete-profile" ) ) != NULL );
+	const bool bEditProfilePage = ( _tcsstr( szPage, _T( "edit-profile" ) ) != NULL );
+	const bool bIndexPage = ( _tcsstr( szPage, _T( "pages\\index\\" ) ) != NULL );
+	const bool bVerifyPage = ( _tcsstr( szPage, _T( "pages\\verify\\" ) ) != NULL );
+	const bool bZPage = ( _tcsstr( szPage, _T( "ztest" ) ) != NULL );
 	const bool bFontPage = ( _tcsstr( szPage, _T( "fonttest" ) ) != NULL );
 	const bool bWrapPage = ( _tcsstr( szPage, _T( "wraptest" ) ) != NULL );
 	regression_listener listener;
-	hm_startup_param param( (HINSTANCE)::GetModuleHandle( NULL ), &listener, 144 );
+	hm_startup_param param( (HINSTANCE)::GetModuleHandle( NULL ), &listener, s_nPageDpi );
 	hm_uiroot* pRoot = NULL;
 	if ( !hm_lib_startup( &param, szPage, &pRoot ) || !pRoot ) {
 		printf( "FAIL startup on the page %ls ( assets copied next to the exe? )\n", szPage );
@@ -2976,12 +3055,12 @@ int wmain( int argc, wchar_t** argv ) {
 	if ( bTabPage )
 		CHECK( hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 1 }" ),
 		       "wcmptabcase the tab bar's data is set before the page has a window ( rendered at once )" );
-	CHECK( hm_layout_scale() == 1.5, "wcmpcase layout scale 1.5 ( uDpi 144 )" );
+	CHECK( fabs( hm_layout_scale() - s_nPageDpi / 96.0 ) < 1e-6, "wcmpcase layout scale = the startup dpi / 96 ( 1.5 at uDpi 144 )" );
 	CHECK( hm_wcmp_query_rect( NULL, _T( "page-container" ), 0, NULL ) == false,
 	       "wcmpquery null root -> false" );
 
-	// 564 x 1002 px client = 376 x 668 logical
-	HWND hWnd = ::CreateWindowEx( 0, _T("STATIC"), _T("rgwcmp"), WS_POPUP, 100, 100, 564, 1002, NULL, NULL,
+	// a 376 x 668 logical client at the scale ( 564 x 1002 px at 1.5 )
+	HWND hWnd = ::CreateWindowEx( 0, _T("STATIC"), _T("rgwcmp"), WS_POPUP, 100, 100, (int)( 376.0 * hm_layout_scale() + 0.5 ), (int)( 668.0 * hm_layout_scale() + 0.5 ), NULL, NULL,
 	                              (HINSTANCE)::GetModuleHandle( NULL ), NULL );
 	CHECK( hWnd != NULL, "wcmpcase window created" );
 	CHECK( hm_wndpropid_connect( pRoot, hWnd, 258 ) == true,
@@ -4281,6 +4360,351 @@ int wmain( int argc, wchar_t** argv ) {
 		::GetClientRect( hWnd, &rcClient );
 		::SendMessage( hWnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( rcClient.right, rcClient.bottom ) );
 		_pump( hWnd );
+	} else if ( bSettingsPage || bAboutPage || bCompleteProfilePage || bEditProfilePage || bIndexPage || bVerifyPage ) {
+		// ---- roadmap step 6 ( doc/WCMP.md 9.6 ): lllclient's settings / about / complete-profile /
+		// edit-profile / index / verify through the loader chain - the pages whose masks and popups
+		// are z-indexed fixed boxes, with a fixed submit bar that the z-index keeps under the open
+		// popup ( edit-profile declares it AFTER the popup ); the page's own scroll ( about ), a leaf's
+		// opacity ( about's hints ), a dashed border ( verify ). the boxes are the devtools' ( 390, a
+		// status bar of 47 ) scaled to this window ( 376, the desktop profile: the weui bar 44 high,
+		// its back chevron 12 x 24 at 16 / 10; the rpx terms round down one by one )
+		const wchar_t* szPageName = bSettingsPage ? L"settings" : bAboutPage ? L"about" : bCompleteProfilePage ? L"complete-profile" : bEditProfilePage ? L"edit-profile" : bIndexPage ? L"index" : L"verify";
+		const bool bModalPage = !bVerifyPage;   // every page but verify has a mask + popup pair the data opens
+		wchar_t szSample[ 160 ];
+		if ( bModalPage )
+			swprintf_s( szSample, 160, L"wcmp\\pages\\%s\\%s.modal.sample.json", szPageName, szPageName );   // the popup open from the start
+		else
+			swprintf_s( szSample, 160, L"wcmp\\pages\\%s\\%s.sample.json", szPageName, szPageName );   // verify's form shows for status 0 only
+		std::wstring strSample;
+		const bool bHaveSample = _read_utf8_file( szSample, strSample );
+		CHECK( bHaveSample && hm_page_set_data( pRoot, strSample.c_str() ), "roadmap6 the page's data is the host's word ( Page( { data } ) ): the sample taken, the popup open" );
+		_pump( hWnd );
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		COLORREF clr = 0;
+		// the weui navigation bar: 44 high; with back = true the left slot is the button wrapper's
+		// 46 and the chevron is the svg mask 16 from the left, 10 down ( index's bar has no back
+		// button: centred slots of 16 )
+		RECT rcBar, rcCentre, rcChevron, rcMask, rcPopup;
+		const double dSlot = bIndexPage ? 16.0 : 46.0;
+		const bool bBar = _qro( pRoot, _T( "weui-navigation-bar__inner" ), 0, 0.0, 0.0, 376.0, 44.0, rcBar )
+		                  && _qro( pRoot, _T( "weui-navigation-bar__center" ), 0, dSlot, 0.0, 376.0 - 2.0 * dSlot, 44.0, rcCentre );
+		const bool bChevron = !bIndexPage && bBar && _qro( pRoot, _T( "weui-navigation-bar__btn_goback" ), 0, 16.0, 10.0, 12.0, 24.0, rcChevron );
+		const int nTitleInk = bBar ? _count_dark( hWnd, pKeelObjRoot, rcCentre ) : -1;
+		const int nChevronInk = bChevron ? _count_dark( hWnd, pKeelObjRoot, rcChevron ) : -1;
+		CHECK( bBar && nTitleInk >= 20 && ( bIndexPage || ( bChevron && nChevronInk >= 10 ) ),
+		       "roadmap6 the weui navigation bar: 44 high with the title drawn; with back = true the chevron in its 46 slot, without it the centred slots of 16 ( index )" );
+		const COLORREF clrWhite = RGB( 0xff, 0xff, 0xff ), clrGrey = RGB( 0x7f, 0x7f, 0x7f );
+		if ( bSettingsPage ) {
+			// a locked flex column ( overflow: hidden - no page scroll ): the info card's labels, the
+			// danger button at the bottom ( margin-top: auto ); the popup 560rpx wide centred over a
+			// 50% mask; the mask's tap and the cancel button close it, the confirm button is
+			// disabled ( confirmText empty )
+			RECT rcContainer, rcCard, rcLabel, rcBtnDanger, rcTitle, rcInput, rcCancel, rcConfirm;
+			const bool bRects = _qro( pRoot, _T( "page-container" ), 0, 0.0, 44.0, 376.0, 624.0, rcContainer )
+			                    && _qro( pRoot, _T( "info-card" ), 0, 16.0, 104.0, 344.0, 135.3333, rcCard )
+			                    && _qro( pRoot, _T( "version-label" ), 0, 134.0, 134.0, 108.0, 25.3333, rcLabel, 2 )
+			                    && _qro( pRoot, _T( "btn-danger" ), 0, 96.0, 608.0, 184.0, 44.0, rcBtnDanger )
+			                    && _qro( pRoot, _T( "modal-mask" ), 0, 0.0, 0.0, 376.0, 668.0, rcMask )
+			                    && _qro( pRoot, _T( "modal-popup" ), 0, 48.0, 235.3333, 280.0, 197.3333, rcPopup )
+			                    && _qro( pRoot, _T( "modal-title" ), 0, 64.0, 259.3333, 248.0, 22.0, rcTitle, 2 )
+			                    && _qro( pRoot, _T( "confirm-input" ), 0, 64.0, 324.0, 248.0, 36.0, rcInput )
+			                    && _qro( pRoot, _T( "btn-modal-cancel" ), 0, 48.0, 384.0, 140.6667, 48.0, rcCancel )
+			                    && _qro( pRoot, _T( "btn-modal-confirm" ), 0, 188.6667, 384.0, 139.3333, 48.0, rcConfirm );
+			printf( "      settings: container %ldx%ld popup %ldx%ld\n", ( rcContainer.right - rcContainer.left ) / 3 * 2, ( rcContainer.bottom - rcContainer.top ) / 3 * 2,
+			        ( rcPopup.right - rcPopup.left ) / 3 * 2, ( rcPopup.bottom - rcPopup.top ) / 3 * 2 );
+			COLORREF cMaskS = 0, cBtnS = 0, cPopupS = 0;
+			const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, _px( 4 ), _px( 300 ), cMaskS ) && _near( cMaskS, RGB( 122, 122, 122 ), 4 )    // the 50% mask over #f5f5f5
+			                 && _pixel_at( hWnd, pKeelObjRoot, _px( 110 ), _px( 630 ), cBtnS ) && _near( cBtnS, clrGrey, 4 )                      // ... and over the white danger button ( beside its text )
+			                 && _pixel_at( hWnd, pKeelObjRoot, _px( 195 ), _px( 245 ), cPopupS ) && cPopupS == clrWhite;                           // the popup above the mask
+			printf( "      settings: mask %06x over the button %06x popup %06x\n", (unsigned)cMaskS, (unsigned)cBtnS, (unsigned)cPopupS );
+			const int nMark = listener.m_nPageEvent;
+			_click_pt( hWnd, _center( rcBtnDanger ) );
+			_click_pt( hWnd, _center( rcCancel ) );
+			_click_pt( hWnd, _center( rcConfirm ) );
+			const bool bTaps = _count_handlers( listener, nMark, L"onCancelDelete" ) == 2 && _count_handlers( listener, nMark, L"onDeleteAccount" ) == 0
+			                   && _count_handlers( listener, nMark, L"onConfirmDelete" ) == 0;
+			printf( "      settings: taps - cancel %d delete %d confirm %d\n", _count_handlers( listener, nMark, L"onCancelDelete" ), _count_handlers( listener, nMark, L"onDeleteAccount" ), _count_handlers( listener, nMark, L"onConfirmDelete" ) );
+			// the mask gone: the button is white again and answers its own tap
+			const bool bClosed = hm_page_set_data( pRoot, L"{ \"showDeleteModal\": false }" );
+			_pump( hWnd );
+			const bool bOff = bClosed && hm_wcmp_query_rect( pRoot, _T( "modal-mask" ), 0, &rcMask ) == NULL
+			                  && _pixel_at( hWnd, pKeelObjRoot, _px( 110 ), _px( 630 ), clr ) && clr == clrWhite;
+			const int nMark2 = listener.m_nPageEvent;
+			_click_pt( hWnd, _center( rcBtnDanger ) );
+			CHECK( bRects && bPx && bTaps && bOff && _count_handlers( listener, nMark2, L"onDeleteAccount" ) == 1,
+			       "settingspage a locked column: the card's labels, the danger button at the bottom; the open popup ( 560rpx, centred ) over a 50% mask that covers the page and the button - the mask's tap and the cancel button close it, the disabled confirm gives nothing; the mask gone the button answers again" );
+			CHECK( bRects && bPx && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_settings.png" ) ), "settingspage page painted to wcmp_settings.png" );
+		} else if ( bEditProfilePage || bCompleteProfilePage ) {
+			// the profile pages: a scroll area under the bar, a fixed submit bar at the bottom
+			// ( edit-profile declares it AFTER the popup: the z-index alone keeps it under the
+			// open mask ), the popup 600rpx wide centred; taps on the bar's buttons under the mask
+			// reach the mask's handler only, the popup's own buttons are theirs
+			const bool bEdit = bEditProfilePage;
+			RECT rcScroll, rcBar, rcBtnL, rcBtnR, rcTitle, rcSkip, rcConfirm, rcSend, rcField, rcAvatar;
+			const bool bRects = _qro( pRoot, _T( "scrollarea" ), 0, 0.0, 44.0, 376.0, 624.0, rcScroll )
+			                    && _qro( pRoot, _T( "submit-bar" ), 0, 0.0, 608.0, 376.0, 60.0, rcBar )
+			                    && _qro( pRoot, bEdit ? _T( "cancel-btn" ) : _T( "skip-btn" ), 0, 16.0, 616.0, 94.6667, 44.0, rcBtnL )
+			                    && _qro( pRoot, _T( "submit-btn" ), 0, 122.6667, 616.0, 237.3333, 44.0, rcBtnR )
+			                    && _qro( pRoot, _T( "phone-verify-mask" ), 0, 0.0, 0.0, 376.0, 668.0, rcMask )
+			                    && _qro( pRoot, _T( "phone-verify-popup" ), 0, 38.0, 182.6667, 300.0, 302.6667, rcPopup )
+			                    && _qro( pRoot, _T( "popup-title" ), 0, 54.0, 198.6667, 268.0, 25.3333, rcTitle, 2 )
+			                    && _qro( pRoot, _T( "input-field" ), 0, 130.0, 281.3333, 184.0, 48.0, rcField )
+			                    && _qro( pRoot, _T( "btn-send-code" ), 0, 234.0, 351.3333, 80.0, 28.0, rcSend )
+			                    && _qro( pRoot, _T( "btn-skip" ), 0, 54.0, 425.3333, 101.3333, 44.0, rcSkip )
+			                    && _qro( pRoot, _T( "btn-confirm" ), 0, 167.3333, 425.3333, 154.6667, 44.0, rcConfirm )
+			                    && _qro( pRoot, bEdit ? _T( "avatar" ) : _T( "avatar-default" ), 0, 148.0, 64.0, 80.0, 80.0, rcAvatar );
+			printf( "      %ls: scroll %ldx%ld bar %ldx%ld popup %ldx%ld\n", szPageName, ( rcScroll.right - rcScroll.left ) / 3 * 2, ( rcScroll.bottom - rcScroll.top ) / 3 * 2,
+			        ( rcBar.right - rcBar.left ) / 3 * 2, ( rcBar.bottom - rcBar.top ) / 3 * 2, ( rcPopup.right - rcPopup.left ) / 3 * 2, ( rcPopup.bottom - rcPopup.top ) / 3 * 2 );
+			// the bar's strip and its button under the 50% mask: the white bar 127, the green button half its green
+			COLORREF cBar = 0, cBtn = 0, cPopup = 0, cMask = 0;
+			const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, rcBar.left + _px( 6 ), rcBar.top + _px( 6 ), cBar ) && _near( cBar, clrGrey, 3 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, rcBtnR.left + _px( 20 ), rcBtnR.top + _px( 6 ), cBtn ) && GetRValue( cBtn ) < 64 && GetGValue( cBtn ) > 60 && GetGValue( cBtn ) < 128
+			                 && _pixel_at( hWnd, pKeelObjRoot, _px( 195 ), _px( 250 ), cPopup ) && cPopup == clrWhite
+			                 && _pixel_at( hWnd, pKeelObjRoot, _px( 4 ), _px( 300 ), cMask ) && _near( cMask, RGB( 127, 127, 127 ), 4 );
+			printf( "      %ls: bar %06x button %06x popup %06x page %06x\n", szPageName, (unsigned)cBar, (unsigned)cBtn, (unsigned)cPopup, (unsigned)cMask );
+			const int nMark = listener.m_nPageEvent;
+			_click_pt( hWnd, _center( rcBtnL ) );
+			_click_pt( hWnd, _center( rcBtnR ) );
+			_click_pt( hWnd, _center( rcConfirm ) );
+			const bool bTaps = _count_handlers( listener, nMark, L"onClosePhoneModal" ) == 2   // both the bar's buttons' places: the mask
+			                   && _count_handlers( listener, nMark, L"onConfirmPhone" ) == 1
+			                   && _count_handlers( listener, nMark, bEdit ? L"onCancel" : L"onSkip" ) == 0 && _count_handlers( listener, nMark, L"onSave" ) == 0 && _count_handlers( listener, nMark, L"onSubmit" ) == 0;
+			printf( "      %ls: rects %d px %d taps %d - close %d confirm %d left %d right %d\n", szPageName, (int)bRects, (int)bPx, (int)bTaps, _count_handlers( listener, nMark, L"onClosePhoneModal" ), _count_handlers( listener, nMark, L"onConfirmPhone" ),
+			        _count_handlers( listener, nMark, bEdit ? L"onCancel" : L"onSkip" ), _count_handlers( listener, nMark, bEdit ? L"onSave" : L"onSubmit" ) );
+			CHECK( bRects && bPx && bTaps,
+			       "profilepage the fixed submit bar ( declared after the popup on edit-profile, before it on complete-profile ) is under the open 50% mask either way: dimmed, and taps on its buttons reach the mask's handler only; the 600rpx popup above the mask, its confirm button its own" );
+			CHECK( bRects && _save_png( hWnd, pKeelObjRoot, bEdit ? _T( "wcmp_editprofile.png" ) : _T( "wcmp_completeprofile.png" ) ), "profilepage page painted" );
+		} else if ( bIndexPage ) {
+			// the login page: the page's own gradient behind everything, the brand, the green
+			// login button; the popup pair over it ( the bar has no back button: centred slots )
+			RECT rcContainer, rcLogo, rcLogin, rcLinks, rcConfirm;
+			const bool bRects = _qro( pRoot, _T( "login-container" ), 0, 0.0, 44.0, 376.0, 668.0, rcContainer )
+			                    && _qro( pRoot, _T( "brand-logo" ), 0, 148.0, 104.0, 80.0, 80.0, rcLogo )
+			                    && _qro( pRoot, _T( "btn-wechat-login" ), 0, 96.0, 297.3333, 184.0, 48.0, rcLogin )
+			                    && _qro( pRoot, _T( "agreement-links" ), 0, 72.6667, 397.3333, 230.6667, 16.6667, rcLinks, 2 )
+			                    && _qro( pRoot, _T( "phone-verify-mask" ), 0, 0.0, 0.0, 376.0, 668.0, rcMask )
+			                    && _qro( pRoot, _T( "phone-verify-popup" ), 0, 38.0, 182.6667, 300.0, 302.6667, rcPopup )
+			                    && _qro( pRoot, _T( "btn-confirm" ), 0, 167.3333, 425.3333, 154.6667, 44.0, rcConfirm );
+			COLORREF cTop = 0, cBottom = 0, cMask = 0, cPopup = 0;
+			// the gradient shows at the window's edge under the mask: its top darker than its bottom, each half of what it was
+			const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, _px( 4 ), _px( 50 ), cTop ) && _near( cTop, RGB( 124, 124, 125 ), 3 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, _px( 4 ), _px( 600 ), cBottom ) && _near( cBottom, RGB( 127, 127, 127 ), 3 )
+			                 && _pixel_at( hWnd, pKeelObjRoot, _px( 195 ), _px( 250 ), cPopup ) && cPopup == clrWhite
+			                 && _pixel_at( hWnd, pKeelObjRoot, _px( 4 ), _px( 660 ), cMask ) && _near( cMask, RGB( 127, 127, 127 ), 3 );   // the gradient's bottom under the mask
+			// the mask's own tap ( a point the popup leaves free ): preventClose; the login button's place is
+			// the popup's input now - no tap of the button's; the popup's confirm button is its own
+			POINT ptMask = { _px( 10 ), _px( 600 ) };
+			const int nMark = listener.m_nPageEvent;
+			_click_pt( hWnd, ptMask );
+			_click_pt( hWnd, _center( rcLogin ) );
+			_click_pt( hWnd, _center( rcConfirm ) );
+			const bool bTaps = _count_handlers( listener, nMark, L"preventClose" ) == 1 && _count_handlers( listener, nMark, L"onWechatLogin" ) == 0
+			                   && _count_handlers( listener, nMark, L"onConfirmPhoneVerify" ) == 1;
+			printf( "      index: top %06x bottom %06x popup %06x; taps - preventClose %d login %d confirm %d\n", (unsigned)cTop, (unsigned)cBottom, (unsigned)cPopup,
+			        _count_handlers( listener, nMark, L"preventClose" ), _count_handlers( listener, nMark, L"onWechatLogin" ), _count_handlers( listener, nMark, L"onConfirmPhoneVerify" ) );
+			const bool bClosed = hm_page_set_data( pRoot, L"{ \"showPhoneVerify\": false }" );
+			_pump( hWnd );
+			const int nMark2 = listener.m_nPageEvent;
+			_click_pt( hWnd, _center( rcLogin ) );
+			// the agreement box: two plain views and a tap - the tick is the page's data ( the host flips it )
+			RECT rcCheck;
+			const int nMark3 = listener.m_nPageEvent;
+			if ( hm_wcmp_query_rect( pRoot, _T( "agreement-checkbox" ), 0, &rcCheck ) )
+				_click_pt( hWnd, _center( rcCheck ) );
+			CHECK( _count_handlers( listener, nMark3, L"toggleAgreement" ) == 1, "indexpage the agreement box's tap is the page event toggleAgreement: the box is the page's own data, the host flips agreedToTerms and the tick appears" );
+			// the tick itself: with agreedToTerms on, the white check glyph sits centred in its 18px square
+			{
+				const bool bAgreed = hm_page_set_data( pRoot, L"{ \"agreedToTerms\": true }" );
+				_pump( hWnd );
+				RECT rcBox, rcIcon;
+				const bool bBoxes = bAgreed && hm_wcmp_query_rect( pRoot, _T( "checkbox" ), 0, &rcBox ) && hm_wcmp_query_rect( pRoot, _T( "check-icon" ), 0, &rcIcon );
+				int nInk = 0; long lMinX = 0, lMaxX = 0, lMinY = 0, lMaxY = 0;
+				_Dib dibT( hWnd, pKeelObjRoot );
+				if ( bBoxes && dibT.m_bOk ) {
+					const int nInset = _px( 3 );   // past the border and the rounded corners ( the page shows there )
+					for ( int y = max( rcBox.top + nInset, 0 ); y < min( rcBox.bottom - nInset, dibT.m_cy ); ++y )
+						for ( int x = max( rcBox.left + nInset, 0 ); x < min( rcBox.right - nInset, dibT.m_cx ); ++x ) {
+							COLORREF c = dibT.At( x, y );
+							if ( GetRValue( c ) > 0xc0 && GetGValue( c ) > 0xc0 ) {   // white on the green
+								if ( nInk == 0 ) { lMinX = lMaxX = x; lMinY = lMaxY = y; }
+								else { if ( x < lMinX ) lMinX = x; if ( x > lMaxX ) lMaxX = x; if ( y < lMinY ) lMinY = y; if ( y > lMaxY ) lMaxY = y; }
+								++nInk;
+							}
+						}
+				}
+				const long lDx = ( lMinX + lMaxX ) / 2 - ( rcBox.left + rcBox.right ) / 2, lDy = ( lMinY + lMaxY ) / 2 - ( rcBox.top + rcBox.bottom ) / 2;
+				printf( "      index: the tick - ink %d px in the box %ldx%ld: ink %ld..%ld x %ld..%ld ( icon box %ldx%ld at %ld,%ld ), centre off by (%ld, %ld)\n", nInk, rcBox.right - rcBox.left, rcBox.bottom - rcBox.top,
+				        lMinX - rcBox.left, lMaxX - rcBox.left, lMinY - rcBox.top, lMaxY - rcBox.top, rcIcon.right - rcIcon.left, rcIcon.bottom - rcIcon.top, rcIcon.left - rcBox.left, rcIcon.top - rcBox.top, lDx, lDy );
+				CHECK( nInk >= 4 && abs( (int)lDx ) <= _px( 2 ) && abs( (int)lDy ) <= _px( 2 ), "indexpage the tick is centred in its square ( a flex box centring its text item, the fallback run as wide as the glyph )" );
+				hm_page_set_data( pRoot, L"{ \"agreedToTerms\": false }" );
+				_pump( hWnd );
+			}
+			CHECK( bRects && bPx && bTaps && bClosed && _count_handlers( listener, nMark2, L"onWechatLogin" ) == 1,
+			       "indexpage the page's own gradient behind everything ( seen at the edges, dimmed by the open 50% mask ); the mask's tap is preventClose, the login button under it reaches nothing, the popup's confirm is its own; the mask gone the button answers" );
+			CHECK( bRects && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_index.png" ) ), "indexpage page painted to wcmp_index.png" );
+		} else if ( bAboutPage ) {
+			// no scroll-view: the page scrolls by itself ( min-height 100vh under the 44 bar: a
+			// bar's worth to scroll ), the footer below the fold until it does; the modal is one
+			// fixed layer ( z 1000, rgba .6 ) with the remote picture the engine does not fetch (
+			// widthFix leaves the default height ); the hints are text leaves under opacity .7 / .85
+			RECT rcContainer, rcLogo, rcCard, rcHint, rcDesc, rcName, rcFooter, rcModal, rcQr;
+			const bool bRects = _qro( pRoot, _T( "page-container" ), 0, 0.0, 44.0, 376.0, 668.0, rcContainer )
+			                    && _qro( pRoot, _T( "logo" ), 0, 148.0, 108.0, 80.0, 80.0, rcLogo )
+			                    && _qro( pRoot, _T( "developer-card" ), 0, 12.0, 321.3333, 352.0, 142.0, rcCard )
+			                    && _qro( pRoot, _T( "copy-hint" ), 0, 252.6667, 418.6667, 95.3333, 23.3333, rcHint, 2 )
+			                    && _qro( pRoot, _T( "developer-name" ), 0, 28.0, 341.3333, 320.0, 25.3333, rcName, 2 )
+		                    && _qro( pRoot, _T( "developer-desc" ), 0, 28.0, 372.6667, 320.0, 18.0, rcDesc, 2 )
+			                    && _qro( pRoot, _T( "footer" ), 0, 12.0, 636.0, 352.0, 76.0, rcFooter )
+			                    && _qro( pRoot, _T( "qrcode-modal" ), 0, 0.0, 0.0, 376.0, 668.0, rcModal )
+			                    && _qro( pRoot, _T( "qrcode-image" ), 0, 88.0, 219.3333, 200.0, 240.0, rcQr );
+			COLORREF cMask = 0, cCard = 0;
+			const bool bPx = bRects && _pixel_at( hWnd, pKeelObjRoot, _px( 4 ), _px( 300 ), cMask ) && _near( cMask, RGB( 98, 98, 98 ), 4 )    // rgba( 0, 0, 0, .6 ) over #f5f5f5
+			                 && _pixel_at( hWnd, pKeelObjRoot, _px( 195 ), _px( 170 ), cCard ) && _near( cCard, clrWhite, 2 );        // the card's header strip
+			const int nMark = listener.m_nPageEvent;
+			_click_pt( hWnd, _center( rcModal ) );
+			const bool bTap = _count_handlers( listener, nMark, L"hideQrcode" ) == 1;
+			CHECK( bRects && bPx && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_about_modal.png" ) ), "aboutpage the open modal painted to wcmp_about_modal.png" );
+			// the close button: a 24px circle with its x centred ( a flex box centring its own text ) - the ink's box
+			RECT rcClose, rcInk;
+			if ( _qro( pRoot, _T( "qrcode-close" ), 0, 304.0, 179.3333, 24.0, 24.0, rcClose ) ) {
+				_Dib dibC( hWnd, pKeelObjRoot );
+				int nInk = 0; long lMinX = 0, lMaxX = 0, lMinY = 0, lMaxY = 0;
+				if ( dibC.m_bOk ) {
+					for ( int y = rcClose.top; y < rcClose.bottom && y < dibC.m_cy; ++y )
+						for ( int x = rcClose.left; x < rcClose.right && x < dibC.m_cx; ++x ) {
+							if ( GetRValue( dibC.At( x, y ) ) < 0xc0 ) {   // the grey x on the #f5f5f5 disc ( the disc's own edge is white: not ink )
+								if ( nInk == 0 ) { lMinX = lMaxX = x; lMinY = lMaxY = y; }
+								else { if ( x < lMinX ) lMinX = x; if ( x > lMaxX ) lMaxX = x; if ( y < lMinY ) lMinY = y; if ( y > lMaxY ) lMaxY = y; }
+								++nInk;
+							}
+						}
+				}
+				const long lDx = ( lMinX + lMaxX ) / 2 - ( rcClose.left + rcClose.right ) / 2, lDy = ( lMinY + lMaxY ) / 2 - ( rcClose.top + rcClose.bottom ) / 2;
+				printf( "      about: the close x - ink %d px, box %ld..%ld x %ld..%ld in %ld x %ld: centre off by (%ld, %ld)\n", nInk, lMinX - rcClose.left, lMaxX - rcClose.left, lMinY - rcClose.top, lMaxY - rcClose.top, rcClose.right - rcClose.left, rcClose.bottom - rcClose.top, lDx, lDy );
+				CHECK( nInk > 20 && abs( (int)lDx ) <= _px( 2 ) && abs( (int)lDy ) <= _px( 2 ), "aboutpage the close button's x is centred in its circle ( a flex box's own text is an anonymous item: justify-content / align-items place it )" );
+			}
+			const bool bClosed = hm_page_set_data( pRoot, L"{ \"showQrcodeModal\": false }" );
+			_pump( hWnd );
+			const bool bGone = bClosed && hm_wcmp_query_rect( pRoot, _T( "qrcode-modal" ), 0, &rcModal ) == NULL && hm_wcmp_query_rect( pRoot, _T( "footer" ), 0, &rcFooter );
+			CHECK( bRects && bPx && bTap && bGone, "aboutpage the qrcode modal is one fixed layer at z 1000: rgba( 0, 0, 0, .6 ) over the page, the white card centred ( the remote picture not fetched: widthFix leaves 240 ); a tap anywhere on it hides it" );
+			// a leaf's opacity: the hint's ink is its colour at .7 - lighter than the solid text beside it
+			_Dib dib( hWnd, pKeelObjRoot );
+			int nHintMax = -1, nDescMax = -1, nNameMax = -1;   // the brightest red in each: white ink is 255, ink at alpha a over the green card is a x 255
+			if ( dib.m_bOk ) {
+				nHintMax = nDescMax = nNameMax = 0;
+				for ( int y = max( rcHint.top, 0 ); y < min( rcHint.bottom, dib.m_cy ); ++y )
+					for ( int x = max( rcHint.left, 0 ); x < min( rcHint.right, dib.m_cx ); ++x )
+						nHintMax = max( nHintMax, (int)GetRValue( dib.At( x, y ) ) );   // the white background behind the green ink: the lighter the ink, the higher
+				for ( int y = max( rcDesc.top, 0 ); y < min( rcDesc.bottom, dib.m_cy ); ++y )
+					for ( int x = max( rcDesc.left, 0 ); x < min( rcDesc.right, dib.m_cx ); ++x )
+						nDescMax = max( nDescMax, (int)GetRValue( dib.At( x, y ) ) );
+				for ( int y = max( rcName.top, 0 ); y < min( rcName.bottom, dib.m_cy ); ++y )
+					for ( int x = max( rcName.left, 0 ); x < min( rcName.right, dib.m_cx ); ++x )
+						nNameMax = max( nNameMax, (int)GetRValue( dib.At( x, y ) ) );
+			}
+			printf( "      about: brightest red - the name ( solid white ) %d, the description ( .85 ) %d, the hint ( .7 ) %d\n", nNameMax, nDescMax, nHintMax );
+			// the page scroll: wheel steps take the footer to the window's bottom, no further; the logo goes up by the same
+			POINT ptPage = { _px( 188 ), _px( 300 ) };
+			for ( int i = 0; i < 3; ++i )
+				_wheel( hWnd, ptPage, -WHEEL_DELTA );
+			_pump( hWnd );
+			RECT rcFooter2, rcLogo2;
+			const bool bScrolled = bGone && hm_wcmp_query_rect( pRoot, _T( "footer" ), 0, &rcFooter2 ) && hm_wcmp_query_rect( pRoot, _T( "logo" ), 0, &rcLogo2 )
+			                       && rcFooter2.top == rcFooter.top - _px( 44 ) && rcLogo2.top == rcLogo.top - _px( 44 ) && rcFooter2.bottom == _px( 668 );
+			printf( "      about: footer top %ld -> %ld, bottom %ld ( window bottom %ld ); logo top %ld -> %ld\n", rcFooter.top, rcFooter2.top, rcFooter2.bottom, _px( 668 ), rcLogo.top, rcLogo2.top );
+			CHECK( nNameMax > 200 && nDescMax < nNameMax - 8 && nHintMax < nDescMax, "aboutpage a text leaf's opacity scales its ink's alpha: the .85 description and the .7 hint are dimmer white than the solid name beside them, each by its own share" );
+			CHECK( bScrolled, "aboutpage the page scrolls by itself: the footer ( below the fold by the bar's 44 ) comes up to the window's bottom and stops there; the content above moves with it" );
+			CHECK( bRects && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_about.png" ) ), "aboutpage page painted to wcmp_about.png" );
+		} else if ( bVerifyPage ) {
+			// the upload tile with its dashed border ( drawn in dashes now ), the thumbnail with
+			// its delete badge at the corner ( relative + absolute ), the submit button disabled
+			// while no image is chosen ( one is: enabled, green )
+			RECT rcItem, rcDelete, rcAdd, rcSubmit, rcIntro;
+			const bool bRects = _qro( pRoot, _T( "intro-section" ), 0, 0.0, 44.0, 376.0, 141.3333, rcIntro )
+			                    && _qro( pRoot, _T( "image-item" ), 0, 16.0, 267.3333, 100.0, 100.0, rcItem )
+			                    && _qro( pRoot, _T( "delete-btn" ), 0, 101.0, 261.3333, 20.0, 20.0, rcDelete )
+			                    && _qro( pRoot, _T( "add-image-btn" ), 0, 124.0, 267.3333, 102.0, 102.0, rcAdd )
+			                    && _qro( pRoot, _T( "submit-btn" ), 0, 96.0, 385.3333, 184.0, 44.0, rcSubmit );
+			printf( "      verify: item (%g,%g %gx%g) delete (%g,%g %gx%g) add (%g,%g %gx%g) submit (%g,%g %gx%g)\n",
+			        rcItem.left / 1.5, rcItem.top / 1.5, ( rcItem.right - rcItem.left ) / 1.5, ( rcItem.bottom - rcItem.top ) / 1.5,
+			        rcDelete.left / 1.5, rcDelete.top / 1.5, ( rcDelete.right - rcDelete.left ) / 1.5, ( rcDelete.bottom - rcDelete.top ) / 1.5,
+			        rcAdd.left / 1.5, rcAdd.top / 1.5, ( rcAdd.right - rcAdd.left ) / 1.5, ( rcAdd.bottom - rcAdd.top ) / 1.5,
+			        rcSubmit.left / 1.5, rcSubmit.top / 1.5, ( rcSubmit.right - rcSubmit.left ) / 1.5, ( rcSubmit.bottom - rcSubmit.top ) / 1.5 );
+			// the dashes along the tile's top edge: a dash is #ddd, the gap the white tile
+			int nDash = 0, nGap = 0;
+			_Dib dib( hWnd, pKeelObjRoot );
+			if ( dib.m_bOk && rcAdd.right > rcAdd.left ) {
+				for ( int x = rcAdd.left + ( rcAdd.right - rcAdd.left ) / 4; x < rcAdd.right - ( rcAdd.right - rcAdd.left ) / 4; ++x ) {   // the straight middle of the edge
+					COLORREF c = dib.At( x, rcAdd.top + 1 );
+					if ( GetRValue( c ) <= 235 && GetRValue( c ) >= 200 ) ++nDash;      // #ddd and its antialiased edge
+					else if ( GetRValue( c ) >= 245 ) ++nGap;                         // the white tile
+				}
+			}
+			printf( "      verify: top edge - dash px %d gap px %d of %ld\n", nDash, nGap, rcAdd.right - rcAdd.left - 1 );
+			CHECK( bRects && nDash > 30 && nGap > 15 && nDash > nGap, "verifypage the upload tile's border is drawn in dashes ( 3 on, 2 off at 1px - Chromium's pattern, measured in the devtools ), the delete badge at the thumbnail's corner, the submit button enabled" );
+			CHECK( bRects && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_verify.png" ) ), "verifypage page painted to wcmp_verify.png" );
+		}
+	} else if ( bZPage ) {
+		// ---- z-index through the loader chain ( roadmap step 6 ): the paint order of a
+		// keelobj's children is hm_wcmp_stacked_kids's - fixed boxes in the page root's list by
+		// z, an absolute after a fixed on top, a negative z under the in-flow content,
+		// relative in the positioned layer; the taps ask the same order; a z 100 mask covers a
+		// fixed bar declared after it ----
+		hm_get_keelobj( pRoot, 1000, &pKeelObjRoot );
+		COLORREF clr = 0;
+		CHECK( _qr( pRoot, _T( "za" ), 0, 10.0, 40.0, 80.0, 40.0 ) && _qr( pRoot, _T( "zb" ), 0, 50.0, 40.0, 80.0, 40.0 ) && _qr( pRoot, _T( "zf" ), 0, 190.0, 40.0, 80.0, 40.0 )
+		       && _qr( pRoot, _T( "zg" ), 0, 150.0, 100.0, 100.0, 40.0 ) && _qr( pRoot, _T( "zh" ), 0, 150.0, 100.0, 80.0, 40.0 ) && _qr( pRoot, _T( "zin" ), 0, 160.0, 170.0, 80.0, 20.0 )
+		       && _qr( pRoot, _T( "zo" ), 0, 10.0, 220.0, 80.0, 40.0 ) && _qr( pRoot, _T( "zp" ), 0, 50.0, 230.0, 80.0, 40.0 ) && _qr( pRoot, _T( "zbar" ), 0, 0.0, 618.0, 376.0, 50.0 ),
+		       "zpage the boxes where the css puts them: fixed ones against the viewport, the absolute one at the page's edge, the in-flow column from the top, the bar at the bottom" );
+		// the nine pairs, each probe in the overlap of two boxes
+		const bool bPx = _pixel_at( hWnd, pKeelObjRoot, _px( 70 ), _px( 60 ), clr ) && clr == RGB( 0, 0, 255 )            // b ( 101, declared first ) over a ( 100 )
+		                 && _pixel_at( hWnd, pKeelObjRoot, _px( 70 ), _px( 120 ), clr ) && clr == RGB( 0, 255, 0 )          // c ( 100 ) over d ( auto, declared after )
+		                 && _pixel_at( hWnd, pKeelObjRoot, _px( 230 ), _px( 60 ), clr ) && clr == RGB( 0xff, 0x80, 0 )     // f ( absolute auto ) over e ( fixed auto )
+		                 && _pixel_at( hWnd, pKeelObjRoot, _px( 190 ), _px( 120 ), clr ) && clr == RGB( 0x44, 0x44, 0x44 )  // h ( in-flow ) over g ( -1 )
+		                 && _pixel_at( hWnd, pKeelObjRoot, _px( 240 ), _px( 120 ), clr ) && clr == RGB( 0xff, 0, 0xff )     // g ( -1 ) over the page
+		                 && _pixel_at( hWnd, pKeelObjRoot, _px( 340 ), _px( 180 ), clr ) && clr == RGB( 0, 0x80, 0x80 )     // j over i ( same z, later )
+		                 && _pixel_at( hWnd, pKeelObjRoot, _px( 70 ), _px( 180 ), clr ) && clr == RGB( 0, 255, 0 )         // l over k ( z on a static box is nothing )
+		                 && _pixel_at( hWnd, pKeelObjRoot, _px( 220 ), _px( 180 ), clr ) && clr == RGB( 0, 255, 0 )        // n ( 2 ) over zin ( 1000 inside m's 1 )
+		                 && _pixel_at( hWnd, pKeelObjRoot, _px( 170 ), _px( 180 ), clr ) && clr == RGB( 0xff, 0xff, 0xff )  // zin painted
+		                 && _pixel_at( hWnd, pKeelObjRoot, _px( 70 ), _px( 240 ), clr ) && clr == RGB( 0xff, 0, 0 );       // o ( relative ) over p ( later in-flow )
+		CHECK( bPx, "zpage the paint order is css's ( measured in the devtools ): z decides whatever the document order, auto by document order, an absolute after a fixed on top, a negative z under the in-flow content and over the page, equal z later on top, z on a static box nothing, a z-indexed box a stacking context, relative in the positioned layer" );
+		// the taps ask the same order: each probe's tap reaches the box that paints there
+		const int nBefore = listener.m_nPageEvent;
+		const POINT pts[ 10 ] = { { _px( 70 ), _px( 60 ) }, { _px( 70 ), _px( 120 ) }, { _px( 230 ), _px( 60 ) }, { _px( 190 ), _px( 120 ) }, { _px( 340 ), _px( 180 ) },
+		                          { _px( 70 ), _px( 180 ) }, { _px( 220 ), _px( 180 ) }, { _px( 170 ), _px( 180 ) }, { _px( 70 ), _px( 240 ) }, { _px( 240 ), _px( 120 ) } };
+		for ( int i = 0; i < 10; ++i )
+			_click_pt( hWnd, pts[ i ] );
+		const wchar_t* szWant[ 11 ] = { L"onZb", L"onZc", L"onZf", L"onZh", L"onZj", L"onZl", L"onZn", L"onZin", L"onZm", L"onZo", L"onZg" };
+		bool bTaps = ( listener.m_nPageEvent == nBefore + 11 );   // zin's tap bubbles to zm
+		if ( !bTaps ) {
+			printf( "      zpage: taps:" );
+			for ( int i = nBefore; i < listener.m_nPageEvent && i < nBefore + 12; ++i )
+				printf( " %ls", listener.m_aryHandlers[ i ].c_str() );
+			printf( " ( %d events )\n", listener.m_nPageEvent - nBefore );
+		}
+		for ( int i = 0; bTaps && i < 11; ++i )
+			bTaps = ( listener.m_aryHandlers[ nBefore + i ] == szWant[ i ] );
+		CHECK( bTaps, "zpage the hit test walks the paint order backwards: every probe's tap reaches the box that paints there ( a negative z still takes its own tap )" );
+		CHECK( pKeelObjRoot && _save_png( hWnd, pKeelObjRoot, _T( "wcmp_ztest.png" ) ), "zpage page painted to wcmp_ztest.png" );
+		// the z 100 mask over the fixed bar declared after it: dimmed, and the bar's tap is the mask's
+		RECT rcBar;
+		const bool bOn = hm_page_set_data( pRoot, L"{ \"maskOn\": true }" );
+		_pump( hWnd );
+		const bool bMask = bOn && _qro( pRoot, _T( "zbar" ), 0, 0.0, 618.0, 376.0, 50.0, rcBar )
+		                   && _pixel_at( hWnd, pKeelObjRoot, _px( 195 ), _px( 640 ), clr ) && _near( clr, RGB( 127, 127, 127 ), 2 )   // the white bar under the 50% mask
+		                   && _pixel_at( hWnd, pKeelObjRoot, _px( 20 ), _px( 60 ), clr ) && _near( clr, RGB( 128, 0, 0 ), 2 )          // za ( 100, before the mask ) under it
+		                   && _pixel_at( hWnd, pKeelObjRoot, _px( 70 ), _px( 60 ), clr ) && clr == RGB( 0, 0, 255 )                    // zb ( 101 ) above it
+		                   && _pixel_at( hWnd, pKeelObjRoot, _px( 300 ), _px( 60 ), clr ) && _near( clr, RGB( 16, 16, 16 ), 2 );       // the page dimmed
+		const int nBefore2 = listener.m_nPageEvent;
+		_click_pt( hWnd, _center( rcBar ) );
+		const bool bMaskTap = ( listener.m_nPageEvent == nBefore2 + 1 ) && ( listener.m_aryHandlers[ nBefore2 ] == L"onMask" );
+		hm_page_set_data( pRoot, L"{ \"maskOn\": false }" );
+		_pump( hWnd );
+		const bool bOff = _pixel_at( hWnd, pKeelObjRoot, _px( 195 ), _px( 640 ), clr ) && clr == RGB( 0xff, 0xff, 0xff );
+		const int nBefore3 = listener.m_nPageEvent;
+		_click_pt( hWnd, _center( rcBar ) );
+		CHECK( bMask && bMaskTap && bOff && listener.m_nPageEvent == nBefore3 + 1 && listener.m_aryHandlers[ nBefore3 ] == L"onBar",
+		       "zpage a z 100 mask declared before a fixed bar with z auto: the bar is under it - dimmed, and its tap is the mask's; a z 101 box stays above the mask; the mask gone the bar is white and answers again ( edit-profile's open popup )" );
 	} else if ( bFontPage ) {
 		// ---- font fallback through the loader chain ( step 7.6 ): the pin the primary
 		// face lacks is drawn with Segoe UI Emoji, alone and inside text, at every

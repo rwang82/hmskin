@@ -17,6 +17,8 @@ void hm_css_style::Reset() {
 	m_eJustifyContent = HM_CSS_JUSTIFY_START;
 	m_eAlignItems = HM_CSS_ALIGN_STRETCH;
 	m_ePosition = HM_CSS_POSITION_STATIC;
+	m_nZIndex = 0;
+	m_bZAuto = true;
 	m_eBoxSizing = HM_CSS_CONTENT_BOX;   // a browser's default, and WeChat's too ( measured in the devtools: view / text / image are content-box; the base library makes its button border-box )
 	m_eOverflowX = HM_CSS_OVERFLOW_VISIBLE;
 	m_eOverflowY = HM_CSS_OVERFLOW_VISIBLE;
@@ -1312,7 +1314,7 @@ static bool _ParseTransform( const hm_wxss_string& value, const hm_wxss_ctx& ctx
 
 // ---- border ( css ): the shorthand in any order with every part optional, the
 // 1-4 value spread of border-width / -style / -color, the per-edge shorthands.
-// dashed / dotted are drawn as solid ( deferred ); a width counts only where
+// dashed / dotted are the painter's ( roadmap step 6 ); a width counts only where
 // the style is not none
 static bool _ParseBorderStyle( const hm_wxss_string& v, HM_CSS_BORDER_STYLE& e ) {
 	if ( v == _T("none") || v == _T("hidden") ) e = HM_CSS_BORDER_NONE;
@@ -1653,6 +1655,16 @@ bool HMLIB_API hm_wxss_apply_declaration( const hm_wxss_string& strName, const h
 		else if ( value == _T("absolute") ) style.m_ePosition = HM_CSS_POSITION_ABSOLUTE;
 		else if ( value == _T("fixed") ) style.m_ePosition = HM_CSS_POSITION_FIXED;
 		else bOk = false;
+	} else if ( name == _T("z-index") ) {
+		// an integer ( negative too ) or auto; only a positioned box reads it ( css: on a static one it is nothing )
+		if ( value == _T("auto") ) {
+			style.m_nZIndex = 0;
+			style.m_bZAuto = true;
+		} else if ( _ParseInt( value, style.m_nZIndex ) ) {
+			style.m_bZAuto = false;
+		} else {
+			bOk = false;
+		}
 	} else if ( name == _T("box-sizing") ) {
 		if ( value == _T("border-box") ) style.m_eBoxSizing = HM_CSS_BORDER_BOX;
 		else if ( value == _T("content-box") ) style.m_eBoxSizing = HM_CSS_CONTENT_BOX;

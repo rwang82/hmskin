@@ -1,0 +1,20 @@
+page { background: #202020; }
+.za { position: fixed; left: 10px; top: 40px; width: 80px; height: 40px; background: #ff0000; z-index: 100; }
+.zb { position: fixed; left: 50px; top: 40px; width: 80px; height: 40px; background: #0000ff; z-index: 101; }
+.zc { position: fixed; left: 10px; top: 100px; width: 80px; height: 40px; background: #00ff00; z-index: 100; }
+.zd { position: fixed; left: 50px; top: 100px; width: 80px; height: 40px; background: #ffff00; }
+.ze { position: fixed; left: 150px; top: 40px; width: 80px; height: 40px; background: #00ffff; }
+.zf { position: absolute; left: 190px; top: 40px; width: 80px; height: 40px; background: #ff8000; }
+.zg { position: absolute; left: 150px; top: 100px; width: 100px; height: 40px; background: #ff00ff; z-index: -1; }
+.zh { margin-top: 100px; margin-left: 150px; width: 80px; height: 40px; background: #444444; }
+.zm { position: absolute; left: 150px; top: 160px; width: 100px; height: 40px; background: #800000; z-index: 1; }
+.zin { position: absolute; left: 10px; top: 10px; width: 80px; height: 20px; background: #ffffff; z-index: 1000; }
+.zn { position: absolute; left: 200px; top: 170px; width: 60px; height: 20px; background: #00ff00; z-index: 2; }
+.zi { position: fixed; left: 300px; top: 160px; width: 60px; height: 40px; background: #800080; z-index: 50; }
+.zj { position: fixed; left: 320px; top: 160px; width: 60px; height: 40px; background: #008080; z-index: 50; }
+.zk { margin-top: 20px; margin-left: 10px; width: 80px; height: 40px; background: #0000ff; z-index: 999; }
+.zl { margin-top: -30px; margin-left: 50px; width: 80px; height: 40px; background: #00ff00; }
+.zo { position: relative; margin-top: 10px; margin-left: 10px; width: 80px; height: 40px; background: #ff0000; }
+.zp { margin-top: -30px; margin-left: 50px; width: 80px; height: 40px; background: #0000ff; }
+.zmask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 100; }
+.zbar { position: fixed; left: 0; right: 0; bottom: 0; height: 50px; background: #ffffff; }

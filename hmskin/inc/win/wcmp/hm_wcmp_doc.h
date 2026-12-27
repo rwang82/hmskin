@@ -122,4 +122,16 @@ bool HMLIB_API hm_wcmp_bind_tree( hm_css_node* pRoot, const hm_wxss_sheet* pShee
 // is any ancestor
 bool HMLIB_API hm_wcmp_node_shown( const hm_css_node* pNode );
 
+// the boxes under one keelobj in the order css paints them ( Appendix E as
+// far as the tree model goes ): a negative z-index first ( under the in-flow
+// content ), then what is not positioned in document order, then the
+// positioned ones by z-index ( auto = 0 ) ascending, ties in
+// document order. a <block> passes its children through; a hidden subtree and
+// a loop template are not there. a fixed box belongs to the page root's list
+// wherever it is written, so the root's list runs over the whole tree. the
+// keelobj loader hangs the boxes in this order and the hit test walks it
+// backwards - one order for paint and for taps. APPENDS to kids ( a caller
+// walking levels keeps its own base ); false: no box of its own
+bool HMLIB_API hm_wcmp_stacked_kids( hm_css_node* pParent, std::vector< hm_css_node* >& kids );
+
 #endif //__HM_WCMP_DOC_H__

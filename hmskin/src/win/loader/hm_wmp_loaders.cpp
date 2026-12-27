@@ -1308,7 +1308,10 @@ bool hm_wmp_display_loader::_fillWMP( const hm_wcmp_wmp& wmp, hm_wndmsgprocessor
 						break;
 					}
 				}
-				hm_rs_uires_border* pBorder = new hm_rs_uires_border( hm_wcmp_color_id( clr ), showobj.m_nBorder );
+				int nStyles[ 4 ];   // dashed / dotted reach the painter ( double and the rest draw solid )
+				for ( int k = 0; k < 4; ++k )
+					nStyles[ k ] = ( showobj.m_border.m_styles[ k ] == HM_CSS_BORDER_DASHED ) ? HM_PS_BORDER_DASHED : ( ( showobj.m_border.m_styles[ k ] == HM_CSS_BORDER_DOTTED ) ? HM_PS_BORDER_DOTTED : HM_PS_BORDER_SOLID );
+				hm_rs_uires_border* pBorder = new hm_rs_uires_border( hm_wcmp_color_id( clr ), showobj.m_nBorder, nStyles );
 				pBorder->setRadius( showobj.m_radius );
 				pUIRes = pBorder;
 			} else {

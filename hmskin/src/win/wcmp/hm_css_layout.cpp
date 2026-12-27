@@ -170,10 +170,17 @@ static bool _IsLeaf( const hm_css_node* pNode ) {
 }
 
 static hm_css_text_size _MeasureText( const hm_css_node* pNode, const hm_css_layout_ctx& ctx, double dblMaxW ) {
-	if ( ctx.m_pMetrics )
-		return ctx.m_pMetrics->Measure( pNode->m_strText.c_str(), pNode->m_style.m_dFontSize,
-		                                 pNode->m_style.m_nFontWeight, dblMaxW,
-		                                 hm_css_resolve_font_family( pNode->m_style.m_strFontFamily ), pNode->m_style.m_bItalic );
+	if ( ctx.m_pMetrics ) {
+		hm_css_text_size ts = ctx.m_pMetrics->Measure( pNode->m_strText.c_str(), pNode->m_style.m_dFontSize,
+		                                         pNode->m_style.m_nFontWeight, dblMaxW,
+		                                         hm_css_resolve_font_family( pNode->m_style.m_strFontFamily ), pNode->m_style.m_bItalic );
+		// a text split into fallback runs is drawn run by run, each in its own face: its width
+		// is the runs' sum. the whole-text measure lets the system pick its own fallback,
+		// not always the face the runs name ( the check mark: 12 there, 9 here )
+		if ( !pNode->m_textruns.empty() && pNode->m_dTextW > 0.0 && ( dblMaxW < 0.0 || pNode->m_dTextW <= dblMaxW ) )
+			ts.m_dW = pNode->m_dTextW;
+		return ts;
+	}
 	hm_css_text_size empty = { 0.0, 0.0 };   // no metrics ( the pure tests ): nothing measured
 	return empty;
 }
@@ -515,28 +522,34 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 
 // an out-of-flow box against its containing block ( an absolute one: the
 // parent's content box; a fixed one: the viewport ): sized by its own rules,
-// anchored to the block's edges. a fixed box with both edges named and an
-// auto size fills what the edges leave ( css ); its position is in VIEWPORT
-// coordinates - hm_layoutdecoder_css writes it as it is
+// anchored to the block's edges - a negative anchor too ( a badge hanging over
+// the edge: verify's delete button at right: -12rpx ). a fixed box with both
+// edges named and an auto size fills what the edges leave ( css ); its
+// position is in VIEWPORT coordinates - hm_layoutdecoder_css writes it as it is
 static void _LayoutPositioned( hm_css_node* pChild, const hm_css_layout_ctx& ctx,
                                double dblCBW, double dblCBH, bool bFixed ) {
 	const hm_css_style& s = pChild->m_style;
 	_Size sz = _Intrinsic( pChild, ctx, dblCBW, dblCBH );
 	double w = sz.m_dW, h = sz.m_dH;
-	double dX = _Resolve( s.m_left, dblCBW ), dY = _Resolve( s.m_top, dblCBH );
-	const double dR = _Resolve( s.m_right, dblCBW ), dB = _Resolve( s.m_bottom, dblCBH );
+	// written, and known: a percent of an indefinite base is neither
+	const bool bL = s.m_left.IsDefinite() && !( s.m_left.IsPercent() && dblCBW < 0.0 );
+	const bool bT = s.m_top.IsDefinite() && !( s.m_top.IsPercent() && dblCBH < 0.0 );
+	const bool bR = s.m_right.IsDefinite() && !( s.m_right.IsPercent() && dblCBW < 0.0 );
+	const bool bB = s.m_bottom.IsDefinite() && !( s.m_bottom.IsPercent() && dblCBH < 0.0 );
+	double dX = bL ? _Resolve( s.m_left, dblCBW ) : 0.0, dY = bT ? _Resolve( s.m_top, dblCBH ) : 0.0;
+	const double dR = bR ? _Resolve( s.m_right, dblCBW ) : 0.0, dB = bB ? _Resolve( s.m_bottom, dblCBH ) : 0.0;
 	if ( bFixed ) {
-		if ( !s.m_width.IsDefinite() && dX >= 0.0 && dR >= 0.0 )
+		if ( !s.m_width.IsDefinite() && bL && bR )
 			w = _Max( 0.0, dblCBW - dX - dR );
-		if ( !s.m_height.IsDefinite() && dY >= 0.0 && dB >= 0.0 )
+		if ( !s.m_height.IsDefinite() && bT && bB )
 			h = _Max( 0.0, dblCBH - dY - dB );
 	}
-	if ( dX < 0.0 && dR >= 0.0 )
+	if ( !bL && bR )
 		dX = dblCBW - w - dR;
-	if ( dY < 0.0 && dB >= 0.0 )
+	if ( !bT && bB )
 		dY = dblCBH - h - dB;
-	pChild->m_dX = dX < 0.0 ? 0.0 : dX;
-	pChild->m_dY = dY < 0.0 ? 0.0 : dY;
+	pChild->m_dX = dX;
+	pChild->m_dY = dY;
 	_Layout( pChild, w, h, ctx );
 }
 
@@ -557,7 +570,10 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 
 	bool bRow = _IsRow( s );
 	bool bScroll = _IsScrollContainer( pNode );
-	double mainSize = bRow ? cw : ( bScroll ? -1.0 : ch );
+	// the page root ( a document scroller ): its items flex against the window's
+	// height as any block's do, the extent below is what there is to scroll
+	const bool bDocScroll = bScroll && ( pNode->m_pParent == NULL );
+	double mainSize = bRow ? cw : ( ( bScroll && !bDocScroll ) ? -1.0 : ch );
 	std::vector< hm_css_node* > kids;
 	_FlowKids( pNode, kids );
 	std::vector< _Item > items;
@@ -796,12 +812,13 @@ static void _Layout( hm_css_node* pNode, double dblW, double dblH, const hm_css_
 		double dX = bRow ? it.m_dPosMain : it.m_dPosCross;
 		double dY = bRow ? it.m_dPosCross : it.m_dPosMain;
 		if ( pChild->m_style.m_ePosition == HM_CSS_POSITION_RELATIVE ) {
-			double l = _Resolve( pChild->m_style.m_left, cw ), r = _Resolve( pChild->m_style.m_right, cw );
-			double t = _Resolve( pChild->m_style.m_top, ch ), b = _Resolve( pChild->m_style.m_bottom, ch );
-			if ( l >= 0.0 ) dX += l;
-			else if ( r >= 0.0 ) dX -= r;
-			if ( t >= 0.0 ) dY += t;
-			else if ( b >= 0.0 ) dY -= b;
+			// the offset is written ( a negative one too ) and known: a percent of an indefinite base is not
+			const hm_css_style& rs = pChild->m_style;
+			const double l = _Resolve( rs.m_left, cw ), r = _Resolve( rs.m_right, cw ), t = _Resolve( rs.m_top, ch ), b = _Resolve( rs.m_bottom, ch );
+			if ( rs.m_left.IsDefinite() && !( rs.m_left.IsPercent() && cw < 0.0 ) ) dX += l;
+			else if ( rs.m_right.IsDefinite() && !( rs.m_right.IsPercent() && cw < 0.0 ) ) dX -= r;
+			if ( rs.m_top.IsDefinite() && !( rs.m_top.IsPercent() && ch < 0.0 ) ) dY += t;
+			else if ( rs.m_bottom.IsDefinite() && !( rs.m_bottom.IsPercent() && ch < 0.0 ) ) dY -= b;
 		}
 		pChild->m_dX = dX;
 		pChild->m_dY = dY;

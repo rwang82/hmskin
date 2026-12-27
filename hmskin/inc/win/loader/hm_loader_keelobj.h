@@ -3,6 +3,7 @@
 #include "win\loader\hm_loader_base.h"
 //
 class hm_css_node;
+class hm_wcmp_doc;
 class hm_keel_obj;
 class hm_layout_obj;
 class hm_layoutdecoder_i;
@@ -34,6 +35,7 @@ private:
 	BOOL _CreateLayoutObj( hm_uiroot* pHMUIRoot, hm_css_node* pNode, hm_layout_obj** ppLayoutObj );
 	BOOL _CreateLayoutDecoderCSS( hm_manifest_wcmp* pManifestData, hm_uiroot* pHMUIRoot, hm_layout_obj* pLayoutOutObj, hm_layoutdecoder_i** ppLayoutDecoder );
 	BOOL _CreatePageKeelObj( hm_uiroot* pHMUIRoot, hm_css_node* pNode, hm_keel_obj* pParentKeelObj, hm_keel_obj** ppKeelObj );
+	BOOL _StackKeelObjs( hm_uiroot* pHMUIRoot, hm_wcmp_doc* pDoc );
 
 	//
 private:

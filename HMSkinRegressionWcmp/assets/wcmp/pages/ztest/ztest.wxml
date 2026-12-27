@@ -1,0 +1,19 @@
+<!--ztest.wxml - z-index: the order css paints in ( roadmap step 6, doc/WCMP.md 9.6 ), each pair measured in the devtools: z 101 declared first over z 100; z 100 over auto whatever the order; an absolute after a fixed ( both auto ) on top; a negative z under the in-flow content, over the page; equal z by document order; z on a static box nothing; a z-indexed box a stacking context; relative over a later in-flow sibling; a z 100 mask over a fixed bar declared after it ( maskOn )-->
+<view class="zb" bindtap="onZb"/>
+<view class="za" bindtap="onZa"/>
+<view class="zc" bindtap="onZc"/>
+<view class="zd" bindtap="onZd"/>
+<view class="ze" bindtap="onZe"/>
+<view class="zf" bindtap="onZf"/>
+<view class="zg" bindtap="onZg"/>
+<view class="zh" bindtap="onZh"/>
+<view class="zm" bindtap="onZm"><view class="zin" bindtap="onZin"/></view>
+<view class="zn" bindtap="onZn"/>
+<view class="zi" bindtap="onZi"/>
+<view class="zj" bindtap="onZj"/>
+<view class="zk" bindtap="onZk"/>
+<view class="zl" bindtap="onZl"/>
+<view class="zo" bindtap="onZo"/>
+<view class="zp" bindtap="onZp"/>
+<view class="zmask" wx:if="{{maskOn}}" bindtap="onMask"/>
+<view class="zbar" bindtap="onBar"/>

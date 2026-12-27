@@ -116,6 +116,68 @@ bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_rs_rawres_c
 	return true;
 }
 
+// a dashed / dotted stroke: a pen in Chromium's pattern - 3 on 2 off for a
+// dash, dots for a dot ( measured in the devtools on a 1px dashed tile )
+static void _DashPen( Gdiplus::Pen& pen, int nWidth, int nStyle ) {
+	if ( nStyle == HM_PS_BORDER_DASHED ) {
+		// the pattern is in pen-width units: 3 css px on, 2 off whatever the pen rounds to
+		const double dUnit = hm_layout_scale() / (double)nWidth;
+		Gdiplus::REAL dash[ 2 ] = { (Gdiplus::REAL)( 3.0 * dUnit ), (Gdiplus::REAL)( 2.0 * dUnit ) };
+		pen.SetDashStyle( Gdiplus::DashStyleCustom );
+		pen.SetDashPattern( dash, 2 );
+	} else if ( nStyle == HM_PS_BORDER_DOTTED ) {
+		pen.SetDashStyle( Gdiplus::DashStyleDot );
+		pen.SetDashCap( Gdiplus::DashCapRound );
+	}
+}
+
+// a dashed / dotted edge on a square box: a pen line along the middle of its strip
+static void _DrawEdge( Gdiplus::Graphics& graph, double x1, double y1, double x2, double y2, int nWidth, int nStyle, Gdiplus::Color clr ) {
+	Gdiplus::Pen pen( clr, (Gdiplus::REAL)nWidth );
+	_DashPen( pen, nWidth, nStyle );
+	graph.DrawLine( &pen, (Gdiplus::REAL)x1, (Gdiplus::REAL)y1, (Gdiplus::REAL)x2, (Gdiplus::REAL)y2 );
+}
+
+bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, const int nWidths[ 4 ], const int nStyles[ 4 ], hm_rs_rawres_color* pRawResColor, const hm_box_radius& radius ) {
+	const int wT = nWidths[ 0 ], wR = nWidths[ 1 ], wB = nWidths[ 2 ], wL = nWidths[ 3 ];
+	const bool bDash = ( wT > 0 && nStyles[ 0 ] ) || ( wR > 0 && nStyles[ 1 ] ) || ( wB > 0 && nStyles[ 2 ] ) || ( wL > 0 && nStyles[ 3 ] );
+	if ( !bDash )
+		return draw( hDC, rcCanvas, nWidths, pRawResColor, radius );   // as before: solid strips or the rounded stroke
+	if ( !pRawResColor ) return false;
+	Gdiplus::Graphics graph( hDC );
+	graph.SetSmoothingMode( Gdiplus::SmoothingModeAntiAlias );
+	graph.SetPixelOffsetMode( Gdiplus::PixelOffsetModeHalf );
+	const Gdiplus::Color clr = pRawResColor->getGPColor();
+	const double l = rcCanvas.left, t = rcCanvas.top, r = rcCanvas.right, b = rcCanvas.bottom;
+	if ( radius.IsRound() && wT == wR && wT == wB && wT == wL && wT > 0 ) {
+		// the stroke follows the rounded box ( the upload tiles are rounded ): the dashed pen on the inset path
+		const double dInset = wT / 2.0;
+		const double dW = r - l - 2.0 * dInset, dH = b - t - 2.0 * dInset;
+		if ( dW <= 0.0 || dH <= 0.0 ) {
+			Gdiplus::SolidBrush brush( clr );
+			_FillRounded( graph, rcCanvas, radius, &brush );
+			return true;
+		}
+		Gdiplus::GraphicsPath path;
+		hm_ps_round_rect_path( rcCanvas, radius, path, dInset );
+		Gdiplus::Pen pen( clr, (Gdiplus::REAL)wT );
+		_DashPen( pen, wT, nStyles[ 0 ] );
+		graph.DrawPath( &pen, &path );
+		return true;
+	}
+	// square corners: the solid edges as strips, the dashed ones as lines in their place
+	Gdiplus::SolidBrush brush( clr );
+	if ( wT > 0 && !nStyles[ 0 ] ) graph.FillRectangle( &brush, (Gdiplus::REAL)l, (Gdiplus::REAL)t, (Gdiplus::REAL)( r - l ), (Gdiplus::REAL)wT );
+	if ( wB > 0 && !nStyles[ 2 ] ) graph.FillRectangle( &brush, (Gdiplus::REAL)l, (Gdiplus::REAL)( b - wB ), (Gdiplus::REAL)( r - l ), (Gdiplus::REAL)wB );
+	if ( wL > 0 && !nStyles[ 3 ] ) graph.FillRectangle( &brush, (Gdiplus::REAL)l, (Gdiplus::REAL)( t + wT ), (Gdiplus::REAL)wL, (Gdiplus::REAL)( ( b - wB ) - ( t + wT ) ) );
+	if ( wR > 0 && !nStyles[ 1 ] ) graph.FillRectangle( &brush, (Gdiplus::REAL)( r - wR ), (Gdiplus::REAL)( t + wT ), (Gdiplus::REAL)wR, (Gdiplus::REAL)( ( b - wB ) - ( t + wT ) ) );
+	if ( wT > 0 && nStyles[ 0 ] ) _DrawEdge( graph, l, t + wT / 2.0, r, t + wT / 2.0, wT, nStyles[ 0 ], clr );
+	if ( wB > 0 && nStyles[ 2 ] ) _DrawEdge( graph, l, b - wB / 2.0, r, b - wB / 2.0, wB, nStyles[ 2 ], clr );
+	if ( wL > 0 && nStyles[ 3 ] ) _DrawEdge( graph, l + wL / 2.0, t + wT, l + wL / 2.0, b - wB, wL, nStyles[ 3 ], clr );
+	if ( wR > 0 && nStyles[ 1 ] ) _DrawEdge( graph, r - wR / 2.0, t + wT, r - wR / 2.0, b - wB, wR, nStyles[ 1 ], clr );
+	return true;
+}
+
 bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, const int nWidths[ 4 ], hm_rs_rawres_color* pRawResColor, const hm_box_radius& radius ) {
 	if ( !pRawResColor ) return false;
 	const int wT = nWidths[ 0 ], wR = nWidths[ 1 ], wB = nWidths[ 2 ], wL = nWidths[ 3 ];
