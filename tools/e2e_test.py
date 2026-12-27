@@ -49,7 +49,7 @@ TABS = [(141, 23), (407, 23), (673, 23), (939, 23)]
 CH_SETS = {
     1: ( {3, 10, 11, 29, 48, 49},   {21, 22, 27, 2, 38, 47} ),
     2: ( {21, 22, 52},              {3, 27, 2, 38} ),
-    3: ( {27},                      {3, 21, 2, 38} ),
+    3: ( {27, 63, 70},              {3, 21, 2, 38} ),
     4: ( {2, 28, 38, 47},           {3, 21, 27} ),
 }
 
@@ -221,6 +221,23 @@ def step_chapter(results, ch):
     # stale frame ( documented lie mode ), the composed screen cannot
     scr = screenshot_screen()
     results.append(golden_compare(ch, scr))
+
+    if ch == 4:
+        # empty range: the bar draws no thumb and a click on the empty track
+        # must not start a drag ( the 2026-12-28 "cannot drag" report - the
+        # bar used to paint a 48px thumb over a 0..0 range ).
+        agent("msgoutclear")
+        time.sleep(0.6)
+        bar = next((n for n in nodes if n["id"] == 47), None)
+        if bar and bar.get("rect"):
+            r = bar["rect"]
+            bx = (r["l"] + r["r"]) // 2
+            by = r["t"] + 44   # arrow 20 + half of the 48px thumb, DPI 96
+            before = agent("evtlog")
+            click(bx, by)
+            got = new_evt_lines(before, agent("evtlog"))
+            ok = not any("SCB-03" in ln for ln in got)
+            results.append((ok, "[scbar-empty] empty track click emits no SCB event"))
 
 
 def main():

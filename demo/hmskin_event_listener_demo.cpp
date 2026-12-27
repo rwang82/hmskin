@@ -31,6 +31,11 @@ void hmskin_event_listener_demo::onHKSkinEvent( unsigned int uEventId, void* lPa
 		// dispatcher assert - the posted close runs in its own frame.
 		if ( pKeelObj && pKeelObj->getId() == 60 && g_hWnd2 )
 			::PostMessage( g_hWnd2, WM_CLOSE, 0, 0 );
+		// sec.3 "Open the live popup" button ( K70 ) - same path as the
+		// root menu bar: the engine builds the skinned popup and owns the
+		// modal loop; the chosen item comes back as native WM_COMMAND.
+		if ( pKeelObj && pKeelObj->getId() == 70 )
+			OpenSkinPopupMenu( 0 );
 		break;
 	case HMSKIN_EVENT_CHECKBOX_CLICK:
 		{ // checkbox-class WMPs: K10 = CHK-02 checkbox, K48 = TGL-10 toggle.

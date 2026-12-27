@@ -43,23 +43,32 @@ IDC_DEMO MENU
 BEGIN
     POPUP "&File"
     BEGIN
-        MENUITEM "E&xit",                    IDM_EXIT
+        MENUITEM "&New",                        253
+        MENUITEM "&Open...",                    254
+        MENUITEM "&Save",                       255
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                       IDM_EXIT
     END
     POPUP "&View"
     BEGIN
-        MENUITEM "Basic Controls",                    0
+        MENUITEM "&Basic Controls",             240
+        MENUITEM "&Text and Data",              241
+        MENUITEM "&Menus",                      242
+        MENUITEM "&Scrolling",                  243
     END
     POPUP "&Skin"
     BEGIN
-        MENUITEM "Reload Manifest",                    0
+        MENUITEM "&Reload Manifest",            250
+        MENUITEM "&Design Tokens",              251
     END
     POPUP "&Help"
     BEGIN
-        MENUITEM "&About ...",                IDM_ABOUT
+        MENUITEM "&About ...",                  IDM_ABOUT
+        MENUITEM "&Documentation",              252
     END
     POPUP "&Window"
     BEGIN
-        MENUITEM "&Second Window",                IDM_WIN2
+        MENUITEM "&Second Window",              IDM_WIN2
     END
 END
 

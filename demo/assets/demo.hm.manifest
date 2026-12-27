@@ -547,7 +547,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 1,
-                "text": "查看皮肤清单",
+                "text": "Skin manifest",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -574,7 +574,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 1,
-                "text": "查看皮肤清单",
+                "text": "Skin manifest",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -601,7 +601,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 1,
-                "text": "查看皮肤清单",
+                "text": "Skin manifest",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -810,7 +810,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 1,
-                "text": "原生接管",
+                "text": "Native",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -841,7 +841,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 1,
-                "text": "原生接管",
+                "text": "Native",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -872,7 +872,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 1,
-                "text": "原生接管",
+                "text": "Native",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -932,7 +932,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 2,
-                "text": "hmskin Gallery — 皮肤基准台",
+                "text": "hmskin Gallery — Skin Bench",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -963,7 +963,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 2,
-                "text": "hmskin Gallery — 皮肤基准台",
+                "text": "hmskin Gallery — Skin Bench",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -1824,7 +1824,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 2,
                 "Color": 3,
-                "text": "CHK-02 · 复选框 8 态标本",
+                "text": "CHK-02 · Checkbox, 8 states",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -1878,8 +1878,8 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 1,
                 "Color": 1,
-                "text": "Win32 皮肤基准台",
-                "Alignment": 1
+                "text": "Win32 Skin Bench",
+                "Alignment": 0
               },
               "PosDecoder": {
                 "PDCName": "hm_posdecoder_offset",
@@ -1913,8 +1913,8 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 3,
                 "Color": 2,
-                "text": "位图拉伸 · ALPHA 混合 · 无阴影控件语法",
-                "Alignment": 1
+                "text": "Bitmap stretch · alpha blend · no shadow syntax",
+                "Alignment": 0
               },
               "PosDecoder": {
                 "PDCName": "hm_posdecoder_offset",
@@ -1967,7 +1967,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 3,
                 "Color": 1,
-                "text": "SPECIMEN INDEX · 标本索引",
+                "text": "LIVE INSPECTOR",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -2002,7 +2002,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 3,
                 "Color": 3,
-                "text": "EVT-08 · 事件日志\n（等待事件…）",
+                "text": "EVT-08 · Event log\n(waiting for input…)",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -2090,7 +2090,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 10,
-                "text": "运行控件测试",
+                "text": "Run control test",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -2117,7 +2117,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 10,
-                "text": "运行控件测试",
+                "text": "Run control test",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -2144,7 +2144,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 10,
-                "text": "运行控件测试",
+                "text": "Run control test",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -2207,8 +2207,8 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 4,
                 "Color": 1,
-                "text": "Display 22 — Win32 皮肤基准台",
-                "Alignment": 1
+                "text": "Display 22 — Skin the window",
+                "Alignment": 0
               },
               "PosDecoder": {
                 "PDCName": "hm_posdecoder_offset",
@@ -2235,8 +2235,8 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 2,
                 "Color": 1,
-                "text": "Body 13 — 按钮、复选框、菜单项与滚动视图中的正文",
-                "Alignment": 1
+                "text": "Body 13 — buttons, checkboxes, menu items, body copy",
+                "Alignment": 0
               },
               "PosDecoder": {
                 "PDCName": "hm_posdecoder_offset",
@@ -2263,8 +2263,8 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 3,
-                "text": "Label 12 — 控件标签与辅助说明",
-                "Alignment": 1
+                "text": "Label 12 — control labels and helper text",
+                "Alignment": 0
               },
               "PosDecoder": {
                 "PDCName": "hm_posdecoder_offset",
@@ -2347,8 +2347,8 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 2,
                 "Color": 3,
-                "text": "多行文本 · 自动换行：滚动视图中的长内容按宽度折行，由 GDI+ DrawString 完成，位图拉伸不参与文字排版。",
-                "Alignment": 1
+                "text": "Multi-line text · folds at word boundaries —\ndrawn by GDI+ DrawString.",
+                "Alignment": 0
               },
               "PosDecoder": {
                 "PDCName": "hm_posdecoder_offset",
@@ -2373,10 +2373,10 @@
             {
               "UIRes": {
                 "UIResName": "hm_rs_uires_text",
-                "Font": 3,
-                "Color": 3,
-                "text": "MENU-05 · 弹出菜单（待接线：点击根菜单触发）",
-                "Alignment": 1
+                "Font": 1,
+                "Color": 1,
+                "text": "MENU-05 · Popup menu",
+                "Alignment": 0
               },
               "PosDecoder": {
                 "PDCName": "hm_posdecoder_offset",
@@ -2402,16 +2402,16 @@
             {
               "UIRes": {
                 "UIResName": "hm_rs_uires_color",
-                "RawColorId": 8
+                "RawColorId": 7
               }
             },
             {
               "UIRes": {
                 "UIResName": "hm_rs_uires_text",
-                "Font": 3,
-                "Color": 3,
-                "text": "SB-07 · 滚动条标本（待接线：与滚动井联动）",
-                "Alignment": 1
+                "Font": 1,
+                "Color": 1,
+                "text": "MSGOUT · Self-owned scrolling",
+                "Alignment": 0
               },
               "PosDecoder": {
                 "PDCName": "hm_posdecoder_offset",
@@ -4413,7 +4413,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 3,
                 "Color": 3,
-                "text": "PRG-12 · 进度条标本 · 64%",
+                "text": "PRG-12 · Progress · 64%",
                 "Alignment": 0
               }
             }
@@ -4451,7 +4451,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "accent  ·  可操作/焦点",
+                "text": "accent  ·  interactive",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -4504,7 +4504,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "accent  ·  可操作/焦点",
+                "text": "accent  ·  interactive",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -4557,7 +4557,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "accent  ·  可操作/焦点",
+                "text": "accent  ·  interactive",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -4618,7 +4618,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "success ·  状态为真",
+                "text": "success ·  true state",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -4671,7 +4671,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "success ·  状态为真",
+                "text": "success ·  true state",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -4724,7 +4724,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "success ·  状态为真",
+                "text": "success ·  true state",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -4785,7 +4785,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "surface ·  面板/标题栏",
+                "text": "surface ·  panel / title",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -4838,7 +4838,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "surface ·  面板/标题栏",
+                "text": "surface ·  panel / title",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -4891,7 +4891,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "surface ·  面板/标题栏",
+                "text": "surface ·  panel / title",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -4952,7 +4952,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "hairline ·  发丝线",
+                "text": "hairline ·  divider",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -5005,7 +5005,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "hairline ·  发丝线",
+                "text": "hairline ·  divider",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -5058,7 +5058,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "hairline ·  发丝线",
+                "text": "hairline ·  divider",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -5119,7 +5119,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "radius  ·  控件圆角",
+                "text": "radius  ·  corner",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -5172,7 +5172,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "radius  ·  控件圆角",
+                "text": "radius  ·  corner",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -5225,7 +5225,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 5,
                 "Color": 3,
-                "text": "radius  ·  控件圆角",
+                "text": "radius  ·  corner",
                 "Alignment": 0
               },
               "PosDecoder": {
@@ -5302,7 +5302,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 1,
-                "text": "关闭窗口",
+                "text": "Close window",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -5329,7 +5329,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 1,
-                "text": "关闭窗口",
+                "text": "Close window",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -5356,7 +5356,7 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 1,
-                "text": "关闭窗口",
+                "text": "Close window",
                 "Alignment": 1
               },
               "PosDecoder": {
@@ -5384,8 +5384,414 @@
                 "UIResName": "hm_rs_uires_text",
                 "Font": 0,
                 "Color": 1,
-                "text": "第二窗口标本 · Second Window",
+                "text": "Second Window Specimen",
                 "Alignment": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 89,
+      "WMPClsName": "hm_wmp_static",
+      "DrawTool": "Gdiplus",
+      "BufStrategy": "CACHE_SIZE",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_color",
+                "RawColorId": 9
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 5,
+                "Color": 3,
+                "text": "LIVE POPUP · ENGINE-DRAWN",
+                "Alignment": 0
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 0,
+                "m_nOffsetT": 0,
+                "m_nOffsetR": 0,
+                "m_nOffsetB": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 90,
+      "WMPClsName": "hm_wmp_bkgnd",
+      "DrawTool": "Gdiplus",
+      "BufStrategy": "CACHE_SIZE",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_color",
+                "RawColorId": 9
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 91,
+      "WMPClsName": "hm_wmp_static",
+      "DrawTool": "Gdiplus",
+      "BufStrategy": "CACHE_SIZE",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_color",
+                "RawColorId": 9
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 2,
+                "Color": 1,
+                "text": "New",
+                "Alignment": 0
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 10,
+                "m_nOffsetT": 0,
+                "m_nOffsetR": 0,
+                "m_nOffsetB": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 92,
+      "WMPClsName": "hm_wmp_static",
+      "DrawTool": "Gdiplus",
+      "BufStrategy": "CACHE_SIZE",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_color",
+                "RawColorId": 0
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 2,
+                "Color": 10,
+                "text": "Open…",
+                "Alignment": 0
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 10,
+                "m_nOffsetT": 0,
+                "m_nOffsetR": 0,
+                "m_nOffsetB": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 93,
+      "WMPClsName": "hm_wmp_static",
+      "DrawTool": "Gdiplus",
+      "BufStrategy": "CACHE_SIZE",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_color",
+                "RawColorId": 9
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 2,
+                "Color": 1,
+                "text": "Save",
+                "Alignment": 0
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 10,
+                "m_nOffsetT": 0,
+                "m_nOffsetR": 0,
+                "m_nOffsetB": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 94,
+      "WMPClsName": "hm_wmp_bkgnd",
+      "DrawTool": "Gdiplus",
+      "BufStrategy": "CACHE_SIZE",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_color",
+                "RawColorId": 5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 95,
+      "WMPClsName": "hm_wmp_static",
+      "DrawTool": "Gdiplus",
+      "BufStrategy": "CACHE_SIZE",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_color",
+                "RawColorId": 9
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 2,
+                "Color": 1,
+                "text": "Exit",
+                "Alignment": 0
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 10,
+                "m_nOffsetT": 0,
+                "m_nOffsetR": 0,
+                "m_nOffsetB": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 96,
+      "WMPClsName": "hm_wmp_button",
+      "DrawTool": "Gdiplus",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_pic",
+                "RawPicId": 1
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 0,
+                "Color": 1,
+                "text": "Open the live popup",
+                "Alignment": 1
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 5,
+                "m_nOffsetT": 5,
+                "m_nOffsetR": 5,
+                "m_nOffsetB": 5
+              }
+            }
+          ]
+        },
+        {
+          "id": 1,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_pic",
+                "RawPicId": 2
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 0,
+                "Color": 1,
+                "text": "Open the live popup",
+                "Alignment": 1
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 5,
+                "m_nOffsetT": 5,
+                "m_nOffsetR": 5,
+                "m_nOffsetB": 5
+              }
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_pic",
+                "RawPicId": 3
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 0,
+                "Color": 1,
+                "text": "Open the live popup",
+                "Alignment": 1
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 5,
+                "m_nOffsetT": 5,
+                "m_nOffsetR": 5,
+                "m_nOffsetB": 5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 97,
+      "WMPClsName": "hm_wmp_static",
+      "DrawTool": "Gdiplus",
+      "BufStrategy": "CACHE_SIZE",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_color",
+                "RawColorId": 7
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 2,
+                "Color": 3,
+                "text": "Or click File / View / Skin / Help in the menu bar —\nthe root menu is engine-drawn too.",
+                "Alignment": 0
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 0,
+                "m_nOffsetT": 0,
+                "m_nOffsetR": 0,
+                "m_nOffsetB": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 98,
+      "WMPClsName": "hm_wmp_static",
+      "DrawTool": "Gdiplus",
+      "BufStrategy": "CACHE_SIZE",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_color",
+                "RawColorId": 7
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 2,
+                "Color": 3,
+                "text": "The host calls TrackPopupMenu(); the engine skins\nthe popup and posts WM_COMMAND back — no host code.",
+                "Alignment": 0
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 0,
+                "m_nOffsetT": 0,
+                "m_nOffsetR": 0,
+                "m_nOffsetB": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idWMP": 99,
+      "WMPClsName": "hm_wmp_static",
+      "DrawTool": "Gdiplus",
+      "BufStrategy": "CACHE_SIZE",
+      "DistrictObjs": [
+        {
+          "id": 0,
+          "ShowObjs": [
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_color",
+                "RawColorId": 7
+              }
+            },
+            {
+              "UIRes": {
+                "UIResName": "hm_rs_uires_text",
+                "Font": 2,
+                "Color": 3,
+                "text": "A list that scrolls itself: stick-to-bottom at the end,\ndo-not-disturb when you scroll up. Messages every 3 s.",
+                "Alignment": 0
+              },
+              "PosDecoder": {
+                "PDCName": "hm_posdecoder_offset",
+                "m_nOffsetL": 0,
+                "m_nOffsetT": 0,
+                "m_nOffsetR": 0,
+                "m_nOffsetB": 0
               }
             }
           ]
@@ -5459,8 +5865,8 @@
           "RefKeelObjId": 1,
           "m_nOffsetL": 16,
           "m_nOffsetT": 48,
-          "m_nOffsetR": 430,
-          "m_nOffsetB": 40
+          "m_nOffsetR": 454,
+          "m_nOffsetB": 50
         }
       },
       "WMP": [
@@ -5944,7 +6350,7 @@
           "m_space1": 104,
           "m_space2": 20,
           "m_space3": 40,
-          "m_thickness": 34
+          "m_thickness": 36
         }
       },
       "WMP": [
@@ -5969,10 +6375,10 @@
           "DecoderType": "hm_layoutdecoder_dock",
           "RefKeelObjId": 12,
           "m_eDockType": "DOCK_TOP",
-          "m_space1": 142,
+          "m_space1": 148,
           "m_space2": 20,
           "m_space3": 40,
-          "m_thickness": 22
+          "m_thickness": 24
         }
       },
       "WMP": [
@@ -5997,10 +6403,10 @@
           "DecoderType": "hm_layoutdecoder_dock",
           "RefKeelObjId": 12,
           "m_eDockType": "DOCK_TOP",
-          "m_space1": 168,
+          "m_space1": 182,
           "m_space2": 20,
           "m_space3": 40,
-          "m_thickness": 20
+          "m_thickness": 22
         }
       },
       "WMP": [
@@ -6025,10 +6431,10 @@
           "DecoderType": "hm_layoutdecoder_dock",
           "RefKeelObjId": 12,
           "m_eDockType": "DOCK_TOP",
-          "m_space1": 192,
+          "m_space1": 214,
           "m_space2": 20,
           "m_space3": 40,
-          "m_thickness": 20
+          "m_thickness": 22
         }
       },
       "WMP": [
@@ -6053,10 +6459,10 @@
           "DecoderType": "hm_layoutdecoder_dock",
           "RefKeelObjId": 12,
           "m_eDockType": "DOCK_TOP",
-          "m_space1": 216,
+          "m_space1": 246,
           "m_space2": 20,
           "m_space3": 40,
-          "m_thickness": 18
+          "m_thickness": 20
         }
       },
       "WMP": [
@@ -6081,10 +6487,10 @@
           "DecoderType": "hm_layoutdecoder_dock",
           "RefKeelObjId": 12,
           "m_eDockType": "DOCK_TOP",
-          "m_space1": 244,
+          "m_space1": 276,
           "m_space2": 20,
           "m_space3": 40,
-          "m_thickness": 64
+          "m_thickness": 60
         }
       },
       "WMP": [
@@ -6109,8 +6515,8 @@
           "DecoderType": "hm_layoutdecoder_corner",
           "RefKeelObjId": 12,
           "m_eCornerType": "CORNER_LT",
-          "m_width": 520,
-          "m_height": 40,
+          "m_width": 560,
+          "m_height": 28,
           "m_space1": 20,
           "m_space2": 104
         }
@@ -6137,8 +6543,8 @@
           "DecoderType": "hm_layoutdecoder_corner",
           "RefKeelObjId": 12,
           "m_eCornerType": "CORNER_LT",
-          "m_width": 520,
-          "m_height": 40,
+          "m_width": 560,
+          "m_height": 28,
           "m_space1": 20,
           "m_space2": 110
         }
@@ -6161,12 +6567,13 @@
       "LayoutObj": {
         "CSId": 1,
         "LayoutDecoder": {
-          "DecoderType": "hm_layoutdecoder_offset",
+          "DecoderType": "hm_layoutdecoder_dock",
           "RefKeelObjId": 1,
-          "m_nOffsetL": 666,
-          "m_nOffsetT": 48,
-          "m_nOffsetR": 16,
-          "m_nOffsetB": 56
+          "m_eDockType": "DOCK_RIGHT",
+          "m_space1": 16,
+          "m_space2": 48,
+          "m_space3": 50,
+          "m_thickness": 418
         }
       },
       "WMP": [
@@ -6709,7 +7116,8 @@
           "m_width": 260,
           "m_height": 20,
           "m_space1": 20,
-          "m_space2": 340
+          "m_space2": 360,
+          "m_thickness": 20
         }
       },
       "WMP": [
@@ -6737,7 +7145,8 @@
           "m_width": 260,
           "m_height": 8,
           "m_space1": 20,
-          "m_space2": 360
+          "m_space2": 382,
+          "m_thickness": 8
         }
       },
       "WMP": [
@@ -6970,6 +7379,314 @@
         {
           "id": 86,
           "RegEvts": []
+        }
+      ]
+    },
+    {
+      "idKeelObj": 62,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 560,
+          "m_height": 40,
+          "m_space1": 20,
+          "m_space2": 136
+        }
+      },
+      "WMP": [
+        {
+          "id": 98,
+          "RegEvts": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "idKeelObj": 63,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 360,
+          "m_height": 170,
+          "m_space1": 20,
+          "m_space2": 188
+        }
+      },
+      "WMP": [
+        {
+          "id": 90,
+          "RegEvts": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "idKeelObj": 64,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 328,
+          "m_height": 20,
+          "m_space1": 36,
+          "m_space2": 200
+        }
+      },
+      "WMP": [
+        {
+          "id": 89,
+          "RegEvts": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "idKeelObj": 65,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 328,
+          "m_height": 26,
+          "m_space1": 36,
+          "m_space2": 228
+        }
+      },
+      "WMP": [
+        {
+          "id": 91,
+          "RegEvts": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "idKeelObj": 66,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 328,
+          "m_height": 26,
+          "m_space1": 36,
+          "m_space2": 256
+        }
+      },
+      "WMP": [
+        {
+          "id": 92,
+          "RegEvts": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "idKeelObj": 67,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 328,
+          "m_height": 26,
+          "m_space1": 36,
+          "m_space2": 284
+        }
+      },
+      "WMP": [
+        {
+          "id": 93,
+          "RegEvts": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "idKeelObj": 68,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 328,
+          "m_height": 1,
+          "m_space1": 36,
+          "m_space2": 312
+        }
+      },
+      "WMP": [
+        {
+          "id": 94,
+          "RegEvts": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "idKeelObj": 69,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 328,
+          "m_height": 26,
+          "m_space1": 36,
+          "m_space2": 316
+        }
+      },
+      "WMP": [
+        {
+          "id": 95,
+          "RegEvts": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "idKeelObj": 70,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 200,
+          "m_height": 40,
+          "m_space1": 20,
+          "m_space2": 410
+        }
+      },
+      "WMP": [
+        {
+          "id": 96,
+          "RegEvts": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "idKeelObj": 71,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 560,
+          "m_height": 40,
+          "m_space1": 20,
+          "m_space2": 462
+        }
+      },
+      "WMP": [
+        {
+          "id": 97,
+          "RegEvts": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "idKeelObj": 72,
+      "WndMsgSource": {
+        "Type": "MsgSink",
+        "MsgSinkId": 10
+      },
+      "ParentKeelObjId": 12,
+      "LayoutObj": {
+        "CSId": 1,
+        "LayoutDecoder": {
+          "DecoderType": "hm_layoutdecoder_corner",
+          "RefKeelObjId": 12,
+          "m_eCornerType": "CORNER_LT",
+          "m_width": 560,
+          "m_height": 40,
+          "m_space1": 20,
+          "m_space2": 142
+        }
+      },
+      "WMP": [
+        {
+          "id": 99,
+          "RegEvts": [
+            6
+          ]
         }
       ]
     }

@@ -68,9 +68,27 @@ volatile LONG g_nAgentEvtReady = 0;
 static const unsigned int arrChapterGroups[4][17] = {
 	{ 3, 19, 10, 11, 29, 30, 31, 32, 33, 34, 35, 36, 48, 49, 50, 51, 0 },	// sec.1 basics (+ native-adoption button + 8-state checkbox grid)
 	{ 21, 22, 23, 24, 25, 26, 52, 53, 0, 0, 0, 0, 0, 0, 0, 0, 0 },	// sec.2 text & data ( type-scale specimens + PRG progress )
-	{ 27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },	// sec.3 menus
-	{ 2, 28, 47, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },	// sec.4 scrolling & containers ( viewport + rows + scrollbar )
+	{ 27, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 0, 0, 0, 0, 0, 0 },	// sec.3 menus ( popup card + live button )
+	{ 2, 28, 47, 72, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },	// sec.4 scrolling & containers ( viewport + rows + scrollbar )
 };
+
+// image\msg_screenshot.png next to the exe, resolved once: the working
+// directory belongs to the launcher ( shortcut, scheduled task ), not to us.
+static const TCHAR* DemoImagePath() {
+	static TCHAR s_szPath[ MAX_PATH ] = _T("");
+	if ( !s_szPath[ 0 ] ) {
+		TCHAR szExe[ MAX_PATH ];
+		if ( ::GetModuleFileName( NULL, szExe, MAX_PATH ) ) {
+			TCHAR* posSlash = _tcsrchr( szExe, _T('\\') );
+			if ( posSlash ) {
+				*( posSlash + 1 ) = _T('\0');
+				_tcscat_s( szExe, MAX_PATH, _T("image\\msg_screenshot.png") );
+				_tcscpy_s( s_szPath, szExe );
+			}
+		}
+	}
+	return s_szPath;
+}
 
 void SwitchChapter( unsigned int uChapterIndex ) {
 	if ( !g_pHMRoot || uChapterIndex >= 4 )
@@ -101,9 +119,12 @@ void SwitchChapter( unsigned int uChapterIndex ) {
 					           "bubble height grows to fit.") );
 		}
 		hm_msgout_append_text( g_pHMRoot, 2, 88, 2, _T("12:05") );
-		hm_msgout_append_image( g_pHMRoot, 2, 88, 0,
-			_T("image\\msg_screenshot.png"), NULL );   // image item specimen ( block-level )
-		SetTimer( g_hWnd, 2, 3000, NULL );
+		// the refill auto-scrolled to the bottom ( stick-to-bottom ); this
+		// chapter's first frame should open at the TOP with a thumb that is
+		// actually draggable - the 8 messages overflow the viewport, so the
+		// range is real and the bar responds from the first interaction.
+		hm_msgout_set_scroll_top( g_pHMRoot, 2, 88, 0 );
+		SetTimer( g_hWnd, 2, 6000, NULL );
 	} else {
 		KillTimer( g_hWnd, 2 );
 	}
@@ -243,7 +264,9 @@ void AppendEventLog( const TCHAR* szLine ) {
 // ( 127.0.0.1:9321, one JSON request line in -> one JSON response line
 // out ). the mac-side shell reaches it through an ssh -L tunnel, which
 // sidesteps every logon-session / window-station wall.
-// ops: ping | live | click <x,y> | shot | dump <path> | quit
+// ops: ping | live | click <x,y> | drag <x1,y1,x2,y2> | realdrag <...> |
+//       msgoutclear | resize <w,h> | shot | shotscreen | rclick | ncclick |
+//       wheel <x,y,delta> | dump <path> | quit
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <stdarg.h>
@@ -348,6 +371,71 @@ static DWORD WINAPI hmsh_agent_thread( LPVOID ) {
 				hmsh_agent_reply( s, true, "clicked %d,%d", x, y );
 			} else {
 				hmsh_agent_reply( s, false, "bad click args" );
+			}
+		} else if ( 0 == strcmp( szOp, "resize" ) ) {
+			// szA1 = "w,h" in LOGICAL px ( scaled like the window's own size ) -
+			// the layout tests resize the window to check the panel anchors.
+			int w = 0, h = 0;
+			if ( sscanf_s( szA1, "%d,%d", &w, &h ) == 2 && w > 0 && h > 0 ) {
+				::SetWindowPos( g_hWnd, NULL, 0, 0,
+					hm_layout_scale_px( w ), hm_layout_scale_px( h ),
+					SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE );
+				hmsh_agent_reply( s, true, "resized %dx%d", w, h );
+			} else {
+				hmsh_agent_reply( s, false, "bad resize args" );
+			}
+		} else if ( 0 == strcmp( szOp, "msgoutclear" ) ) {
+			// sec.4 test hook: empty the list so the empty-range scrollbar
+			// ( no thumb, no drag ) can be inspected without a rebuild.
+			hm_msgout_clear( g_pHMRoot, 2, 88 );
+			::KillTimer( g_hWnd, 2 );   // no drip while the empty bar is inspected
+			hmsh_agent_reply( s, true, "msgout cleared" );
+		} else if ( 0 == strcmp( szOp, "drag" ) ) {
+			// szA1 = "x1,y1,x2,y2" in CLIENT coords: a posted press, eight
+			// interpolated moves, a release - enough to exercise a scrollbar
+			// thumb or a drag-select without a real mouse.
+			int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+			if ( sscanf_s( szA1, "%d,%d,%d,%d", &x1, &y1, &x2, &y2 ) == 4 ) {
+				::PostMessage( g_hWnd, WM_LBUTTONDOWN, MK_LBUTTON, x1 | ( y1 << 16 ) );
+				Sleep( 60 );
+				for ( int i = 1; i <= 8; ++i ) {
+					int x = x1 + ( x2 - x1 ) * i / 8;
+					int y = y1 + ( y2 - y1 ) * i / 8;
+					::PostMessage( g_hWnd, WM_MOUSEMOVE, MK_LBUTTON, x | ( y << 16 ) );
+					Sleep( 25 );
+				}
+				::PostMessage( g_hWnd, WM_LBUTTONUP, 0, x2 | ( y2 << 16 ) );
+				hmsh_agent_reply( s, true, "dragged %d,%d -> %d,%d", x1, y1, x2, y2 );
+			} else {
+				hmsh_agent_reply( s, false, "bad drag args" );
+			}
+		} else if ( 0 == strcmp( szOp, "realdrag" ) ) {
+			// szA1 = "x1,y1,x2,y2" in CLIENT coords; REAL input ( SetCursorPos +
+			// SendInput ) so capture / hit-testing see the actual pointer.
+			int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+			if ( sscanf_s( szA1, "%d,%d,%d,%d", &x1, &y1, &x2, &y2 ) == 4 ) {
+				POINT pt = { x1, y1 };
+				::ClientToScreen( g_hWnd, &pt );
+				::SetCursorPos( pt.x, pt.y );
+				Sleep( 80 );
+				INPUT inp = { 0 };
+				inp.type = INPUT_MOUSE;
+				inp.mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+				::SendInput( 1, &inp, sizeof( INPUT ) );
+				Sleep( 60 );
+				for ( int i = 1; i <= 10; ++i ) {
+					int x = x1 + ( x2 - x1 ) * i / 10;
+					int y = y1 + ( y2 - y1 ) * i / 10;
+					POINT p2 = { x, y };
+					::ClientToScreen( g_hWnd, &p2 );
+					::SetCursorPos( p2.x, p2.y );
+					Sleep( 25 );
+				}
+				inp.mi.dwFlags = MOUSEEVENTF_LEFTUP;
+				::SendInput( 1, &inp, sizeof( INPUT ) );
+				hmsh_agent_reply( s, true, "realdragged %d,%d -> %d,%d", x1, y1, x2, y2 );
+			} else {
+				hmsh_agent_reply( s, false, "bad realdrag args" );
 			}
 		} else if ( 0 == strcmp( szOp, "rclick" ) ) {
 			// real-input RIGHT click at MAIN-client coords ( e2e win2 popup
@@ -704,7 +792,7 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 	   int nScrH = ::GetSystemMetrics( SM_CYSCREEN );
 	   int nWndW = hm_layout_scale_px( 1100 );
 	   int nWndH = hm_layout_scale_px( 750 );
-	   g_hWnd = CreateWindow( szWindowClass, _T("hmskin Gallery — 皮肤基准台"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+	   g_hWnd = CreateWindow( szWindowClass, _T("hmskin Gallery — Skin Bench"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
 		   ( nScrW - nWndW ) / 2, ( nScrH - nWndH ) / 2, nWndW, nWndH, NULL, NULL, hInstance, NULL);
    }
 
@@ -870,6 +958,11 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		case 211:
 			AppendEventLog( _T("CTX-MENU 211 via WM_COMMAND") );
 			break;
+		case 240: SwitchChapter( 0 ); break;   // View > Basic Controls
+		case 241: SwitchChapter( 1 ); break;   // View > Text and Data
+		case 242: SwitchChapter( 2 ); break;   // View > Menus
+		case 243: SwitchChapter( 3 ); break;   // View > Scrolling
+		case 251: SwitchChapter( 1 ); break;   // Skin > Design Tokens
 		case IDM_ABOUT:
 			DialogBox(hInst, MAKEINTRESOURCE(IDD_ABOUTBOX), hWnd, About);
 			break;
@@ -883,6 +976,16 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 			return DefWindowProc(hWnd, message, wParam, lParam);
 		}
 		break;
+	case WM_GETMINMAXINFO:
+	{
+		// the Gallery is a fixed-design specimen: the left column's widest
+		// row is 580 logical px and the right inspector is 418 + margins, so
+		// below ~1080 the content clips. clamp the tracking size instead.
+		MINMAXINFO* pMMI = (MINMAXINFO*)lParam;
+		pMMI->ptMinTrackSize.x = hm_layout_scale_px( 1080 );
+		pMMI->ptMinTrackSize.y = hm_layout_scale_px( 720 );
+		return 0;
+	}
 	case WM_ERASEBKGND:
 		// the skin paints the whole client area - skipping the class-brush
 		// erase kills the white flash on repaints ( e.g. scrollbar dragging ).
@@ -900,7 +1003,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 			++s_nDrip;
 			// every 4th drip is the image specimen so it stays in view.
 			if ( s_nDrip % 4 == 3 )
-				hm_msgout_append_image( g_pHMRoot, 2, 88, 0, _T("image\\msg_screenshot.png"), NULL );
+				hm_msgout_append_image( g_pHMRoot, 2, 88, 0, DemoImagePath(), NULL );
 			else
 				hm_msgout_append_text( g_pHMRoot, 2, 88, ( s_nDrip % 2 ) ? 1 : 0,
 					( s_nDrip % 2 ) ? _T("auto drip: follows the scroll while pinned to the bottom.")
@@ -1081,7 +1184,7 @@ bool createUI( HWND hWndParent ) {
 	// lands 16px to its right. 150x42 = bitmap native size, 1:1.
 	{
 		DWORD dwCtrlID = 20;
-		g_hBtnTest1 = ::CreateWindow( _T( "Button" ), _T( "接管"), WS_VISIBLE | WS_CHILD,
+		g_hBtnTest1 = ::CreateWindow( _T( "Button" ), _T( "Native"), WS_VISIBLE | WS_CHILD,
 			hm_layout_scale_px( 368 ), hm_layout_scale_px( 152 ), hm_layout_scale_px( 150 ), hm_layout_scale_px( 42 ), hWndParent, ( HMENU )dwCtrlID, NULL, NULL );
 		if ( !g_hBtnTest1 ) {
 			::OutputDebugString( _T("hBtnTest1 == NULL!\n") );
