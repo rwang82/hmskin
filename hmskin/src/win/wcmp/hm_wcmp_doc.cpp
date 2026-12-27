@@ -942,7 +942,7 @@ static bool _StacksBefore( const hm_css_node* a, const hm_css_node* b ) {
 
 // the fixed boxes written under pBox belong to the page root's list, in
 // document order ( under a fixed one too: css keeps them in the root context
-// unless it has a z-index )
+// while it has no z-index - with one they would stay inside it, not done )
 static void _StackCollectFixed( hm_css_node* pBox, std::vector< hm_css_node* >& kids ) {
 	const size_t n = pBox->m_containerChildren.size();
 	for ( size_t i = 0; i < n; ++i ) {

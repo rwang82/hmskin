@@ -2,7 +2,7 @@ demo_wcmp - 用微信小程序工程当窗口的皮肤
 ==========================================
 
 这个工程只做一件事：用最短的初始化代码教宿主怎么把一个小程序工程接到自己的窗口上。
-没有测试代码，全部宿主代码在 main.cpp（约 250 行，分五步，每步有注释）。
+没有测试代码，全部宿主代码在 main.cpp（约 400 行，分五步，每步有注释）。
 设计文档：doc/WCMP.md（§7.3 事件、§10 程序与页面）；宿主指南：doc/INTEGRATION.md §9；API 说明：hmskin/inc/hmskin.h。
 
 assets\wcmp 是小程序本身（和微信开发者工具里的工程一模一样，构建时拷到 exe 旁）：
@@ -13,9 +13,9 @@ assets\wcmp 是小程序本身（和微信开发者工具里的工程一模一�
   pages\parking, pages\mine,   lllclient 的真实页面（wxml / wxss / json + .sample.json 数据）：
   pages\market,              车位 / 集市两个 tab 页，mine，和从 mine 菜单进的三个「我的」页
   pages\my-parking, my-favorite, my-market,
-  pages\about, settings, edit-profile,
-  pages\complete-profile, index   和从 mine 进的 about / settings（菜单）、edit-profile（头像卡）、
-                              complete-profile / index（登录流程里的两页，这里只能按页名打开）
+  pages\about, settings, edit-profile,   从 mine 进的 about / settings（菜单项）、edit-profile（头像卡）；
+  pages\complete-profile, index   登录流程里的两页——登记在 app.json 里，但 demo 的宿主没有走进去
+                              的那条路（登录 / 资料不全），看它们用 tools\show_wcmp_index.cmd 等
   pages\community               占位页（「待开发…」，路线图 ⑨ 接真页面时替换文件即可）
   image\                        图片：车位卡片的三张车位照片和一个头像是画出来的示意（tools\render_demo_photos.swift
                                  重新生成；真实接入时来自后端），default_parking / default_avatar / logo 是 lllclient 自己的

@@ -101,7 +101,7 @@ hm_page_set_data( pRoot, L"{ \"parkingList\": [ ... ] }" );   // setData: the pa
 hm_page_show( pRoot, L"/pages/mine/mine" );                    // the host's answer: the page in front
 ```
 
-`demo_wcmp/` is the whole thing in ~250 lines of host code ( ReadMe inside );
+`demo_wcmp/` is the whole thing in ~400 lines of host code ( ReadMe inside );
 the design log - every measured WeChat behaviour, every decision and gate -
 is `doc/WCMP.md`. Two of its pages, drawn by the engine from lllclient's own
 wxml / wxss ( the parking list and the "mine" page; the custom tab bar is
@@ -331,7 +331,7 @@ button/toggle/radio/menu interactions asserted by event log and pixel diff.
 |---|---|
 | `hmskin/` | core DLL (hook × DirectUI skinning engine) |
 | `demo/` | integration sample (the "benchmark bench" gallery: four chapters of control specimens + event log + token table) |
-| `demo_wcmp/` | the page-skin sample: a mini program ( lllclient's parking / mine pages, two placeholders ) as the skin, ~250 lines of host code in five steps, `ReadMe.txt` explains them |
+| `demo_wcmp/` | the page-skin sample: a mini program ( lllclient's parking / market / mine, the three "my" list pages, about / settings / the profile pages, one placeholder ) as the skin, ~400 lines of host code in five steps, `ReadMe.txt` explains them |
 | `HMSkinRegression/`, `HMSkinRegressionWcmp/` | the two headless gates ( JSON skins / page skins, the latter also the page preview host ) |
 | `tools/` | `smoke_test.py` + `e2e_test.py` GUI suites + `hmskin_mcp.py` agent bridge + `gen_skin.py` bitmap generator + `show_wcmp*.cmd` / `demo_wcmp.cmd` launchers ( `htmlskin.py`, a route set aside, stays for its selftest ) |
 | `doc/` | `INTEGRATION.md` host guide + `BUILDING.md` build guide + `Architecture.md` engine internals + `WCMP.md` the page-skin design log + `MsgOutEditor.md` the chat list spec + `img/` screenshots |

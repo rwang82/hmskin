@@ -390,7 +390,7 @@ subset of what the pages use; the known gaps and the measured WeChat
 behaviours behind every rule are in `doc/WCMP.md` ( sections 9 and 10 for the
 roadmap and the program ).
 
-`demo_wcmp/` is the complete host - about 250 lines in five commented steps,
+`demo_wcmp/` is the complete host - about 400 lines in five commented steps,
 its `ReadMe.txt` the walkthrough; `HMSkinRegressionWcmp` ( run by
 `run_regression.cmd` ) is the gate behind it, `tools\\show_wcmp.cmd` the
 page preview host.
