@@ -2,6 +2,12 @@
 
 **中文** | [English](README.md)
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Win32%20%7C%20x64%20%7C%20ARM64-0078D6)
+[![CI](https://github.com/rwang82/hmskin/actions/workflows/ci.yml/badge.svg)](https://github.com/rwang82/hmskin/actions/workflows/ci.yml)
+
+![hmskin Gallery：Tab、开关、单选、弹出菜单、自滚动列表——全部引擎自绘](doc/img/demo.gif)
+
 **把已有 Win32 应用的界面，整体替换为 DirectUI 自绘引擎**——不重写 UI 代码，
 也不依赖原生控件渲染。
 
@@ -11,7 +17,7 @@ hmskin 结合了 Windows 界面史上两条互不相通的路线：
 |---|---|---|---|
 | 接管已有程序 | ✓ hook + 子类化，宿主零改造 | ✗ 必须用它的框架重写 UI | ✓ **hook 已有窗口，宿主零改造** |
 | 控件渲染 | 皮肤位图模板，按标准控件类型逐一适配 | 完全自绘（无句柄逻辑控件） | ✓ **完全自绘**：keelobj 绘制树 + 控件状态机 |
-| 皮肤形态 | 二进制皮肤文件，外观只读 | XML 布局 + 代码驱动 | ✓ **JSON manifest**，或**原样读取的微信小程序工程** |
+| 皮肤形态 | 二进制皮肤文件，外观只读 | XML 布局 + 代码驱动 | ✓ **JSON manifest**，或**原样读取的小程序工程（WXML / WXSS）** |
 | 控件行为 | 沿用系统控件逻辑 | 自绘控件类 | ✓ WMP 行为类 + 12 种事件回调 |
 | Agent 内省 | ✗ 皮肤文件只读，无运行时视图 | 部分框架有调试检查器 | ✓ **内嵌 agent 服务**：实时控件树 / 截图 / 合成输入，封装为 MCP 工具 |
 
@@ -24,10 +30,12 @@ hmskin 结合了 Windows 界面史上两条互不相通的路线：
 **宿主程序零配合**：你的代码照常调 `CreateWindow`、`TrackPopupMenu`、响应 `WM_COMMAND`，
 hmskin 在引擎内部透明接管渲染与交互。
 
-![hmskin Gallery — 皮肤基准台](doc/img/demo_gallery.png)
+![hmskin Gallery — 四个章节，全部引擎自绘](doc/img/demo_gallery_all.png)
 
-> 上图即 `demo/` 演示程序（零皮肤概念的原生代码写成）：标题栏、菜单栏、弹出菜单、
-> 按钮矩阵、复选框/开关/单选、Tab、滚动条——全部由引擎自绘。
+> 上图是 `demo/` 演示程序（零皮肤概念的原生代码写成），一个窗口四个章节：
+> **基础交互**（按钮、8 态复选框、开关、单选）、**文本与数据**（字阶 + 进度条）、
+> **菜单**（引擎画的弹出菜单标本 + 可现场打开的 `TrackPopupMenu` 接管）、
+> **滚动与容器**（自持滚动的消息列表）。标题栏、菜单栏、弹出菜单、Tab、滚动条——全部由引擎自绘。
 
 ## 核心特色
 
@@ -73,12 +81,12 @@ case WM_COMMAND:
 ]
 ```
 
-### 页面皮肤（用微信小程序工程当皮肤）
+### 页面皮肤（用小程序工程当皮肤）
 
 第二种皮肤源：引擎**原样读一个小程序工程**——`app.json`、`.wxml`、`.wxss`、`.json`
 和组件，不生成任何代码。页面是一份活文档：flex 布局、`rpx` / `vh` / `env()`、
 按 JSON 树求值的数据绑定与 `wx:for` / `wx:if`、`bindtap` 以处理函数名 + dataset 报给宿主、
-scroll-view、输入框、带微信样式隔离的自定义组件、自定义 tab bar，以及一个页面常驻的程序
+scroll-view、输入框、带小程序样式隔离的自定义组件、自定义 tab bar，以及一个页面常驻的程序
 （ `hm_page_show` ）。数据由宿主交（ `hm_page_set_data`，即 `setData` 的那一边 ），
 点击意味着什么由宿主定——页面的脚本从不运行。
 
@@ -92,7 +100,7 @@ hm_page_show( pRoot, L"/pages/mine/mine" );                    // 宿主的回�
 ```
 
 `demo_wcmp/` 是它的全部：约 250 行宿主代码（内有 ReadMe 逐步说明）；
-设计日志——每一条实测的微信行为、每一个决定和门禁——在 `doc/WCMP.md`。
+设计日志——每一条实测的小程序行为、每一个决定和门禁——在 `doc/WCMP.md`。
 它的两个页面，由引擎从 lllclient 自己的 wxml / wxss 画出来（车位列表与「我的」页；
 底部 tab bar 是开发者写的组件）：
 
@@ -133,7 +141,7 @@ click_keelobj(3) -> WM_LBUTTONDOWN/UP 经消息 trace 实证
 | Tab 标签条 | `hm_wmp_tabheader` | 雪碧图三态 + 选中态；键盘 ←/→ 循环切换 |
 | 滚动条 | `hm_wmp_scrollbar` | 值域 API；拖动/端钮/滚轮三路输入；容器内自动步进 |
 | 滚动视口 | `hm_wmp_scrollview` | 静态子树滚动：manifest 子树 + ClipChildren 视口；拖动/滚轮/钳位/失效全引擎化，宿主零粘合；纵向状态在共享的 `hm_scroll_core` |
-| 聊天消息列表 | `hm_wmp_msgout` | MsgOutEditor v1b：自持滚动（同一个 `hm_scroll_core`，直接驱动滚动条）、条目可扩展（text / image 经 `hm_msgout_item_i`）、微信风格气泡（对方/自己/系统）、贴底、免打扰、惯性滚轮、拖选 + Ctrl+A / Ctrl+C |
+| 聊天消息列表 | `hm_wmp_msgout` | MsgOutEditor v1b：自持滚动（同一个 `hm_scroll_core`，直接驱动滚动条）、条目可扩展（text / image 经 `hm_msgout_item_i`）、IM 风格气泡（对方/自己/系统）、贴底、免打扰、惯性滚轮、拖选 + Ctrl+A / Ctrl+C |
 | 根菜单栏 | `hm_wmp_rootmenu` | 标签直接读 HMENU（`GetMenuItemInfo`） |
 | 弹出菜单 | `hm_wmp_popupmenu` | 引擎自建弹窗、自适尺寸、自绘条目、边缘翻转、键盘导航、禁用项、发丝分隔线；字体/颜色可 manifest 配置；透明接管或主动调用 |
 | 背景面 | `hm_wmp_bkgnd` | 纯面：纯色 / 九宫格位图 district |
@@ -326,6 +334,17 @@ E2E 套件经 demo 内嵌 agent 服务驱动运行中的 demo——章节金图 
 |---|---|
 | 2016 | 初版：VS2008 起步，VS2013 v120_xp，仅 32 位，jsoncpp 0.5 预编译库 |
 | 2026-10 | 现代化：VS2026 v145、三平台、jsoncpp 1.9.6 源码、UTF-8 manifest、指针宽度安全化、透明 TrackPopupMenu 接管、DPI Phase 1、脏区裁剪、绘制缓冲框架、冒烟测试基建、集成文档、**Direct2D/DirectWrite 文字后端（M1）+ 渲染性能 A/B 设施**、金图回归基线、装载时序根因修复、内嵌 agent 内省 + MCP 桥、真像素缓存（观察者自动失效）+ 宿主文字 API、E2E 交互回归套件 |
+
+## 参与贡献
+
+构建、测试与 PR 规则见 [CONTRIBUTING.md](CONTRIBUTING.md)。无头门禁
+（`run_regression.cmd`）是每次引擎改动必须通过的契约；Gallery 是项目的脸面，
+改了外观就同步刷新章节金图和 `doc/img/`。
+
+## 商标
+
+*微信* 是腾讯公司的商标。hmskin 是独立的开源项目，与腾讯无关联，未获其背书或赞助。
+文中的 *WXML* / *WXSS* 仅指引擎所读取的标记与样式格式的名称，不构成任何背书声明。
 
 ## 许可
 

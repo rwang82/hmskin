@@ -1,11 +1,11 @@
-demo_wcmp - 用微信小程序工程当窗口的皮肤
+demo_wcmp - 用小程序工程（WXML / WXSS）当窗口的皮肤
 ==========================================
 
 这个工程只做一件事：用最短的初始化代码教宿主怎么把一个小程序工程接到自己的窗口上。
 没有测试代码，全部宿主代码在 main.cpp（约 400 行，分五步，每步有注释）。
 设计文档：doc/WCMP.md（§7.3 事件、§10 程序与页面）；宿主指南：doc/INTEGRATION.md §9；API 说明：hmskin/inc/hmskin.h。
 
-assets\wcmp 是小程序本身（和微信开发者工具里的工程一模一样，构建时拷到 exe 旁）：
+assets\wcmp 是小程序本身（和开发者工具里的工程一模一样，构建时拷到 exe 旁）：
   app.json                      程序：有哪几页、哪几页是 tab 页（tabBar.custom = 开发者自绘的栏）
   app.wxss                      全局样式
   custom-tab-bar\               开发者写的自定义 tab bar（一个组件）
@@ -29,7 +29,7 @@ tools\demo_wcmp.cmd 只是一个双击启动器（优先 Release、没有就用 
 五步（main.cpp 里的五段）
 ------------------------
 1. 启动：hm_lib_startup( &param, L"wcmp\\app.json", &pRoot )
-   清单是程序的 app.json；入口页 = pages[0]（微信规则），在这里建好。
+   清单是程序的 app.json；入口页 = pages[0]（小程序规则），在这里建好。
    dpi = 96 × 比例（命令行第一个参数，默认 1 → 375×667 的窗口；传 1.5 是手机像素比 → 562×1000）：
    页面里所有长度是逻辑 px，引擎按比例放大，字体和盒子一起跟着走。
 2. 开窗：CreateWindow（375×667 逻辑 × 比例）→ hm_wndpropid_connect( pRoot, hWnd, 258 )
@@ -59,7 +59,7 @@ tools\demo_wcmp.cmd 只是一个双击启动器（优先 Release、没有就用 
      打字经 hm_page_input_text 喂回（触发 bindinput），回车 hm_page_input_confirm（bindconfirm）。
 5. 退出：窗口销毁后 hm_lib_shutdown( pRoot )。
 
-微信概念 ↔ 宿主 API
+小程序概念 ↔ 宿主 API
 -------------------
   Page( { data } ) / this.setData( {...} )     hm_page_set_data( pRoot, json )
   另一个不在前台的页的 setData                   hm_page_set_data_at( pRoot, "pages/x/x", json )

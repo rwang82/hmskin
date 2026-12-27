@@ -2,6 +2,12 @@
 
 [中文](README.zh-CN.md) | **English**
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Win32%20%7C%20x64%20%7C%20ARM64-0078D6)
+[![CI](https://github.com/rwang82/hmskin/actions/workflows/ci.yml/badge.svg)](https://github.com/rwang82/hmskin/actions/workflows/ci.yml)
+
+![hmskin Gallery: tabs, toggle, radio, popup menu, self-scrolling list — all engine-drawn](doc/img/demo.gif)
+
 **Replace the entire UI of an existing Win32 application with a DirectUI
 self-drawing engine** — no UI code rewrite, no reliance on native control
 rendering.
@@ -12,7 +18,7 @@ hmskin combines two traditionally separate branches of Windows UI history:
 |---|---|---|---|
 | Takes over existing apps | ✓ hook + subclassing, zero host changes | ✗ must rewrite UI on its framework | ✓ **hooks existing windows, zero host changes** |
 | Control rendering | bitmap skin templates, adapted per standard control type | fully self-drawn (handle-less logical controls) | ✓ **fully self-drawn**: keelobj draw tree + control state machines |
-| Skin format | binary skin files, appearance read-only | XML layout + code-driven | ✓ **JSON manifest**, or a **WeChat mini-program project** read as written |
+| Skin format | binary skin files, appearance read-only | XML layout + code-driven | ✓ **JSON manifest**, or a **WXML/WXSS mini-program project** read as written |
 | Control behavior | reuses system control logic | self-drawn control classes | ✓ WMP behavior classes + 12 event callbacks |
 | Agent introspection | ✗ skin file read-only, no runtime view | partial ( debug inspectors in some frameworks ) | ✓ **built-in agent service**: live control tree / screenshots / synthetic input as MCP tools |
 
@@ -29,11 +35,14 @@ hmskin combines two traditionally separate branches of Windows UI history:
 `TrackPopupMenu` and handling `WM_COMMAND` as usual — hmskin transparently
 takes over rendering and interaction inside the engine.
 
-![hmskin Gallery — skin benchmark bench](doc/img/demo_gallery.png)
+![hmskin Gallery — four chapters, all engine-drawn](doc/img/demo_gallery_all.png)
 
 > The screenshot is the `demo/` application (written as plain native code
-> with zero skin concepts): title bar, menu bar, popup menus, button matrix,
-> checkboxes/toggles/radios, tabs, scrollbars — all drawn by the engine.
+> with zero skin concepts), four chapters in one window: **Basics** (buttons,
+> the 8-state checkbox, toggle, radios), **Text & Data** (the type scale and a
+> progress bar), **Menus** (an engine-drawn popup specimen plus a live
+> `TrackPopupMenu` takeover), **Scrolling** (a self-scrolling message list).
+> Title bar, menu bar, popup menus, tabs, scrollbars — all drawn by the engine.
 
 ## Highlights
 
@@ -80,14 +89,14 @@ lives in JSON. Artists change skins without touching C++ or rebuilding the engin
 ]
 ```
 
-### Page Skins ( a WeChat mini-program project as the skin )
+### Page Skins ( a mini-program project as the skin )
 
 The second skin source: the engine reads a mini program **as it is written** -
 `app.json`, `.wxml`, `.wxss`, `.json` and the components - no code generation.
 A page becomes a living document: flex layout, `rpx` / `vh` / `env()`, data
 binding and `wx:for` / `wx:if` against a JSON tree, `bindtap` handlers
 reported to the host by name with their dataset, scroll views, inputs,
-custom components with WeChat's style isolation, the custom tab bar, and a
+custom components with the platform's style isolation, the custom tab bar, and a
 program whose pages stay alive once shown ( `hm_page_show` ). The host hands
 the data over ( `hm_page_set_data`, what `setData` does ) and decides what a
 tap means - the page's script is never run.
@@ -102,7 +111,7 @@ hm_page_show( pRoot, L"/pages/mine/mine" );                    // the host's ans
 ```
 
 `demo_wcmp/` is the whole thing in ~400 lines of host code ( ReadMe inside );
-the design log - every measured WeChat behaviour, every decision and gate -
+the design log - every measured mini-program behaviour, every decision and gate -
 is `doc/WCMP.md`. Two of its pages, drawn by the engine from lllclient's own
 wxml / wxss ( the parking list and the "mine" page; the custom tab bar is
 the developer's component ):
@@ -148,7 +157,7 @@ them ( see `tools/hmskin_mcp.py --selftest` ).
 | Tab header | `hm_wmp_tabheader` | sprite tri-state + selected state; keyboard ←/→ cycling |
 | Scrollbar | `hm_wmp_scrollbar` | value-range API; drag/arrow/wheel input paths; auto-step inside containers |
 | Scroll view | `hm_wmp_scrollview` | static subtree scroller: manifest-declared subtree + ClipChildren viewport; drag/wheel/clamp/invalidation fully engine-side, zero host glue; vertical state in the shared `hm_scroll_core` |
-| Chat message list | `hm_wmp_msgout` | MsgOutEditor v1b: self-owns its scrolling ( same `hm_scroll_core`, drives the scrollbar directly ), extensible items ( text / image through `hm_msgout_item_i` ), WeChat-style bubbles ( peer/self/system ), stick-to-bottom, do-not-disturb, inertial wheel, drag-select + Ctrl+A / Ctrl+C |
+| Chat message list | `hm_wmp_msgout` | MsgOutEditor v1b: self-owns its scrolling ( same `hm_scroll_core`, drives the scrollbar directly ), extensible items ( text / image through `hm_msgout_item_i` ), IM-style bubbles ( peer/self/system ), stick-to-bottom, do-not-disturb, inertial wheel, drag-select + Ctrl+A / Ctrl+C |
 | Root menu bar | `hm_wmp_rootmenu` | labels read directly from HMENU (`GetMenuItemInfo`) |
 | Popup menu | `hm_wmp_popupmenu` | engine-created window, auto-sized, self-drawn items, work-area edge flip, keyboard navigation, disabled items, hairline separators; label font/colors manifest-configurable; takeover or direct call |
 | Background surface | `hm_wmp_bkgnd` | pure surface: solid color / 9-patch bitmap district |
@@ -359,6 +368,20 @@ button/toggle/radio/menu interactions asserted by event log and pixel diff.
 |---|---|
 | 2016 | first version: VS2008 → VS2013 v120_xp, 32-bit only, jsoncpp 0.5 prebuilt |
 | 2026-10 | modernization: VS2026 v145, three platforms, jsoncpp 1.9.6 source, UTF-8 manifests, pointer-width safety, transparent TrackPopupMenu takeover, DPI Phase 1, dirty-rect clipping, drawing-buffer framework, smoke-test infrastructure, integration docs, **Direct2D/DirectWrite text backend (M1) + renderer A/B perf harness**, golden-image baseline, loader-order root-cause fix, built-in agent introspection + MCP bridge, true pixel cache (observer-invalidated) + host text API, E2E interaction suite |
+
+## Contributing
+
+Build, test and PR rules are in [CONTRIBUTING.md](CONTRIBUTING.md). The
+headless gate (`run_regression.cmd`) is the contract every engine change must
+pass; the Gallery demo is the project's face, so a visual change refreshes the
+chapter goldens and `doc/img/`.
+
+## Trademarks
+
+*WeChat* is a trademark of Tencent Holdings Ltd. hmskin is an independent
+open-source project and is not affiliated with, endorsed by, or sponsored by
+Tencent. *WXML* and *WXSS* are used here as the names of the markup and style
+formats the engine reads, not as a claim of endorsement.
 
 ## License
 

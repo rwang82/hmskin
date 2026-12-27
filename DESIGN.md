@@ -129,7 +129,7 @@ Type comes from the instrument's world: the terminals developers read all day. C
 
 ## Layout
 
-A single window split 64/36 asymmetric. Left "benchmark bench" ( 64% ): the 28px left alignment baseline carries the display title, the mono subtitle, then the interactive control groups; right "specimen index" ( 36% ): the event log and token readouts. On top a 44px skin title bar + a 28px root menu bar ( both are exhibits ); a 30px status rail at the bottom. One structural hairline between the two columns - no second kind of divider exists.
+A single window split by a **fixed-width right inspector**: the left "benchmark bench" is left-anchored ( 16px margin ) and takes the remaining width, with a fixed 20px gutter before the inspector; the right "specimen index" is **418px wide and anchored to the right edge** ( 16px margin ), so the gutter and the inspector's width stay put as the window grows - the left column absorbs the resize. Both columns share one bottom edge, 50px above the status rail. On top a 44px skin title bar + a 28px root menu bar ( both are exhibits ); a 30px status rail at the bottom. One structural hairline between the two columns - no second kind of divider exists.
 
 ## Gallery Information Architecture
 

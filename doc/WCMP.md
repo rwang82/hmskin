@@ -1,7 +1,10 @@
-# WCMP — 微信小程序作为皮肤源（引擎内置 WXML/WXSS 渲染器）
+# WCMP — 小程序工程作为皮肤源（引擎内置 WXML/WXSS 渲染器）
 
 > 目标（用户拍板 2026-12）：皮肤直接用**真实的微信小程序工程**书写，hmskin 运行时原生读懂 WXML/WXSS；微信开发者工具就是预览器。范围限基础组件子集（view / text / image / input / button / scroll-view + 自定义组件展开），数据接口后续参考小程序 `setData`/数据绑定机制再定。
 > 北极星页面：`/Users/rom/work/cr/lllclient` 的 `pages/parking/parking`（车位列表：flex 流式布局 + 列表 + 搜索 + 自定义导航栏），手机满屏。
+
+> **商标说明**：微信是腾讯公司的商标。本文中的“微信”仅用于描述所兼容的平台行为，
+> hmskin 是独立项目，与腾讯无关联，未获其背书。
 
 ## 分步与状态
 
