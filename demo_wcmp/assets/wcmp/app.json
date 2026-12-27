@@ -6,6 +6,11 @@
     "pages/my-market/my-market",
     "pages/my-favorite/my-favorite",
     "pages/my-parking/my-parking",
+    "pages/about/about",
+    "pages/settings/settings",
+    "pages/complete-profile/complete-profile",
+    "pages/edit-profile/edit-profile",
+    "pages/index/index",
     "pages/mine/mine"
   ],
   "tabBar": {

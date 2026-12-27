@@ -1,0 +1,377 @@
+/**index.wxss - 登录页样式**/
+page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #f8f9fa 0%, #ffffff 100%);
+}
+
+.scrollarea {
+  flex: 1;
+  overflow-y: hidden;
+}
+
+.login-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 60rpx 60rpx;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+/* 品牌展示区 */
+.brand-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 80rpx;
+  margin-top: 60rpx;
+}
+
+.brand-logo {
+  width: 160rpx;
+  height: 160rpx;
+  margin-bottom: 24rpx;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3Cfilter id='shadow' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeDropShadow dx='2' dy='2' stdDeviation='3' flood-color='%2307c160' flood-opacity='0.3'/%3E%3C/filter%3E%3C/defs%3E%3Crect x='8' y='8' width='38' height='38' rx='8' fill='%2307c160' filter='url(%23shadow)'/%3E%3Ccircle cx='27' cy='22' r='6' fill='white'/%3E%3Crect x='54' y='10' width='38' height='38' rx='8' fill='%2307c160' opacity='0.65'/%3E%3Crect x='62' y='18' width='22' height='4' rx='2' fill='white' opacity='0.8'/%3E%3Crect x='62' y='26' width='16' height='4' rx='2' fill='white' opacity='0.6'/%3E%3Crect x='10' y='54' width='38' height='38' rx='8' fill='%2307c160' opacity='0.65'/%3E%3Crect x='22' y='66' width='14' height='14' rx='3' fill='white' opacity='0.7'/%3E%3Crect x='54' y='54' width='38' height='38' rx='8' fill='%2307c160' opacity='0.65'/%3E%3Ccircle cx='64' cy='64' r='4' fill='white' opacity='0.7'/%3E%3Ccircle cx='73' cy='64' r='4' fill='white' opacity='0.7'/%3E%3Ccircle cx='82' cy='64' r='4' fill='white' opacity='0.7'/%3E%3Crect x='60' y='72' width='26' height='4' rx='2' fill='white' opacity='0.5'/%3E%3Crect x='60' y='80' width='20' height='4' rx='2' fill='white' opacity='0.5'/%3E%3C/svg%3E");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.brand-name {
+  font-size: 48rpx;
+  font-weight: bold;
+  color: #333;
+  margin-bottom: 16rpx;
+}
+
+.brand-slogan {
+  font-size: 28rpx;
+  color: #999;
+}
+
+/* 登录方式切换 */
+.login-tabs {
+  display: flex;
+  width: 100%;
+  margin-bottom: 48rpx;
+  border-bottom: 1px solid #eee;
+}
+
+.tab-item {
+  flex: 1;
+  text-align: center;
+  padding: 24rpx 0;
+  font-size: 30rpx;
+  color: #999;
+  position: relative;
+}
+
+.tab-item.active {
+  color: #07c160;
+  font-weight: 500;
+}
+
+.tab-item.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60rpx;
+  height: 4rpx;
+  background: #07c160;
+  border-radius: 2rpx;
+}
+
+/* 登录区域 */
+.login-section {
+  width: 100%;
+}
+
+/* 微信登录按钮 */
+.btn-wechat-login {
+  width: 100%;
+  height: 96rpx;
+  background: #07c160;
+  color: #fff;
+  font-size: 32rpx;
+  font-weight: 500;
+  border-radius: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+}
+
+.btn-wechat-login::after {
+  border: none;
+}
+
+.btn-wechat-login[disabled] {
+  background: #9de5b5;
+}
+
+.btn-icon {
+  width: 40rpx;
+  height: 40rpx;
+  margin-right: 16rpx;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M8.691 2.188C3.891 2.188 0 5.476 0 9.53c0 2.212 1.17 4.203 3.002 5.55a.59.59 0 0 1 .213.665l-.39 1.48c-.019.07-.048.141-.048.213 0 .163.13.295.29.295a.326.326 0 0 0 .167-.054l1.903-1.114a.864.864 0 0 1 .717-.098 10.16 10.16 0 0 0 2.837.403c.276 0 .543-.027.811-.05-.857-2.578.157-4.972 1.932-6.446 1.703-1.415 3.882-1.98 5.853-1.838-.576-3.583-4.196-6.348-8.596-6.348zM5.785 5.991c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 0 1-1.162 1.178A1.17 1.17 0 0 1 4.623 7.17c0-.651.52-1.18 1.162-1.18zm5.813 0c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 0 1-1.162 1.178 1.17 1.17 0 0 1-1.162-1.178c0-.651.52-1.18 1.162-1.18zm5.34 2.867c-1.797-.052-3.746.512-5.28 1.786-1.72 1.428-2.687 3.72-1.78 6.22.942 2.453 3.666 4.229 6.884 4.229.826 0 1.622-.12 2.361-.336a.722.722 0 0 1 .598.082l1.584.926a.272.272 0 0 0 .14.047c.134 0 .24-.111.24-.247 0-.06-.023-.12-.038-.177l-.327-1.233a.582.582 0 0 1-.023-.156.49.49 0 0 1 .201-.398C23.024 18.48 24 16.82 24 14.98c0-3.21-2.931-5.837-6.656-6.088V8.89c-.135-.01-.269-.03-.407-.032zm-2.53 3.274c.535 0 .969.44.969.982a.976.976 0 0 1-.969.983.976.976 0 0 1-.969-.983c0-.542.434-.982.97-.982zm4.844 0c.535 0 .969.44.969.982a.976.976 0 0 1-.969.983.976.976 0 0 1-.969-.983c0-.542.434-.982.969-.982z'/%3E%3C/svg%3E");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+/* 输入框组 */
+.input-group {
+  display: flex;
+  align-items: center;
+  background: #f5f5f5;
+  border-radius: 16rpx;
+  padding: 0 32rpx;
+  height: 96rpx;
+  margin-bottom: 24rpx;
+}
+
+.input-label {
+  font-size: 28rpx;
+  color: #333;
+  width: 120rpx;
+  flex-shrink: 0;
+}
+
+.input-field {
+  flex: 1;
+  font-size: 28rpx;
+  color: #333;
+  height: 100%;
+}
+
+.code-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.btn-send-code {
+  font-size: 22rpx;
+  color: #07c160;
+  background: transparent;
+  width: 160rpx;
+  min-width: 160rpx;
+  max-width: 160rpx;
+  height: 52rpx;
+  line-height: 52rpx;
+  border: 1px solid #07c160;
+  border-radius: 26rpx;
+  flex-shrink: 0;
+  margin-left: 16rpx;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.btn-send-code::after {
+  border: none;
+}
+
+.btn-send-code[disabled] {
+  color: #ccc;
+  border-color: #ccc;
+  background: transparent;
+}
+
+/* 手机号登录按钮 */
+.btn-phone-login {
+  width: 100%;
+  height: 96rpx;
+  background: #07c160;
+  color: #fff;
+  font-size: 32rpx;
+  font-weight: 500;
+  border-radius: 48rpx;
+  margin-top: 32rpx;
+  border: none;
+}
+
+.btn-phone-login::after {
+  border: none;
+}
+
+.btn-phone-login[disabled] {
+  background: #9de5b5;
+}
+
+/* 用户协议 */
+.agreement-section {
+  width: 100%;
+  margin-top: 48rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.agreement-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 16rpx;
+}
+
+.agreement-checkbox {
+  display: flex;
+  align-items: center;
+}
+
+.checkbox {
+  width: 36rpx;
+  height: 36rpx;
+  border: 2rpx solid #ddd;
+  border-radius: 6rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 16rpx;
+  flex-shrink: 0;
+}
+
+.checkbox.checked {
+  background: #07c160;
+  border-color: #07c160;
+}
+
+.check-icon {
+  color: #fff;
+  font-size: 24rpx;
+}
+
+.agreement-text {
+  font-size: 24rpx;
+  color: #999;
+}
+
+.agreement-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16rpx;
+}
+
+.link {
+  color: #07c160;
+  font-size: 24rpx;
+}
+
+.separator {
+  color: #ddd;
+  font-size: 24rpx;
+}
+
+.guest-link {
+  color: #999;
+}
+
+/* 手机号验证弹窗 */
+.phone-verify-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 100;
+}
+
+.phone-verify-popup {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.9);
+  width: 600rpx;
+  background: #fff;
+  border-radius: 24rpx;
+  z-index: 101;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+}
+
+.phone-verify-popup.show {
+  transform: translate(-50%, -50%) scale(1);
+  animation: popup-show 0.3s ease;
+}
+
+@keyframes popup-show {
+  from {
+    transform: translate(-50%, -50%) scale(0.9);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+.popup-header {
+  padding: 32rpx;
+  text-align: center;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.popup-title {
+  font-size: 36rpx;
+  font-weight: 500;
+  color: #333;
+  display: block;
+  margin-bottom: 12rpx;
+}
+
+.popup-subtitle {
+  font-size: 26rpx;
+  color: #999;
+}
+
+.popup-content {
+  padding: 32rpx;
+}
+
+.popup-content .input-group {
+  margin-bottom: 24rpx;
+}
+
+.popup-footer {
+  padding: 16rpx 32rpx 32rpx;
+  display: flex;
+  gap: 24rpx;
+}
+
+.btn-skip {
+  flex: 1;
+  height: 88rpx;
+  background: #f5f5f5;
+  color: #666;
+  font-size: 28rpx;
+  border-radius: 44rpx;
+  border: none;
+}
+
+.btn-skip::after {
+  border: none;
+}
+
+.btn-confirm {
+  flex: 2;
+  height: 88rpx;
+  background: #07c160;
+  color: #fff;
+  font-size: 28rpx;
+  font-weight: 500;
+  border-radius: 44rpx;
+  border: none;
+}
+
+.btn-confirm::after {
+  border: none;
+}
+
+.btn-confirm[disabled] {
+  background: #9de5b5;
+}

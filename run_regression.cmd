@@ -240,6 +240,77 @@ type regression_wcmp.tmp >> regression.log
 del regression_wcmp.tmp
 set /a RETCODE+=%RETCODE2%
 
+rem the z-index specimens ( roadmap step 6 ): the css paint order among fixed and absolute boxes -
+rem z decides, auto by document order, a negative z under the in-flow content, relative in the positioned
+rem layer, a stacking context; the taps follow the same order; a z 100 mask over a fixed bar declared after it
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\ztest\ztest.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+rem lllclient's settings page ( roadmap step 6 ): the locked column, the open popup ( 560rpx ) over a 50%
+rem mask that covers the danger button - the mask's tap closes, the disabled confirm gives nothing
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\settings\settings.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+rem lllclient's about page ( roadmap step 6 ): the page scrolls by itself ( the footer a bar below the fold ),
+rem text leaves under opacity .7 / .85, the qrcode modal - one fixed layer at z 1000
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\about\about.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+rem lllclient's complete-profile page ( roadmap step 6 ): the popup pair over the fixed submit bar
+rem ( declared before the mask here ): the bar under the mask, its taps the mask's
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\complete-profile\complete-profile.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+rem lllclient's edit-profile page ( roadmap step 6 ): the popup pair over the fixed submit bar
+rem declared AFTER it - the z-index alone keeps the bar under the open mask
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\edit-profile\edit-profile.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+rem lllclient's index page ( roadmap step 6 ): the login page - the page's own gradient behind the
+rem popup pair, the bar without a back button, preventClose on the mask
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\index\index.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
+rem lllclient's verify page ( roadmap step 6 ): the dashed upload tile ( a rounded stroke in dashes ),
+rem the thumbnail's delete badge at its corner ( a negative anchor ), the emoji in the intro list
+pushd "%OUTDIR%"
+HMSkinRegressionWcmp.exe --page wcmp\pages\verify\verify.wxml > ..\..\..\regression_wcmp.tmp 2>&1
+set "RETCODE2=%errorlevel%"
+popd
+type regression_wcmp.tmp
+type regression_wcmp.tmp >> regression.log
+del regression_wcmp.tmp
+set /a RETCODE+=%RETCODE2%
 rem the program ( doc/WCMP.md 10 ): startup on wcmp\app.json, the entry page, then
 rem hm_page_show building the mine page and bringing it to the front - the page
 rem behind keeps its state, paints nothing, takes no pointer

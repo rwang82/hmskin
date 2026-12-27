@@ -1,0 +1,150 @@
+/* settings.wxss - 设置页样式 */
+page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f5f5f5;
+  overflow: hidden;
+}
+
+.page-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 32rpx;
+  padding-top: calc(env(safe-area-inset-top) + 44px + 32rpx);
+  box-sizing: border-box;
+}
+
+/* 版本信息卡片 */
+.info-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 60rpx 0;
+}
+
+.version-label {
+  font-size: 36rpx;
+  font-weight: bold;
+  color: #333;
+}
+
+.version-number {
+  font-size: 26rpx;
+  color: #999;
+  margin-top: 12rpx;
+}
+
+/* 危险操作区 */
+.danger-zone {
+  margin-top: auto;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.btn-danger {
+  width: 100%;
+  height: 88rpx;
+  background: #fff;
+  color: #e64340;
+  font-size: 30rpx;
+  border-radius: 16rpx;
+  border: 1px solid #e64340;
+}
+
+.btn-danger::after {
+  border: none;
+}
+
+/* 弹窗遮罩 */
+.modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 100;
+}
+
+/* 弹窗 */
+.modal-popup {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 560rpx;
+  background: #fff;
+  border-radius: 24rpx;
+  z-index: 101;
+  overflow: hidden;
+}
+
+.modal-content {
+  padding: 48rpx 32rpx;
+  text-align: center;
+}
+
+.modal-title {
+  font-size: 32rpx;
+  font-weight: bold;
+  color: #333;
+  display: block;
+}
+
+.modal-desc {
+  font-size: 26rpx;
+  color: #999;
+  margin-top: 16rpx;
+  display: block;
+}
+
+.confirm-input {
+  width: 100%;
+  height: 72rpx;
+  margin-top: 32rpx;
+  padding: 0 24rpx;
+  font-size: 28rpx;
+  border: 1px solid #e0e0e0;
+  border-radius: 12rpx;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.confirm-input:focus {
+  border-color: #e64340;
+}
+
+.modal-actions {
+  display: flex;
+  border-top: 1px solid #f0f0f0;
+}
+
+.btn-modal-cancel,
+.btn-modal-confirm {
+  flex: 1;
+  height: 96rpx;
+  font-size: 30rpx;
+  border: none;
+  border-radius: 0;
+  background: #fff;
+}
+
+.btn-modal-cancel {
+  color: #666;
+  border-right: 1px solid #f0f0f0;
+}
+
+.btn-modal-confirm {
+  color: #e64340;
+  font-weight: 500;
+}
+
+.btn-modal-confirm[disabled] {
+  color: #ccc;
+}
+
+.btn-modal-cancel::after,
+.btn-modal-confirm::after {
+  border: none;
+}

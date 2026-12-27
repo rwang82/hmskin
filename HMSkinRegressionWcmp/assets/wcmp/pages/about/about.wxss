@@ -1,0 +1,205 @@
+/* pages/about/about.wxss - 关于页面样式 */
+.page-container {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  padding: 0 24rpx;
+  box-sizing: border-box;
+  background: #f5f5f5;
+}
+
+.scrollarea {
+  flex: 1;
+  overflow-y: hidden;
+}
+
+/* 头部 Logo 区域 */
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40rpx 0 60rpx;
+  padding-top: calc(env(safe-area-inset-top) + 44px + 40rpx);
+}
+
+.logo {
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 32rpx;
+  box-shadow: 0 8rpx 24rpx rgba(7, 193, 96, 0.2);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3Cfilter id='shadow' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeDropShadow dx='2' dy='2' stdDeviation='3' flood-color='%2307c160' flood-opacity='0.3'/%3E%3C/filter%3E%3C/defs%3E%3Crect x='8' y='8' width='38' height='38' rx='8' fill='%2307c160' filter='url(%23shadow)'/%3E%3Ccircle cx='27' cy='22' r='6' fill='white'/%3E%3Crect x='54' y='10' width='38' height='38' rx='8' fill='%2307c160' opacity='0.65'/%3E%3Crect x='62' y='18' width='22' height='4' rx='2' fill='white' opacity='0.8'/%3E%3Crect x='62' y='26' width='16' height='4' rx='2' fill='white' opacity='0.6'/%3E%3Crect x='10' y='54' width='38' height='38' rx='8' fill='%2307c160' opacity='0.65'/%3E%3Crect x='22' y='66' width='14' height='14' rx='3' fill='white' opacity='0.7'/%3E%3Crect x='54' y='54' width='38' height='38' rx='8' fill='%2307c160' opacity='0.65'/%3E%3Ccircle cx='64' cy='64' r='4' fill='white' opacity='0.7'/%3E%3Ccircle cx='73' cy='64' r='4' fill='white' opacity='0.7'/%3E%3Ccircle cx='82' cy='64' r='4' fill='white' opacity='0.7'/%3E%3Crect x='60' y='72' width='26' height='4' rx='2' fill='white' opacity='0.5'/%3E%3Crect x='60' y='80' width='20' height='4' rx='2' fill='white' opacity='0.5'/%3E%3C/svg%3E");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.app-name {
+  font-size: 44rpx;
+  font-weight: bold;
+  color: #333;
+  margin-top: 24rpx;
+}
+
+.version {
+  font-size: 24rpx;
+  color: #999;
+  margin-top: 12rpx;
+  padding: 8rpx 24rpx;
+  background: #f0f0f0;
+  border-radius: 24rpx;
+}
+
+/* 通用区块 */
+.section {
+  margin-bottom: 32rpx;
+}
+
+.section-title {
+  font-size: 28rpx;
+  color: #666;
+  margin-bottom: 20rpx;
+  padding-left: 8rpx;
+}
+
+/* 开发者卡片 */
+.developer-card {
+  background: linear-gradient(135deg, #07c160 0%, #06ad56 100%);
+  border-radius: 20rpx;
+  padding: 40rpx 32rpx;
+  color: #fff;
+}
+
+.developer-name {
+  font-size: 36rpx;
+  font-weight: bold;
+  display: block;
+}
+
+.developer-desc {
+  font-size: 26rpx;
+  opacity: 0.85;
+  margin-top: 12rpx;
+  display: block;
+}
+
+.contact-row {
+  display: flex;
+  align-items: center;
+  margin-top: 32rpx;
+  padding-top: 24rpx;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.contact-label {
+  font-size: 26rpx;
+  opacity: 0.85;
+}
+
+.contact-value {
+  flex: 1;
+  font-size: 28rpx;
+  font-weight: 500;
+  margin-left: 16rpx;
+}
+
+.copy-hint {
+  font-size: 22rpx;
+  opacity: 0.7;
+  padding: 8rpx 16rpx;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 16rpx;
+}
+
+/* 底部版权 */
+.footer {
+  margin-top: auto;
+  padding: 40rpx 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.copyright {
+  font-size: 24rpx;
+  color: #999;
+}
+
+.rights {
+  font-size: 22rpx;
+  color: #bbb;
+  margin-top: 8rpx;
+}
+
+/* 二维码弹窗 */
+.qrcode-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.qrcode-container {
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 40rpx;
+  width: 560rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.qrcode-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 32rpx;
+}
+
+.qrcode-title {
+  font-size: 32rpx;
+  font-weight: bold;
+  color: #333;
+}
+
+.qrcode-close {
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+  color: #999;
+  background: #f5f5f5;
+  border-radius: 50%;
+}
+
+.qrcode-image {
+  width: 400rpx;
+  border-radius: 12rpx;
+}
+
+.qrcode-hint {
+  font-size: 24rpx;
+  color: #999;
+  margin-top: 24rpx;
+}

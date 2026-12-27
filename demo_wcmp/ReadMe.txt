@@ -12,7 +12,10 @@ assets\wcmp 是小程序本身（和微信开发者工具里的工程一模一�
   components\navigation-bar\   导航栏组件
   pages\parking, pages\mine,   lllclient 的真实页面（wxml / wxss / json + .sample.json 数据）：
   pages\market,              车位 / 集市两个 tab 页，mine，和从 mine 菜单进的三个「我的」页
-  pages\my-parking, my-favorite, my-market
+  pages\my-parking, my-favorite, my-market,
+  pages\about, settings, edit-profile,
+  pages\complete-profile, index   和从 mine 进的 about / settings（菜单）、edit-profile（头像卡）、
+                              complete-profile / index（登录流程里的两页，这里只能按页名打开）
   pages\community               占位页（「待开发…」，路线图 ⑨ 接真页面时替换文件即可）
   image\                        图片：车位卡片的三张车位照片和一个头像是画出来的示意（tools\render_demo_photos.swift
                                  重新生成；真实接入时来自后端），default_parking / default_avatar / logo 是 lllclient 自己的
@@ -27,7 +30,8 @@ tools\demo_wcmp.cmd 只是一个双击启动器（优先 Release、没有就用 
 ------------------------
 1. 启动：hm_lib_startup( &param, L"wcmp\\app.json", &pRoot )
    清单是程序的 app.json；入口页 = pages[0]（微信规则），在这里建好。
-   144 = 150%：页面里所有长度是逻辑 px，引擎按比例放大。
+   dpi = 96 × 比例（命令行第一个参数，默认 1 → 375×667 的窗口；传 1.5 是手机像素比 → 562×1000）：
+   页面里所有长度是逻辑 px，引擎按比例放大，字体和盒子一起跟着走。
 2. 开窗：CreateWindow（375×667 逻辑 × 比例）→ hm_wndpropid_connect( pRoot, hWnd, 258 )
    → hm_lib_warm_render → ShowWindow。258 是启动参数里指定的「页面窗口」id。
 3. 数据：hm_page_set_data( pRoot, "<页>.sample.json" 的内容 )   （= Page 的 data / setData，页面自己重渲染）
@@ -41,8 +45,14 @@ tools\demo_wcmp.cmd 只是一个双击启动器（优先 Release、没有就用 
                   （tab 页常驻：数据、滚动位置、焦点都在）；然后像 onShow 一样交 selected 和数据。
      onMenuTap  → mine 的菜单项：dataset 里的 item.path 就是要开的页（ 我的车位 / 我的收藏 / 我的集市，
                   页面脚本里是 wx.navigateTo）→ 同样 hm_page_show；这些页没有 tab bar，不交 selected。
+     onEditProfile → mine 的头像卡（ 页面脚本里是 wx.navigateTo）→ edit-profile（ 它的手机弹窗和保存条
+                  都写position: fixed，保存条声明在弹窗之后：靠 z-index 压在遮罩下）。
      back       → 三个「我的」页顶上 weui 导航栏的返回箭头（ 组件脚本里是 wx.navigateBack）→ 回 mine。
      onTypeChange → 宿主按类型挑出列表，hm_page_set_data 交回去（= setData），页面自己重渲染。
+     toggleAgreement → index 的协议勾选框：宿主翻自己的布尔值，hm_page_set_data({ agreedToTerms })，勾出现 / 消失。
+     showQrcode / hideQrcode、onDeleteAccount / onCancelDelete、onPhoneTap / onClosePhoneModal、
+     onWechatLogin / onSkipPhoneVerify / onConfirmPhoneVerify → 弹窗的开关：页面脚本里是 setData 一个标志，
+                  这里同样 hm_page_set_data( { showXxxModal: true / false } )，遮罩和弹窗按 z-index 画出来。
      其它处理函数 → 这里只 OutputDebugString；宿主自己的页面跳转写在这一点。
    HMSKIN_EVENT_PAGE_INPUT：<input> 得到 / 失去焦点。输入由宿主提供：把一个无边框 EDIT 挪到
      输入框的矩形上（字体 = 通知里的字号 × 比例，底色 = 页面在它下面画的颜色），

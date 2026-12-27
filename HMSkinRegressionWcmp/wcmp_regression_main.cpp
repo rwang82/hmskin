@@ -94,6 +94,8 @@ public:
 					hm_page_show( m_pRoot, strPath.c_str() );
 				} else if ( wcscmp( pEvent->m_szHandler, L"back" ) == 0 ) {
 					hm_page_show( m_pRoot, L"/pages/mine/mine" );
+				} else if ( wcscmp( pEvent->m_szHandler, L"onEditProfile" ) == 0 ) {
+					hm_page_show( m_pRoot, L"/pages/edit-profile/edit-profile" );   // the user card ( wx.navigateTo in the page's script )
 				}
 			}
 			_onPageEvent( pEvent );
@@ -129,7 +131,7 @@ public:
 	std::wstring m_strLastType, m_strLastDetail;
 	bool m_bVerbose;   // the preview host echoes the events on its console
 	bool m_bSwitchOnTab;   // the program gate: switchTab shows the page at once ( the demo host's way )
-	bool m_bSwitchOnMenu;  // ... and mine's onMenuTap ( dataset item.path ) shows that page, the bar's back shows mine - roadmap step 5
+	bool m_bSwitchOnMenu;  // ... and mine's onMenuTap ( dataset item.path ) / onEditProfile show that page, the bar's back shows mine - roadmap steps 5 / 6
 	hm_uiroot* m_pRoot;
 	const TCHAR* m_szDataOnEvent;
 };
@@ -715,7 +717,7 @@ static bool _filter_answer( const hm_js_value& sample, int nType, hm_wxss_string
 // is hm_page_input_confirm. the engine draws nothing of it: typing is the host's
 class preview_listener : public regression_listener {
 public:
-	preview_listener() : m_hWndEdit( NULL ), m_hWndPage( NULL ), m_hInst( NULL ), m_pfnEditProc( NULL ), m_nActiveType( 0 ),
+	preview_listener() : m_hWndEdit( NULL ), m_hWndPage( NULL ), m_hInst( NULL ), m_pfnEditProc( NULL ), m_nActiveType( 0 ), m_bAgreed( false ),
 	                      m_hFont( NULL ), m_nFontPx( 0 ), m_brBack( NULL ), m_clrBack( CLR_INVALID ) {}
 	// the page's sample data ( "<page>.sample.json" ): what the host answers
 	// for a filter's list is taken from it
@@ -724,10 +726,14 @@ public:
 		hm_wxss_string strError;
 		m_sample.SetUndefined();
 		m_nActiveType = 0;
+		m_bAgreed = false;
 		if ( !hm_js_parse_json( szJson, data, &strError ) )
 			return;
 		const hm_js_value* pList = data.Member( _T( "parkingList" ) );
 		const hm_js_value* pActive = data.Member( _T( "activeType" ) );
+		const hm_js_value* pAgreed = data.Member( _T( "agreedToTerms" ) );
+		if ( pAgreed )
+			m_bAgreed = pAgreed->IsTruthy();
 		if ( pList )
 			m_sample = *pList;
 		if ( pActive )
@@ -752,6 +758,28 @@ public:
 				hm_page_set_tab_bar_data( m_pRoot, szData );
 			}
 			return;
+		}
+		// roadmap step 6's pages: the handlers their scripts answer with a setData are played
+		// the way the scripts write them - a flag flips ( the agreement box ), a popup opens or
+		// closes ( the mask / cancel / skip, the phone row, the danger button, the qrcode row );
+		// what the page does after that ( the login call, the navigation ) is the host's own
+		if ( wcscmp( pEvent->m_szHandler, L"toggleAgreement" ) == 0 ) {
+			m_bAgreed = !m_bAgreed;
+			hm_page_set_data( m_pRoot, m_bAgreed ? L"{ \"agreedToTerms\": true }" : L"{ \"agreedToTerms\": false }" );
+			return;
+		}
+		static const struct { const wchar_t* m_szHandler; const wchar_t* m_szData; } s_set[] = {
+			{ L"showQrcode", L"{ \"showQrcodeModal\": true }" }, { L"hideQrcode", L"{ \"showQrcodeModal\": false }" },
+			{ L"onDeleteAccount", L"{ \"showDeleteModal\": true }" }, { L"onCancelDelete", L"{ \"showDeleteModal\": false }" },
+			{ L"onPhoneTap", L"{ \"showPhoneModal\": true }" }, { L"onClosePhoneModal", L"{ \"showPhoneModal\": false }" },
+			{ L"onSkipPhoneVerify", L"{ \"showPhoneVerify\": false }" }, { L"onConfirmPhoneVerify", L"{ \"showPhoneVerify\": false }" },
+			{ L"onWechatLogin", L"{ \"showPhoneVerify\": true }" },   // the script: wx.login, then the phone popup when there is none
+		};
+		for ( size_t k = 0; k < sizeof( s_set ) / sizeof( s_set[ 0 ] ); ++k ) {
+			if ( wcscmp( pEvent->m_szHandler, s_set[ k ].m_szHandler ) == 0 ) {
+				hm_page_set_data( m_pRoot, s_set[ k ].m_szData );
+				return;
+			}
 		}
 		if ( wcscmp( pEvent->m_szHandler, L"onTypeChange" ) != 0 )
 			return;
@@ -840,6 +868,7 @@ public:
 	COLORREF m_clrBack;           // WM_CTLCOLOREDIT: the editor paints the page's colour under the input
 	hm_js_value m_sample;         // the sample's parkingList
 	int m_nActiveType;            // the filter the page shows now
+	bool m_bAgreed;               // index's agreement box ( the host's answer to toggleAgreement )
 };
 
 static LRESULT CALLBACK _host_wnd_proc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
@@ -5715,7 +5744,7 @@ int wmain( int argc, wchar_t** argv ) {
 		hm_page_show( pRoot, L"/pages/mine/mine" );
 		_pump( hWnd );
 		const int nKeelobjs3 = _count_keelobjs( pRoot );
-		const bool bMissing = hm_page_show( pRoot, L"pages/index/index" ) == false
+		const bool bMissing = hm_page_show( pRoot, L"pages/feedback/feedback" ) == false
 		                      && hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcUser ) && pRootMine && pRootMine->isVisible()
 		                      && _count_keelobjs( pRoot ) == nKeelobjs3;
 		CHECK( bMissing, "programcase hm_page_show of a page whose file is not there: false, nothing built, the front page unchanged" );
@@ -5779,7 +5808,40 @@ int wmain( int argc, wchar_t** argv ) {
 		listener.m_bSwitchOnMenu = false;
 		hm_page_show( pRoot, L"/pages/mine/mine" );
 		_pump( hWnd );
-		// the tree dump names both roots; the picture for the eye
+		// roadmap step 6: three more pages from mine the same way - settings and about by the
+		// setting menu ( items 3 and 5 ), edit-profile by the user card; each in its slot, each
+		// answering for its own boxes, the bar's back on mine again after each
+		listener.m_bSwitchOnMenu = true;
+		struct _ProgPage { const wchar_t* m_szName; const wchar_t* m_szClass; int nMenu; bool bCard; } pages6[ 3 ] = {
+			{ L"settings", L"info-card", 3, false }, { L"about", L"footer", 5, false }, { L"edit-profile", L"submit-bar", -1, true } };
+		bool bPages6 = true;
+		for ( int k = 0; k < 3; ++k ) {
+			RECT rcItem, rcBox;
+			const bool bItem = pages6[ k ].bCard ? hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcItem ) : hm_wcmp_query_rect( pRoot, _T( "menu-item" ), pages6[ k ].nMenu, &rcItem );
+			const int nMark6 = listener.m_nPageEvent;
+			if ( bItem )
+				_click_pt( hWnd, _center( rcItem ) );
+			wchar_t szSample6[ 160 ];
+			swprintf_s( szSample6, 160, L"wcmp\\pages\\%ls\\%ls.sample.json", pages6[ k ].m_szName, pages6[ k ].m_szName );
+			std::wstring strSample6;
+			if ( _read_utf8_file( szSample6, strSample6 ) )
+				hm_page_set_data( pRoot, strSample6.c_str() );
+			_pump( hWnd );
+			hm_keel_obj* pRoot6 = NULL;
+			hm_get_keelobj( pRoot, hm_wcmp_page_id_base( 4 + k ), &pRoot6 );
+			RECT rcGoBack6;
+			const bool bShown6 = bItem && pRoot6 && pRoot6->isVisible() && hm_wcmp_query_rect( pRoot, pages6[ k ].m_szClass, 0, &rcBox )
+			                     && hm_wcmp_query_rect( pRoot, _T( "weui-navigation-bar__btn_goback" ), 0, &rcGoBack6 );
+			const int nMarkBack6 = listener.m_nPageEvent;
+			if ( bShown6 )
+				_click_pt( hWnd, _center( rcGoBack6 ) );
+			const bool bBack6 = bShown6 && _count_handlers( listener, nMarkBack6, L"back" ) == 1 && hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcItem );
+			printf( "      program %ls: shown %d ( box %ldx%ld ), back home %d\n", pages6[ k ].m_szName, (int)bShown6, rcBox.right - rcBox.left, rcBox.bottom - rcBox.top, (int)bBack6 );
+			bPages6 = bPages6 && bBack6;
+		}
+		listener.m_bSwitchOnMenu = false;
+		CHECK( bPages6, "programcase mine leads to settings and about by its setting menu ( onMenuTap ) and to edit-profile by the user card ( onEditProfile ): each page built in its own slot from inside the dispatch, its own boxes in front, the bar's back on mine again" );
+		// the tree dump names every root; the picture for the eye
 		const unsigned int nDump = hm_keelobj_dump_tree( pRoot, hWnd, L"wcmp_program_tree.json" );
 		std::wstring strDump;
 		int nRoots = -1;
@@ -5788,7 +5850,7 @@ int wmain( int argc, wchar_t** argv ) {
 			for ( size_t q = strDump.find( L"\"parentId\": -1" ); q != std::wstring::npos; q = strDump.find( L"\"parentId\": -1", q + 1 ) )
 				++nRoots;
 		}
-		CHECK( nDump == (unsigned int)_count_keelobjs( pRoot ) && nRoots == 4, "programcase the tree dump lists every keelobj with a root per page - four pages ( parking, mine, market, my-parking )" );
+		CHECK( nDump == (unsigned int)_count_keelobjs( pRoot ) && nRoots == 7, "programcase the tree dump lists every keelobj with a root per page - seven pages ( parking, mine, market, my-parking, settings, about, edit-profile )" );
 		CHECK( _save_png( hWnd, pRootMine, _T( "wcmp_program_mine.png" ) ), "programcase mine in front painted to wcmp_program_mine.png" );
 	}
 

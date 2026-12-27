@@ -102,7 +102,7 @@ static bool _JsonString( const TCHAR* szJson, const TCHAR* szKey, std::wstring& 
 class page_host : public hmskin_event_listener_base {
 public:
 	page_host() : m_pRoot( NULL ), m_hWndPage( NULL ), m_hInst( NULL ), m_hWndEdit( NULL ), m_pfnEditProc( NULL ),
-	               m_hFont( NULL ), m_nFontPx( 0 ), m_brBack( NULL ), m_clrBack( CLR_INVALID ), m_nActiveType( 0 ) {}
+	               m_hFont( NULL ), m_nFontPx( 0 ), m_brBack( NULL ), m_clrBack( CLR_INVALID ), m_nActiveType( 0 ), m_bAgreed( false ) {}
 
 	// step 3 + 4: a page shown - the entry page at the startup, or the one a tab
 	// bar's switchTab names. hm_page_show builds it on its first use and brings it
@@ -170,6 +170,33 @@ public:
 				// script - here: back to the page the menu was on ( mine, the fourth tab )
 				showPage( L"/pages/mine/mine", 4 );
 				return;
+			}
+			if ( wcscmp( pEvent->m_szHandler, L"onEditProfile" ) == 0 ) {
+				// mine's user card: wx.navigateTo to the profile page in the page's script - the
+				// same way as a menu item ( roadmap step 6: the page whose popup needs the z-index )
+				showPage( L"/pages/edit-profile/edit-profile", -1 );
+				return;
+			}
+			// roadmap step 6's pages: their scripts answer a tap with a setData - a flag
+			// flips, a popup opens or closes - and the page re-renders by itself. what the
+			// page does next ( wx.login, a navigation, the account deletion ) is the host's own
+			if ( wcscmp( pEvent->m_szHandler, L"toggleAgreement" ) == 0 ) {
+				m_bAgreed = !m_bAgreed;   // index's agreement box
+				hm_page_set_data( m_pRoot, m_bAgreed ? L"{ \"agreedToTerms\": true }" : L"{ \"agreedToTerms\": false }" );
+				return;
+			}
+			static const struct { const wchar_t* m_szHandler; const wchar_t* m_szData; } s_set[] = {
+				{ L"showQrcode", L"{ \"showQrcodeModal\": true }" }, { L"hideQrcode", L"{ \"showQrcodeModal\": false }" },
+				{ L"onDeleteAccount", L"{ \"showDeleteModal\": true }" }, { L"onCancelDelete", L"{ \"showDeleteModal\": false }" },
+				{ L"onPhoneTap", L"{ \"showPhoneModal\": true }" }, { L"onClosePhoneModal", L"{ \"showPhoneModal\": false }" },
+				{ L"onSkipPhoneVerify", L"{ \"showPhoneVerify\": false }" }, { L"onConfirmPhoneVerify", L"{ \"showPhoneVerify\": false }" },
+				{ L"onWechatLogin", L"{ \"showPhoneVerify\": true }" },   // the script: wx.login, then the phone popup when there is none
+			};
+			for ( size_t k = 0; k < sizeof( s_set ) / sizeof( s_set[ 0 ] ); ++k ) {
+				if ( wcscmp( pEvent->m_szHandler, s_set[ k ].m_szHandler ) == 0 ) {
+					hm_page_set_data( m_pRoot, s_set[ k ].m_szData );
+					return;
+				}
 			}
 			if ( wcscmp( pEvent->m_szHandler, L"onTypeChange" ) == 0 ) {
 				// parking's filter bar: the type tapped is the dataset's; the active one
@@ -283,6 +310,7 @@ private:
 	int m_nFontPx;
 	hm_js_value m_sample;   // the parking list the host holds
 	int m_nActiveType;      // the filter the page shows now
+	bool m_bAgreed;         // index's agreement box: the host's answer to toggleAgreement
 };
 
 static LRESULT CALLBACK _wndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {

@@ -1,0 +1,53 @@
+<!--verify.wxml - 业主认证页面-->
+<page-meta>
+  <navigation-bar title="业主认证" back="{{true}}" color="black" background="#FFF"></navigation-bar>
+</page-meta>
+
+<scroll-view class="scrollarea" scroll-y type="list">
+  <!-- 认证说明 -->
+  <view class="section intro-section">
+    <view class="intro-title">为什么要进行业主认证？</view>
+    <view class="intro-list">
+      <view class="intro-item">✅ 认证后发布的车位更可信</view>
+      <view class="intro-item">✅ 增加交易成功率</view>
+      <view class="intro-item">✅ 获得业主专属标识</view>
+    </view>
+  </view>
+
+  <!-- 认证状态 -->
+  <view class="section status-section" wx:if="{{verifyStatus > 0}}">
+    <view class="status-header">
+      <text class="status-icon">{{verifyStatus === 1 ? '⏳' : verifyStatus === 2 ? '✅' : '❌'}}</text>
+      <text class="status-text">{{verifyStatus === 1 ? '审核中' : verifyStatus === 2 ? '已认证' : '认证失败'}}</text>
+    </view>
+    <view class="status-desc" wx:if="{{verifyStatus === 1}}">您的认证申请正在审核中，请耐心等待</view>
+    <view class="status-desc" wx:if="{{verifyStatus === 2}}">您已完成业主认证</view>
+    <view class="status-desc" wx:if="{{verifyStatus === 3}}">{{rejectReason || '认证未通过，请重新提交'}}</view>
+  </view>
+
+  <!-- 认证表单 -->
+  <view class="section form-section" wx:if="{{verifyStatus === 0 || verifyStatus === 3}}">
+    <view class="section-title">上传证明材料</view>
+    <view class="form-tip">请上传房产证或车位购买合同等能证明车位所有权的材料</view>
+
+    <!-- 图片上传 -->
+    <view class="upload-area">
+      <view class="image-item" wx:for="{{images}}" wx:key="index">
+        <image class="preview-image" src="{{item}}" mode="aspectFill" bindtap="onPreviewImage" data-src="{{item}}"></image>
+        <view class="delete-btn" bindtap="onDeleteImage" data-index="{{index}}">×</view>
+      </view>
+      <view class="add-image-btn" bindtap="onChooseImage" wx:if="{{images.length < maxImages}}">
+        <text class="add-icon">+</text>
+        <text class="add-text">添加图片</text>
+      </view>
+    </view>
+
+    <!-- 提交按钮 -->
+    <button class="submit-btn" bindtap="onSubmit" loading="{{isSubmitting}}" disabled="{{images.length === 0}}">
+      提交认证
+    </button>
+  </view>
+
+  <!-- 底部安全区 -->
+  <view class="safe-bottom"></view>
+</scroll-view>

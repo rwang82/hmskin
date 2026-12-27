@@ -1,0 +1,32 @@
+<!--settings.wxml - 设置页-->
+<page-meta>
+  <navigation-bar title="设置" back="{{true}}" color="black" background="#FFF"></navigation-bar>
+</page-meta>
+
+<view class="page-container">
+  <!-- 版本信息 -->
+  <view class="info-card">
+    <text class="version-label">版本号: {{version}}</text>
+    <text class="version-label">环境: {{envLabel}}</text>
+    <text class="version-label">服务器: {{serverHost}}</text>
+  </view>
+
+  <!-- 注销账号 -->
+  <view class="danger-zone">
+    <button class="btn-danger" bindtap="onDeleteAccount">注销账号</button>
+  </view>
+</view>
+
+<!-- 注销确认弹窗 -->
+<view class="modal-mask" wx:if="{{showDeleteModal}}" bindtap="onCancelDelete"></view>
+<view class="modal-popup" wx:if="{{showDeleteModal}}">
+  <view class="modal-content">
+    <text class="modal-title">确认注销账号？</text>
+    <text class="modal-desc">注销后个人信息将被删除，此操作不可恢复</text>
+    <input class="confirm-input" placeholder='请输入"确认注销"' value="{{confirmText}}" bindinput="onConfirmInput" />
+  </view>
+  <view class="modal-actions">
+    <button class="btn-modal-cancel" bindtap="onCancelDelete">取消</button>
+    <button class="btn-modal-confirm" bindtap="onConfirmDelete" disabled="{{confirmText !== '确认注销' || isDeleting}}">确认注销</button>
+  </view>
+</view>

@@ -125,17 +125,52 @@ HMSkinRegressionWcmp.exe --page wcmp\pages\my-market\my-market.wxml > ..\..\..\r
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
 type ..\..\..\regression_debug.tmp >> regression_debug.log
-rem path 18: the parking page on an iphone, device before the window
+rem path 18: the z-index specimens ( roadmap step 6 ): the css paint order among fixed and absolute boxes -
+HMSkinRegressionWcmp.exe --page wcmp\pages\ztest\ztest.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 19: lllclient's settings page ( roadmap step 6 ): the locked column, the open popup ( 560rpx ) over a 50%
+HMSkinRegressionWcmp.exe --page wcmp\pages\settings\settings.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 20: lllclient's about page ( roadmap step 6 ): the page scrolls by itself ( the footer a bar below the fold ),
+HMSkinRegressionWcmp.exe --page wcmp\pages\about\about.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 21: lllclient's complete-profile page ( roadmap step 6 ): the popup pair over the fixed submit bar
+HMSkinRegressionWcmp.exe --page wcmp\pages\complete-profile\complete-profile.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 22: lllclient's edit-profile page ( roadmap step 6 ): the popup pair over the fixed submit bar
+HMSkinRegressionWcmp.exe --page wcmp\pages\edit-profile\edit-profile.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 23: lllclient's index page ( roadmap step 6 ): the login page - the page's own gradient behind the
+HMSkinRegressionWcmp.exe --page wcmp\pages\index\index.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 24: lllclient's verify page ( roadmap step 6 ): the dashed upload tile ( a rounded stroke in dashes ),
+HMSkinRegressionWcmp.exe --page wcmp\pages\verify\verify.wxml > ..\..\..\regression_debug.tmp 2>&1
+set /a RET+=%errorlevel%
+findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
+type ..\..\..\regression_debug.tmp >> regression_debug.log
+rem path 25: the parking page on an iphone, device before the window
 HMSkinRegressionWcmp.exe --device-first ios > ..\..\..\regression_debug.tmp 2>&1
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
 type ..\..\..\regression_debug.tmp >> regression_debug.log
-rem path 19: the parking page on an android phone
+rem path 26: the parking page on an android phone
 HMSkinRegressionWcmp.exe --device-first android > ..\..\..\regression_debug.tmp 2>&1
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
 type ..\..\..\regression_debug.tmp >> regression_debug.log
-rem path 20: the preview host path, headless
+rem path 27: the preview host path, headless
 HMSkinRegressionWcmp.exe --show 2 > ..\..\..\regression_debug.tmp 2>&1
 set /a RET+=%errorlevel%
 findstr /c:"passed," /c:"FAIL " /c:"Assertion" ..\..\..\regression_debug.tmp
