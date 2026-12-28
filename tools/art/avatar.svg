@@ -1,0 +1,33 @@
+<!-- avatar - the demo user: a flat bust on a mint gradient ( shown inside the green ring ) ( flat, the brand green #07C160 sampled from the page ); rendered by render.sh -->
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#DDF5E7"/><stop offset="1" stop-color="#AFE3C7"/></linearGradient>
+    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12C96B"/><stop offset="1" stop-color="#07A954"/></linearGradient>
+  </defs>
+  <rect width="240" height="240" fill="url(#bg)"/>
+  <circle cx="60" cy="60" r="34" fill="#FFFFFF" opacity="0.35"/>
+  <circle cx="190" cy="40" r="22" fill="#FFFFFF" opacity="0.3"/>
+  <!-- shoulders -->
+  <path d="M30 240 Q34 186 80 172 L160 172 Q206 186 210 240 Z" fill="url(#shirt)"/>
+  <path d="M98 172 L142 172 L120 198 Z" fill="#E6F7EE"/>
+  <!-- neck -->
+  <rect x="104" y="136" width="32" height="44" rx="10" fill="#E9B48F"/>
+  <path d="M104 140 Q120 154 136 140 L136 152 Q120 164 104 152 Z" fill="#D9A07C" opacity="0.6"/>
+  <!-- ears -->
+  <circle cx="68" cy="112" r="10" fill="#F2C6A4"/>
+  <circle cx="172" cy="112" r="10" fill="#F2C6A4"/>
+  <!-- head -->
+  <ellipse cx="120" cy="106" rx="52" ry="56" fill="#F6D0B1"/>
+  <!-- hair -->
+  <path d="M66 108 Q60 48 120 44 Q180 48 174 108 Q170 92 160 84 Q150 100 138 90 Q126 102 112 90 Q98 100 88 84 Q74 92 66 108 Z" fill="#3B2F2F"/>
+  <!-- eyes / brows / smile / blush -->
+  <ellipse cx="99" cy="112" rx="5.5" ry="6.5" fill="#2B2B2B"/>
+  <ellipse cx="141" cy="112" rx="5.5" ry="6.5" fill="#2B2B2B"/>
+  <circle cx="101" cy="110" r="1.8" fill="#FFFFFF"/>
+  <circle cx="143" cy="110" r="1.8" fill="#FFFFFF"/>
+  <path d="M90 98 Q99 94 108 97" stroke="#3B2F2F" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <path d="M132 97 Q141 94 150 98" stroke="#3B2F2F" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <path d="M106 132 Q120 144 134 132" stroke="#B4604A" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <circle cx="86" cy="128" r="9" fill="#F5A3A3" opacity="0.45"/>
+  <circle cx="154" cy="128" r="9" fill="#F5A3A3" opacity="0.45"/>
+</svg>

@@ -226,7 +226,7 @@ int main() {
 	}
 	++s_nPass; printf( "PASS startup + manifest load\n" );
 
-	// ---- DPI math ( uDpi = 144 -> 1.5x ) ----
+	// ---- DPI math ( uDpi = 144 ) ----
 	CHECK( hm_layout_scale() == 1.5, "dpi scale factor 1.5" );
 	CHECK( hm_layout_scale_px( 96 ) == 144, "dpi px(96) == 144" );
 	CHECK( hm_layout_scale_px( 0 ) == 0, "dpi px(0) == 0" );

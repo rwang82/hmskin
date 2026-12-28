@@ -7,6 +7,8 @@
 #include "hmskin.h"   // hm_layout_scale
 #include "win\loader\hm_wcmp_ids.h"
 #include "win\loader\hm_wcmp_runtime.h"
+#include "win\loader\hm_wcmp_program.h"
+#include <algorithm>
 #include "win\wcmp\hm_wcmp_doc.h"
 #include "win\wcmp\hm_wxss_expr.h"
 #include "win\frame\hm_coordinate_system_hwnd.h"
@@ -132,7 +134,7 @@ hm_wmp_page::hm_wmp_page( hm_uiroot* pUIRoot, hmskin_event_listener_base* pEvent
 , m_uPageIndex( uPageIndex )
 , m_bRenderPending( false )
 , m_hWndRenderPending( NULL )
-, m_bSyncDeliver( false ) {}
+ {}
 //
 hm_wmp_page::~hm_wmp_page() {
 	_StopFling();
@@ -188,12 +190,13 @@ void hm_wmp_page::deactivate() {
 	m_uPressed = 0;
 	m_uHoverButton = 0;
 	m_aryDragSamples.clear();
-	// only the page in front may hold the focus: the blur is delivered now
-	m_bSyncDeliver = true;
+	// only the page in front may hold the focus: the blur posts like any event of the page
+	// and is delivered with the window's next dispatch ( _OnPageEvent: a page behind's
+	// chain sees no window message, the page in front delivers its post for it )
 	_SetFocus( NULL );
-	m_bSyncDeliver = false;
 	m_bRenderPending = false;
 }
+
 //
 void hm_wmp_page::_OnPageRender( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
 {
@@ -236,7 +239,7 @@ void hm_wmp_page::_OnPageRender( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink
 //
 void hm_wmp_page::_Deliver( void* pEventData ) {
 	hm_page_event_data* pEvent = ( hm_page_event_data* )pEventData;
-	HWND hWnd = m_bSyncDeliver ? NULL : _PageWnd();   // deactivate's blur: not posted, the page is about to be invisible
+	HWND hWnd = _PageWnd();
 	if ( hWnd ) {
 		m_containerPending.push_back( pEvent );
 		if ( !::PostMessage( hWnd, HMWM_PAGE_EVENT, 0, (LPARAM)pEvent ) ) {
@@ -254,17 +257,36 @@ void hm_wmp_page::_Deliver( void* pEventData ) {
 //
 void hm_wmp_page::_OnPageEvent( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc )
 {
+	// the message is the window's: the event may be this page's post, or a page behind's ( the tab
+	// bar's tap posts switchTab, then the blur; the host switches the page inside the first, and
+	// a hidden keel object's chain takes no window message ) - delivered by whoever gets the
+	// message, out of the container that holds it
 	hm_page_event_data* pEvent = ( hm_page_event_data* )pWP->lParam;
-	for ( size_t i = 0; i < m_containerPending.size(); ++i ) {
-		if ( m_containerPending[ i ] == pEvent ) {
-			m_containerPending.erase( m_containerPending.begin() + i );
-			if ( m_pEventListener )
-				m_pEventListener->onHKSkinEvent( pEvent->m_bInput ? HMSKIN_EVENT_PAGE_INPUT : HMSKIN_EVENT_PAGE_EVENT,
-				                                 pEvent->m_bInput ? (void*)&pEvent->m_input : (void*)pEvent, NULL );
-			delete pEvent;
-			return;
-		}
+	hm_wmp_page* pOwner = _OwnerOf( pEvent );
+	if ( !pOwner )
+		return;   // nobody's post: told already ( a stale message ), or never posted by a page
+	std::vector< void* >& pending = pOwner->m_containerPending;
+	pending.erase( std::find( pending.begin(), pending.end(), ( void* )pEvent ) );
+	if ( pOwner->m_pEventListener )
+		pOwner->m_pEventListener->onHKSkinEvent( pEvent->m_bInput ? HMSKIN_EVENT_PAGE_INPUT : HMSKIN_EVENT_PAGE_EVENT,
+		                                 pEvent->m_bInput ? (void*)&pEvent->m_input : (void*)pEvent, NULL );
+	delete pEvent;
+}
+//
+// the page controller whose post holds the event: this one, else the program's other pages'
+hm_wmp_page* hm_wmp_page::_OwnerOf( void* pEvent ) {
+	if ( std::find( m_containerPending.begin(), m_containerPending.end(), pEvent ) != m_containerPending.end() )
+		return this;
+	hm_wcmp_program* pProgram = hm_wcmp_program::find( m_pUIRoot );
+	for ( size_t i = 0; pProgram && i < pProgram->pageCount(); ++i ) {
+		hm_wcmp_program::Page* pPage = pProgram->at( ( unsigned int )i );
+		if ( !pPage || pPage->m_uIndex == m_uPageIndex )
+			continue;
+		hm_wmp_page* pCtl = dynamic_cast< hm_wmp_page* >( m_pUIRoot->m_pWMPFactory->getObj( hm_wcmp_page_wmp_id( pPage->m_uIndex, HM_WCMP_PAGE_WMP_CONTROLLER ) ) );
+		if ( pCtl && std::find( pCtl->m_containerPending.begin(), pCtl->m_containerPending.end(), pEvent ) != pCtl->m_containerPending.end() )
+			return pCtl;
 	}
+	return NULL;
 }
 //
 // a tap: the button goes down and comes up on the same element

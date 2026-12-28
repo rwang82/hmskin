@@ -1,0 +1,41 @@
+<!-- parking_1 - an outdoor lot: the P sign, a tree, a car in its marked spot ( flat, the brand green #07C160 sampled from the page ); rendered by render.sh -->
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E3F3E9"/><stop offset="1" stop-color="#C4E6D3"/></linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6ECE7"/><stop offset="1" stop-color="#D6DFD8"/></linearGradient>
+    <linearGradient id="car" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#19CF72"/><stop offset="1" stop-color="#07B557"/></linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#sky)"/>
+  <circle cx="338" cy="54" r="26" fill="#FFF4C7" opacity="0.9"/>
+  <path d="M0 178 C80 150 150 168 230 160 C300 153 360 160 400 150 L400 200 L0 200 Z" fill="#B9DEC8"/>
+  <rect y="186" width="400" height="114" fill="url(#ground)"/>
+  <rect y="186" width="400" height="12" fill="#F1F5F1"/>
+  <!-- the spot -->
+  <path d="M118 300 L150 214 L158 214 L134 300 Z" fill="#FFFFFF" opacity="0.95"/>
+  <path d="M300 300 L276 214 L268 214 L284 300 Z" fill="#FFFFFF" opacity="0.95"/>
+  <path d="M150 214 L276 214 L276 222 L150 222 Z" fill="#FFFFFF" opacity="0.95"/>
+  <!-- tree -->
+  <rect x="334" y="150" width="12" height="60" rx="4" fill="#8B6B4A"/>
+  <circle cx="340" cy="118" r="40" fill="#2BB673"/>
+  <circle cx="312" cy="140" r="28" fill="#23A866"/>
+  <circle cx="368" cy="142" r="26" fill="#34C580"/>
+  <circle cx="330" cy="104" r="20" fill="#5BD39A" opacity="0.8"/>
+  <!-- P sign -->
+  <rect x="60" y="128" width="10" height="86" rx="3" fill="#9AA8A8"/>
+  <rect x="26" y="80" width="78" height="70" rx="14" fill="#2F80ED"/>
+  <text x="65" y="134" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="56" fill="#FFFFFF">P</text>
+  <!-- car shadow -->
+  <ellipse cx="220" cy="266" rx="98" ry="10" fill="#0B3D2E" opacity="0.16"/>
+  <!-- car -->
+  <path d="M146 236 L152 216 Q154 208 164 206 L184 186 Q190 180 200 180 L252 180 Q262 180 268 186 L286 206 Q296 208 298 216 L304 236 Q306 246 296 248 L154 248 Q144 246 146 236 Z" fill="url(#car)"/>
+  <path d="M188 188 Q192 184 200 184 L222 184 L222 208 L176 208 Z" fill="#2C3E46"/>
+  <path d="M230 184 L250 184 Q258 184 262 188 L280 208 L230 208 Z" fill="#2C3E46"/>
+  <path d="M192 190 L206 190 L198 204 L186 204 Z" fill="#6FA8B8" opacity="0.55"/>
+  <rect x="146" y="228" width="158" height="8" rx="4" fill="#059A4E" opacity="0.5"/>
+  <rect x="292" y="216" width="12" height="9" rx="3" fill="#FFF6C9"/>
+  <rect x="144" y="216" width="12" height="9" rx="3" fill="#F24C4C"/>
+  <circle cx="178" cy="248" r="18" fill="#2B3535"/>
+  <circle cx="178" cy="248" r="8" fill="#C8D1D1"/>
+  <circle cx="272" cy="248" r="18" fill="#2B3535"/>
+  <circle cx="272" cy="248" r="8" fill="#C8D1D1"/>
+</svg>

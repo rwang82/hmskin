@@ -1,0 +1,62 @@
+<!-- parking_3 - a community lot: apartment blocks, trees, a charging post and its cable ( flat, the brand green #07C160 sampled from the page ); rendered by render.sh -->
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6F2EC"/><stop offset="1" stop-color="#CBE7D6"/></linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E7ECE7"/><stop offset="1" stop-color="#D8E0DA"/></linearGradient>
+    <linearGradient id="car" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFBE4A"/><stop offset="1" stop-color="#F5A323"/></linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#sky)"/>
+  <!-- apartment blocks -->
+  <rect x="22" y="62" width="118" height="128" rx="8" fill="#F3EDE4"/>
+  <rect x="22" y="62" width="118" height="14" rx="7" fill="#E6DCCB"/>
+  <g fill="#CFE3F5">
+    <rect x="36" y="86" width="22" height="18" rx="3"/><rect x="70" y="86" width="22" height="18" rx="3"/><rect x="104" y="86" width="22" height="18" rx="3"/>
+    <rect x="36" y="114" width="22" height="18" rx="3"/><rect x="70" y="114" width="22" height="18" rx="3"/><rect x="104" y="114" width="22" height="18" rx="3"/>
+    <rect x="36" y="142" width="22" height="18" rx="3"/><rect x="70" y="142" width="22" height="18" rx="3"/><rect x="104" y="142" width="22" height="18" rx="3"/>
+  </g>
+  <rect x="160" y="36" width="128" height="154" rx="8" fill="#EADFD1"/>
+  <rect x="160" y="36" width="128" height="14" rx="7" fill="#DCCFBD"/>
+  <g fill="#CFE3F5">
+    <rect x="174" y="62" width="24" height="20" rx="3"/><rect x="212" y="62" width="24" height="20" rx="3"/><rect x="250" y="62" width="24" height="20" rx="3"/>
+    <rect x="174" y="94" width="24" height="20" rx="3"/><rect x="212" y="94" width="24" height="20" rx="3"/><rect x="250" y="94" width="24" height="20" rx="3"/>
+    <rect x="174" y="126" width="24" height="20" rx="3"/><rect x="212" y="126" width="24" height="20" rx="3"/><rect x="250" y="126" width="24" height="20" rx="3"/>
+  </g>
+  <rect x="310" y="86" width="80" height="104" rx="8" fill="#F3EDE4"/>
+  <g fill="#CFE3F5">
+    <rect x="322" y="104" width="20" height="16" rx="3"/><rect x="356" y="104" width="20" height="16" rx="3"/>
+    <rect x="322" y="130" width="20" height="16" rx="3"/><rect x="356" y="130" width="20" height="16" rx="3"/>
+    <rect x="322" y="156" width="20" height="16" rx="3"/><rect x="356" y="156" width="20" height="16" rx="3"/>
+  </g>
+  <!-- trees -->
+  <rect x="148" y="150" width="10" height="46" rx="3" fill="#8B6B4A"/>
+  <circle cx="152" cy="128" r="30" fill="#2BB673"/>
+  <circle cx="134" cy="146" r="20" fill="#23A866"/>
+  <circle cx="172" cy="144" r="19" fill="#34C580"/>
+  <rect x="300" y="150" width="10" height="46" rx="3" fill="#8B6B4A"/>
+  <circle cx="305" cy="126" r="32" fill="#2BB673"/>
+  <circle cx="286" cy="146" r="20" fill="#23A866"/>
+  <circle cx="326" cy="142" r="20" fill="#34C580"/>
+  <!-- ground + spot -->
+  <rect y="186" width="400" height="114" fill="url(#ground)"/>
+  <path d="M96 300 L128 214 L136 214 L116 300 Z" fill="#FFFFFF" opacity="0.95"/>
+  <path d="M286 300 L262 214 L254 214 L270 300 Z" fill="#FFFFFF" opacity="0.95"/>
+  <path d="M128 214 L262 214 L262 222 L128 222 Z" fill="#FFFFFF" opacity="0.95"/>
+  <!-- charging post -->
+  <rect x="334" y="158" width="26" height="86" rx="7" fill="#F7F9F9"/>
+  <rect x="340" y="166" width="14" height="18" rx="3" fill="#2C3E46"/>
+  <path d="M349 192 L340 210 L347 210 L343 226 L355 204 L348 204 L352 192 Z" fill="#07C160"/>
+  <path d="M334 214 C316 222 306 226 290 230" stroke="#0B3D2E" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <!-- car -->
+  <ellipse cx="196" cy="266" rx="98" ry="10" fill="#0B3D2E" opacity="0.16"/>
+  <path d="M122 236 L128 216 Q130 208 140 206 L158 186 Q164 180 174 180 L222 180 Q232 180 238 186 L256 206 Q266 208 268 216 L274 236 Q276 246 266 248 L130 248 Q120 246 122 236 Z" fill="url(#car)"/>
+  <path d="M162 188 Q166 184 174 184 L194 184 L194 208 L150 208 Z" fill="#2C3E46"/>
+  <path d="M202 184 L220 184 Q228 184 232 188 L250 208 L202 208 Z" fill="#2C3E46"/>
+  <path d="M166 190 L180 190 L172 204 L160 204 Z" fill="#6FA8B8" opacity="0.55"/>
+  <rect x="262" y="216" width="12" height="9" rx="3" fill="#FFF6C9"/>
+  <rect x="120" y="216" width="12" height="9" rx="3" fill="#F24C4C"/>
+  <rect x="270" y="226" width="8" height="10" rx="2" fill="#2C3E46"/>
+  <circle cx="154" cy="248" r="18" fill="#2B3535"/>
+  <circle cx="154" cy="248" r="8" fill="#C8D1D1"/>
+  <circle cx="244" cy="248" r="18" fill="#2B3535"/>
+  <circle cx="244" cy="248" r="8" fill="#C8D1D1"/>
+</svg>

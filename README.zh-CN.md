@@ -99,8 +99,9 @@ hm_page_set_data( pRoot, L"{ \"parkingList\": [ ... ] }" );   // setData：页�
 hm_page_show( pRoot, L"/pages/mine/mine" );                    // 宿主的回答：把这页切到前台
 ```
 
-`demo_wcmp/` 是它的全部：约 250 行宿主代码（内有 ReadMe 逐步说明）；
-设计日志——每一条实测的小程序行为、每一个决定和门禁——在 `doc/WCMP.md`。
+`demo_wcmp/` 是它的全部：约 400 行宿主代码（内有 ReadMe 逐步说明）；
+设计日志——每一条实测的小程序行为、每一个决定和门禁——在 `doc/WCMP.md`
+（实测用微信开发者工具，取法在 `doc/WECHAT_DEVTOOLS.md`）。
 它的两个页面，由引擎从 lllclient 自己的 wxml / wxss 画出来（车位列表与「我的」页；
 底部 tab bar 是开发者写的组件）：
 
@@ -310,7 +311,7 @@ E2E 套件经 demo 内嵌 agent 服务驱动运行中的 demo——章节金图 
 | `demo/` | 集成示例（「基准台」Gallery：四章节控件标本 + 事件日志 + token 表） |
 | `demo_wcmp/` | 页面皮肤示例：一个小程序（lllclient 的车位 / 我的两页 + 两个占位页）当皮肤，约 250 行宿主代码分五步，`ReadMe.txt` 逐步说明 |
 | `HMSkinRegression/`、`HMSkinRegressionWcmp/` | 两个无头门禁（JSON 皮肤 / 页面皮肤，后者兼页面预览宿主） |
-| `tools/` | `smoke_test.py` + `e2e_test.py` GUI 套件 + `hmskin_mcp.py` agent 桥 + `gen_skin.py` 位图生成器 + `show_wcmp*.cmd` / `demo_wcmp.cmd` 启动器（`htmlskin.py` 已搁置，只为 selftest 留着） |
+| `tools/` | `smoke_test.py` + `e2e_test.py` GUI 套件 + `hmskin_mcp.py` agent 桥 + `gen_skin.py` 位图生成器 + `show_wcmp*.cmd` / `demo_wcmp.cmd` 启动器 + `cap_wcmp_readme.ps1`（重拍上面两张 demo_wcmp 截图）+ `art/`（demo_wcmp 插画的 SVG 源）（`htmlskin.py` 已搁置，只为 selftest 留着） |
 | `doc/` | `INTEGRATION.zh-CN.md` 宿主指南 + `BUILDING.zh-CN.md` 构建指南 + `Architecture.md` 引擎内部 + `WCMP.md` 页面皮肤设计日志 + `MsgOutEditor.md` 聊天列表规格（均有英文版，Architecture / WCMP / MsgOutEditor 为中文）+ `img/` 截图 |
 | `tools/golden/` | 金图回归基线（冒烟守护的渲染外观） |
 | `DESIGN.zh-CN.md` | 设计系统（色板/字阶/布局/组件规范，[英文版](DESIGN.md)） |

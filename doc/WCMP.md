@@ -77,7 +77,7 @@
 
 ### 回归 `cssspikecase`（已删除——它验证的链路现在由 ② 的页面门禁 `HMSkinRegressionWcmp` 覆盖）
 - 程序化建树：`_build_parking_page()` 的 49 个 css 节点 → 每节点一个 keelobj（CS 1 / MsgSink 10，挂 K1 下，id 从 1000 起），文字叶子挂 `hm_wmp_static`（`hm_rs_uires_text` 字体 0 / 颜色 1，GDI+）并 `Register(HM_EVENT_DRAWSELF)`；度量用 `hm_css_metrics_fake`（断言与字体无关）
-- 窗口 564×1002 px（= 376×668 逻辑，门禁 1.5x）；designWidth = 逻辑视口宽；WM_SIZE 后 `hm_keelobj_get_layout_rect` 与 csslayoutcase 同一套公式（逐边缩放，±1px）
+- 窗口 564×1002 px（= 376×668 逻辑，门禁 dpi 144）；designWidth = 逻辑视口宽；WM_SIZE 后 `hm_keelobj_get_layout_rect` 与 csslayoutcase 同一套公式（逐边缩放，±1px）
 - `hm_wmp_get_text` 按（keelobj id, wmp id）取到文字 → WMP 挂接正确；`hm_lib_warm_render` 走通 K1 → 子树 → 文字 WMP 的 DRAWSELF 链
 - 改窗口尺寸（MoveWindow 450×900）再 WM_SIZE：页面/滚动区随视口重排，rpx 几何不变（当时如此；自 ④-2a 起 rpx 跟着窗口重新换算，见 §8.3）
 
@@ -129,7 +129,7 @@
 
 **查询 API**：`hm_wcmp_query_rect(root, szClass, nIndex, RECT*)` —— 前序第 nIndex 个带该 class 的节点的 keelobj 矩形（回归与宿主定位节点用）
 
-**回归**：新工程 `HMSkinRegressionWcmp`（一次会话一进程，不能和主回归同 exe）：`hm_lib_startup` 传 parking.wxml → 窗口 562×1000（= 375×667 @1.5x）→ connect 258 → WM_SIZE → 定尺节点断言（真实字体，只断言与文字无关的矩形）→ 自己渲染到 DIB 存 `wcmp_parking.png`（供 Mac 侧直接看效果）。`--page <path>` 换页面：门禁另跑一进程加载 **`pages/btntest`**（测试页，资产里）：`<button>` 的矩形、三种外观的**像素**（渲染进 DIB 读回：正常 = 作者背景、按下 = 默认加深、禁用 = 内置灰）、真实鼠标消息驱动状态机（按下 → 抬起发一次 `HMSKIN_EVENT_BTN_CLICK`，禁用的不发）。资产：`assets/parking/` 拷贝 app.json/app.wxss、parking 三件、navigation-bar 三件，post-build 到 `$(OutDir)wcmp\`。`run_regression.cmd` 追加该工程。
+**回归**：新工程 `HMSkinRegressionWcmp`（一次会话一进程，不能和主回归同 exe）：`hm_lib_startup` 传 parking.wxml → 窗口 562×1000（dpi 144，引擎的 DPI 路径）→ connect 258 → WM_SIZE → 定尺节点断言（真实字体，只断言与文字无关的矩形）→ 自己渲染到 DIB 存 `wcmp_parking.png`（供 Mac 侧直接看效果）。`--page <path>` 换页面：门禁另跑一进程加载 **`pages/btntest`**（测试页，资产里）：`<button>` 的矩形、三种外观的**像素**（渲染进 DIB 读回：正常 = 作者背景、按下 = 默认加深、禁用 = 内置灰）、真实鼠标消息驱动状态机（按下 → 抬起发一次 `HMSKIN_EVENT_BTN_CLICK`，禁用的不发）。资产：`assets/parking/` 拷贝 app.json/app.wxss、parking 三件、navigation-bar 三件，post-build 到 `$(OutDir)wcmp\`。`run_regression.cmd` 追加该工程。
 
 **② 实现状态（2026-12-07 重构后，未提交，等用户 code review）**——按上面的 loader 链架构重写完毕，`hm_manifest_wcmp` 里不再有任何 `createObj`：
 - 新文件：`wcmp/hm_wxml.h/.cpp`、`loader/hm_manifest_wcmp.h/.cpp`、`HMSkinRegressionWcmp/`（vcxproj + `wcmp_regression_main.cpp` + `assets/wcmp/`（parking 页三件 + navigation-bar 三件 + app.json/app.wxss）+ `assets/wxml/`（lllclient 全部 28 个 wxml，冒烟用））
@@ -144,7 +144,7 @@
 - 工厂 `createObj<T>( 1 )` 传 int 字面量会推导成 `init_param_type` 重载（`new T(1)`）→ id 必须是 unsigned 变量
 - 回归工程用 GDI+ 存 PNG 要显式链 `gdiplus.lib`；`_T()` 不能嵌套拼接（每段各自 `_T("...")` 相邻即可）
 
-**怎么在桌面上看页面（2026-12-07）**：一个进程只能有一次皮肤会话，所以页面有自己的宿主——`HMSkinRegressionWcmp.exe --show [秒]`（真实窗口 562×1000 px = 375×667 @1.5x，消息循环，秒数 > 0 自动关闭）；双击 **`tools\show_wcmp.cmd`** 即可（在 VM 桌面上双击，远程会话没有 window station）。门禁里用 `--show 2` 无头跑一遍这条路径（失败退出码 +100；退出码 2 = 窗口不可见——第一版宿主忘了 `ShowWindow`，无头检查只验证到「能建、能关」，所以现在显式问 `IsWindowVisible`）。demo.exe 里「点按钮打开 parking 页」只能做成拉起这个宿主进程（要改 demo 清单 + demo.cpp），待定。`--show [秒] [页面]`：参数是数字 = 自动关闭的秒数，否则是页面（路径，或 `wcmp\pages` 下的页面名）；双击 **`tools\show_wcmp_button.cmd`** = 按钮测试页（按住蓝按钮变深、灰按钮禁用且点击无效，事件回显在控制台）。**2026-12-07 用户在 VM 桌面上亲眼确认页面已显示**（评价：「细节很多不太好，但总算出来了」）——② 的功能目标达成，进入 code review；视觉细节待用户列清单后逐项修。目前看到的是无数据态：卡片无文字/图片、不能滚动、点击无响应（③）；文字盒子偏宽（见下）。**2026-12-11 起宿主会读页面旁边的 `<页面>.sample.json`**（`wcmp\pages\parking\parking.sample.json`：标题 + 4 张卡）喂给 `hm_page_set_data`——所以双击 `show_wcmp.cmd` 看到的是有内容的列表；没有这个文件的页面只喂一个标题。
+**怎么在桌面上看页面（2026-12-07）**：一个进程只能有一次皮肤会话，所以页面有自己的宿主——`HMSkinRegressionWcmp.exe --show [秒]`（真实窗口，默认 dpi 144，启动器传 `--scale 1` 开 375×667；消息循环，秒数 > 0 自动关闭）；双击 **`tools\show_wcmp.cmd`** 即可（在 VM 桌面上双击，远程会话没有 window station）。门禁里用 `--show 2` 无头跑一遍这条路径（失败退出码 +100；退出码 2 = 窗口不可见——第一版宿主忘了 `ShowWindow`，无头检查只验证到「能建、能关」，所以现在显式问 `IsWindowVisible`）。demo.exe 里「点按钮打开 parking 页」只能做成拉起这个宿主进程（要改 demo 清单 + demo.cpp），待定。`--show [秒] [页面]`：参数是数字 = 自动关闭的秒数，否则是页面（路径，或 `wcmp\pages` 下的页面名）；双击 **`tools\show_wcmp_button.cmd`** = 按钮测试页（按住蓝按钮变深、灰按钮禁用且点击无效，事件回显在控制台）。**2026-12-07 用户在 VM 桌面上亲眼确认页面已显示**（评价：「细节很多不太好，但总算出来了」）——② 的功能目标达成，进入 code review；视觉细节待用户列清单后逐项修。目前看到的是无数据态：卡片无文字/图片、不能滚动、点击无响应（③）；文字盒子偏宽（见下）。**2026-12-11 起宿主会读页面旁边的 `<页面>.sample.json`**（`wcmp\pages\parking\parking.sample.json`：标题 + 4 张卡）喂给 `hm_page_set_data`——所以双击 `show_wcmp.cmd` 看到的是有内容的列表；没有这个文件的页面只喂一个标题。
 
 **未定项**：designWidth 常量 375（已定：④-2a 起是文档的视口，见 §8.3）；button/input 降级为 static。
 
@@ -462,7 +462,7 @@ struct hm_page_event { const TCHAR* m_szType /*tap/input/confirm/scrolltolower*/
 - **窗口说话**：`hm_wcmp_sync_viewport( uiroot )`（runtime 的自由函数）读页面窗口的客户区 ÷ `hm_layout_scale()`（最小化、没有 HWND、宽高为 0 都不算数）；`hm_wcmp_render()` 开头先调它——不管谁要的重渲染，都按当前窗口排。
 - **触发**：`hm_wmp_page` 绑 `WM_SIZE` 和 `WM_WINDOWPOSCHANGED`（和 layouttrigger 同一对），视口变了才 `requestRender()`。**照旧只从投递的消息重渲染**：WM_SIZE 不是顶层消息（嵌在 SetWindowPos / ShowWindow 里），而重渲染会销毁 keelobj 和 WMP。`requestRender()` 记下投给哪个窗口，窗口换了就不再算「挂着一个」（投出去的消息随旧窗口消失时不会卡死）。不加节流：一次 WM_SIZE 最多一次渲染。
 - **字体不再无限涨**：宽度一变 rpx 字号就变；原始字体的 id 是 `face|设备px|粗细` 的散列，以前从不释放。现在 `_CreateFont` 登记页面建的每一个，`hm_wcmp_render()` 末尾（loader 链已经原地换过文字层之后）把没人用的 `destroyObj`。DirectWrite 的 TextFormat 缓存到 64 个整个清掉（下次量宽时重建）。
-- **预览宿主**：窗口按设备的窗口尺寸 × 缩放开（ios 390×844 → 585×1266 px，超出工作区夹到工作区）；`ShowWindow` 和 `UpdateWindow` 之间先泵一次消息（强制的同步绘制之前让投递的渲染跑掉）。
+- **预览宿主**：窗口按设备的窗口尺寸 × 缩放开（缩放 = 布局比例，默认 dpi 144；超出工作区夹到工作区）；`ShowWindow` 和 `UpdateWindow` 之间先泵一次消息（强制的同步绘制之前让投递的渲染跑掉）。
 
 **门禁**：`unitcase`（纯计算：rpx / vw / vh 跟着给的视口）、`docviewport`（设备档案定首帧视口；窗口说过话之后 setDevice 不再改它）、`pageviewport`（WM_SIZE 之后先不泵：只重排、rpx 盒子还是旧的；泵之后筛选条、筛选项、搜索框按新宽度，导航栏仍是 44px，页面根 = 客户区（奇数尺寸再钉一次），字体数增加；窗口说过话之后 set_device 只动导航栏；拉回原尺寸后页面复原、字体数回到基线）。`--device-first ios|android`：首帧按设备窗口排，connect 之后全部断言照旧按 W 的公式跑。主回归 108 不变；Debug 门禁变体七条路径（运行期销毁字体）。门禁数字见分步表。
 
@@ -687,7 +687,7 @@ struct hm_page_event { const TCHAR* m_szType /*tap/input/confirm/scrolltolower*/
 
 **第二轮验收（btntest 的「OK」悬停 / 按下「没反应」）**：这是钉着的微信行为——作者写了底色和文字色的按钮，默认按下态让位（§9.1），`hover-class="btn-hover"` 指向一个没人写的类；是启动器的提示写错了（说它会变灰）。提示改正，并给页面加了一颗真有 hover-class 规则的试样 `.hbtn`（`hover-class="hbtn-hover"`，`#00aa00` → 按下 / 悬停 `#008800`，`margin: 0`，184 宽在 left 160）；门禁：空闲绿 → 悬停深绿 → 按下深绿 → 移到 PLAIN 回绿。**顺带发现并修的**：这颗试样落在了 (180, 630) 而不是 (160, 610)——`position: absolute` 的 `left / top` 一直是从父元素的**内容盒**量的，css 的包含块是**内边距盒**：现在 `left / top` 从内边距边起、`right / bottom` 锚到远端的内边距边、百分比按内边距盒的尺寸（`_Layout` 的 absolute 分支把内边距盒交给 `_LayoutPositioned`，再把矩形折回内容原点；没写锚点的保持静态位置）。以前接的页没踩到（absolute 都在不带内边距的容器里）；`gapcase` 钉住（300 宽 + 内边距 20 的相对容器：`left: 10` → 内容原点 −10，`width: 50%` → 170，`right: 10` → 210）。
 
-**预览窗口的大小（用户验收时提出「太大了」）**：`show_wcmp.cmd` 系列（预览宿主 `--show`）加 `--scale <n>`（布局比例：1 = 375×667 的窗口），启动器默认 `--scale 1`（之前是 1.5 的手机像素比，562×1000），要旧尺寸传 `--scale 1.5`。三个启动器开头各写了几行「看什么」。
+**预览窗口的大小（用户验收时提出「太大了」）**：`show_wcmp.cmd` 系列（预览宿主 `--show`）加 `--scale <n>`（布局比例：1 = 375×667 的窗口），启动器一律传 `--scale 1`。三个启动器开头各写了几行「看什么」。
 
 **没做 / 延后**：letter-spacing（⑦）、text-decoration、`+` / `~` 兄弟选择器、id 选择器、`:nth-of-type` 族、grid；块级容器的**相邻外边距不折叠**（引擎的块级 = 列 flex，一直如此：`view` 上下各写 `margin: 16px` 时微信里两项之间是 16、引擎是 32；已接的页没踩到，记延后清单）；百分比 gap 对「拉伸得到的」高度算 0；`inline-block` 只做「内容宽、不拉伸」，不排进行盒（一行里几个 inline-block 在引擎里是竖着堆的块级项）。
 
@@ -743,7 +743,7 @@ struct hm_page_event { const TCHAR* m_szType /*tap/input/confirm/scrolltolower*/
 
 **验收修的（用户 2026-12-27 桌面验收三条）**：
 - **圆角边缘的锯齿**（获取验证码的绿圈、登录钮的圆角）：keelobj 的圆角裁剪区域（`overflow: hidden` + `border-radius`——`<button>` 内置 overflow hidden）一直套在画自己表面**之前**，GDI 区域不抗锯齿，把 GDI+ 填充 / 描边的抗锯齿边切掉了（比例 1.5 下不明显，启动器的 1 下一眼看出）；`hm_keel_obj::doDrawAll` 改成画完自己的表面再套圆角区域——矩形裁剪不变、子元素照旧被圆角裁、JSON 皮肤不变。无头探针：门禁新加 `--dpi <n>`（`--page <页> --dpi 96` 按桌面比例渲染出 PNG 看边缘）。
-- **demo_wcmp 窗口太大**（562×1000 = dpi 144）：命令行给比例、默认 1（375×667，和启动器一样）；字体和盒子都是逻辑 px 自动跟随；`demo_wcmp.cmd 1.5` 是旧尺寸。
+- **demo_wcmp 窗口太大**：命令行给比例、默认 1（375×667，和启动器一样）；字体和盒子都是逻辑 px 自动跟随。
 - **about 弹窗的 × 不在圆圈正中**：`.qrcode-close` 是带文字的 `display: flex; align-items: center; justify-content: center` 盒子——css 里盒子的 own text 是它自己的匿名 flex 项，被这两个属性居中；引擎以前一律从内容盒左上起笔（只有 `<input>` 垂直居中、`text-align` 管水平）。文字层：`justify-content: center / flex-end` 当 `text-align`，`align-items: center` 当 `<input>` 的垂直居中。门禁：about 弹窗态多一张 PNG + × 墨迹盒的中心偏移 ≤ 2px。
 - **index 的协议勾选框点了没反应**：框是两个普通 view（勾是 `wx:if` 的文字），引擎只报页面事件 `toggleAgreement`，翻 `agreedToTerms` 是页面脚本 / 宿主的事——预览宿主和 demo 以前没演这一步。现在两个宿主都照页面脚本的样子答：`toggleAgreement` 翻布尔、`showQrcode / hideQrcode`、`onDeleteAccount / onCancelDelete`、`onPhoneTap / onClosePhoneModal`、`onWechatLogin / onSkipPhoneVerify / onConfirmPhoneVerify` 开关对应的标志（setData），启动器的提示改成「点哪里会怎样」。门禁：index 的勾选框点击报 `toggleAgreement`。
 - **勾不在正方形正中**（偏左上 2~3px）：两件事叠在一起。① 回退字体的顺序：`✓` 这类「文本默认」的符号以前先问 Segoe UI Emoji（它的 ✓ 墨迹偏在步进左边、方步进 12），浏览器（DirectWrite 系统回退）先问 Segoe UI Symbol——现在按 Unicode 的 Emoji_Presentation 定先后：默认 emoji 的码点（BMP 里的 ⏰⏳❗✅❌❤✨… 一张小表 + 整个 emoji 平面）先问 Emoji，其它符号先问 Symbol。② **带回退截的文字，布局用截的宽度**：整段用主字体量时 DirectWrite 自己挑的回退字体不一定和截写的那一个一样（✓ 整段量 12、截 9），盒子比画出来的宽、字就偏左——`_MeasureText` 有截时取 `m_dTextW`（单行装得下时）。开发者工具里量过：微信（苹方）的 ✓ 墨迹居中、盒 9×17。门禁：勾的墨迹中心偏移 ≤ 2px。

@@ -300,6 +300,32 @@ static bool _drawRunPic( HDC hDC, const RECT& rcCanvas, const hm_uires_text_data
 	return true;
 }
 
+// Text is drawn in grayscale antialiasing ( grid-fitted ): ClearType's colour fringes turn into
+// jaggies wherever the pixels are shown scaled - a Retina screen showing a 1x screenshot, a VM
+// window, a README picture on a hidpi display - and a 15px CJK glyph is mostly fringe. Measured on
+// the VM ( 2026-12-28 ): GDI+ system default = ClearTypeGridFit = GDI DrawText CLEARTYPE at 15 /
+// 16px, so this is the one lever. HMSKIN_TEXT_HINT=cleartype ( or =system ) asks for the fringes back,
+// =aa is grayscale without grid fitting ( the unhinted outlines a browser on macOS draws )
+static Gdiplus::TextRenderingHint _TextHint() {
+	static Gdiplus::TextRenderingHint eHint = Gdiplus::TextRenderingHintAntiAliasGridFit;
+	static bool bRead = false;
+	if ( !bRead ) {
+		bRead = true;
+		TCHAR szVal[ 16 ] = { 0 };
+		if ( ::GetEnvironmentVariable( _T( "HMSKIN_TEXT_HINT" ), szVal, 16 ) > 0 ) {
+			if ( !_tcsicmp( szVal, _T( "aa" ) ) )
+				eHint = Gdiplus::TextRenderingHintAntiAlias;
+			else if ( !_tcsicmp( szVal, _T( "cleartype" ) ) )
+				eHint = Gdiplus::TextRenderingHintClearTypeGridFit;
+			else if ( !_tcsicmp( szVal, _T( "system" ) ) )
+				eHint = Gdiplus::TextRenderingHintSystemDefault;
+			else if ( !_tcsicmp( szVal, _T( "gray" ) ) )
+				eHint = Gdiplus::TextRenderingHintAntiAliasGridFit;
+		}
+	}
+	return eHint;
+}
+
 bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_data* pText, hm_rs_rawres_font* pRawResFont, hm_rs_rawres_color* pRawResColor, bool bMultiLine ) {
 	if ( !pText || !pRawResFont || !pRawResColor ) return false;
 	// css text-overflow: ellipsis - the text is wider than its box: the longest
@@ -366,6 +392,7 @@ bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_
 	TCHAR* pTextData = NULL;
 	int sizeTextData = 0;
 	Gdiplus::Graphics graph( hDC );
+	graph.SetTextRenderingHint( _TextHint() );
 	Gdiplus::RectF rcDraw( (Gdiplus::REAL)rcCanvas.left, (Gdiplus::REAL)rcCanvas.top, (Gdiplus::REAL)(rcCanvas.right - rcCanvas.left), (Gdiplus::REAL)(rcCanvas.bottom - rcCanvas.top) );
 	
 	const TCHAR* szDraw = bEllipsized ? strEllipsis.c_str() : pText->m_tstrData.c_str();

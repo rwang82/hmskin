@@ -1057,7 +1057,7 @@ int wmain( int argc, wchar_t** argv ) {
 		int nSeconds = 0;
 		const wchar_t* szDevice = NULL;
 		const TCHAR* szSample = NULL;
-		int nDpi = 144;   // 1.5: the phone's pixel ratio ( the gate's layout scale )
+		int nDpi = 144;   // the gate's layout scale ( the launchers pass --scale 1 )
 		static wchar_t s_szPage[ 320 ];
 		for ( int a = 2; a < argc; ++a ) {
 			if ( wcscmp( argv[ a ], L"--device" ) == 0 && a + 1 < argc ) {
@@ -5773,6 +5773,29 @@ int wmain( int argc, wchar_t** argv ) {
 		_click_pt( hWnd, _center( rcItem0 ) );   // back to the first item: parking, its empty state as left
 		const bool bBack = hm_wcmp_query_rect( pRoot, _T( "empty-state" ), 0, &rcEmpty ) != NULL;
 		CHECK( bMarket && bBack, "programcase hm_page_show from inside a page event's handler ( the demo answers switchTab right there ): the market page is built during the dispatch and shown at once - its search box, cards from the host's data, its own bar - and the way back works" );
+		// the search box focused, then the bar's tap ( the demo on 2026-12-28: the host's editor
+		// stayed over mine's user card ): the tap posts switchTab and then the blur, the host
+		// switches the page inside the first - the blur still reaches it before the page goes
+		// behind, nothing of the page stays focused, and back on the page the box is not focused
+		// either ( WeChat: the keyboard went with the tab; a tap brings it back )
+		RECT rcInputP, rcItem4, rcUserP;
+		const size_t nFocusP = listener.m_aryInputFocus.size();
+		const bool bInputP = hm_wcmp_query_rect( pRoot, _T( "search-input" ), 0, &rcInputP ) && hm_wcmp_query_rect( pRoot, _T( "tab-bar-item" ), 4, &rcItem4 );
+		_click_pt( hWnd, _center( rcInputP ) );
+		const bool bFocused = bInputP && listener.m_aryInputFocus.size() == nFocusP + 1 && listener.m_aryInputFocus.back() == L"focus";
+		_click_pt( hWnd, _center( rcItem4 ) );   // the bar's fifth item: mine, shown from inside switchTab
+		hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 4 }" );
+		_pump( hWnd );
+		const bool bBlurred = bFocused && listener.m_aryInputFocus.size() == nFocusP + 2 && listener.m_aryInputFocus.back() == L"blur";
+		const bool bMineFront = hm_wcmp_query_rect( pRoot, _T( "user-card" ), 0, &rcUserP ) != NULL;
+		const bool bNoTyping = hm_page_input_text( pRoot, L"z" ) == false;
+		_click_pt( hWnd, _center( rcItem0 ) );   // back to parking
+		hm_page_set_tab_bar_data( pRoot, L"{ \"selected\": 0 }" );
+		_pump( hWnd );
+		const bool bNotRefocused = listener.m_aryInputFocus.size() == nFocusP + 2 && hm_page_input_text( pRoot, L"z" ) == false
+			&& hm_wcmp_query_rect( pRoot, _T( "search-input" ), 0, &rcInputP ) != NULL;
+		CHECK( bBlurred && bMineFront && bNoTyping && bNotRefocused,
+		       "programcase the bar's tap with the search box focused: the blur the tap posted reaches the host although the handler switched the page first; no input stays focused, and back on the page the box is not focused either" );
 		// mine's menu names the page in its dataset ( item.path ): the host shows it the
 		// same way; the bar's back brings mine back ( roadmap step 5 )
 		hm_page_show( pRoot, L"/pages/mine/mine" );

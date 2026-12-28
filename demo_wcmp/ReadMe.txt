@@ -17,8 +17,9 @@ assets\wcmp 是小程序本身（和开发者工具里的工程一模一样，�
   pages\complete-profile, index   登录流程里的两页——登记在 app.json 里，但 demo 的宿主没有走进去
                               的那条路（登录 / 资料不全），看它们用 tools\show_wcmp_index.cmd 等
   pages\community               占位页（「待开发…」，路线图 ⑨ 接真页面时替换文件即可）
-  image\                        图片：车位卡片的三张车位照片和一个头像是画出来的示意（tools\render_demo_photos.swift
-                                 重新生成；真实接入时来自后端），default_parking / default_avatar / logo 是 lllclient 自己的
+  image\                        图片：车位卡片的三张车位插画 parking_1~3.png 和头像 avatar.png 是手绘的扁平 SVG
+                                 （源文件在 tools\art\，同目录 render.sh 重渲；真实接入时 images[0] / 头像来自后端），
+                                 default_parking / default_avatar / logo 是 lllclient 自己的
 引擎直接读 wxml / wxss，不生成任何中间代码。
 
 运行：直接双击 demo_wcmp\ARM64\Release\demo_wcmp.exe（build.cmd Release ARM64 之后）或
@@ -30,7 +31,7 @@ tools\demo_wcmp.cmd 只是一个双击启动器（优先 Release、没有就用 
 ------------------------
 1. 启动：hm_lib_startup( &param, L"wcmp\\app.json", &pRoot )
    清单是程序的 app.json；入口页 = pages[0]（小程序规则），在这里建好。
-   dpi = 96 × 比例（命令行第一个参数，默认 1.5 = 手机像素比 → 562×1000 的窗口；传 1 → 375×667）：
+   dpi = 96 × 比例（命令行第一个参数，默认 1 → 375×667 的窗口；传 2 是 dpi 192 的高分屏档）：
    页面里所有长度是逻辑 px，引擎按比例放大，字体和盒子一起跟着走。
 2. 开窗：CreateWindow（375×667 逻辑 × 比例）→ hm_wndpropid_connect( pRoot, hWnd, 258 )
    → hm_lib_warm_render → ShowWindow。258 是启动参数里指定的「页面窗口」id。

@@ -5,10 +5,10 @@
   "isRefreshing": false,
   "parkingList": [
     { "id": "p1", "type": 1, "status": 1, "price": 350, "floor": 2, "parking_no": "A-088", "community_name": "阳光花园小区第三期东区地下停车场",
-      "images": [ "/image/photo_parking_1.png" ] },
+      "images": [ "/image/parking_1.png" ] },
     { "id": "p2", "type": 2, "status": 4, "price": 12.5, "floor": null, "parking_no": "B-12", "community_name": "翡翠湾",
-      "images": [ "/image/photo_parking_2.png" ] },
+      "images": [ "/image/parking_2.png" ] },
     { "id": "p3", "type": 1, "status": 0, "price": 300, "floor": 3, "parking_no": "C-001", "community_name": "万科城",
-      "images": [ "/image/photo_parking_3.png" ] }
+      "images": [ "/image/parking_3.png" ] }
   ]
 }

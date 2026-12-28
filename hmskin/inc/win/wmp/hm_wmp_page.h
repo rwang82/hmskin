@@ -39,8 +39,9 @@ public:
 	// merge into it ); without a window the render runs at once
 	void requestRender();
 	// the page goes behind another one ( hm_page_show ): its fling, press,
-	// drag and focus end here - the blur reaches the host at once, for a
-	// posted event would land on an invisible page and be lost
+	// drag and focus end here; what it posted and nobody fetched yet ( the
+	// blur included ) is delivered with the window's next dispatch by the
+	// page in front ( _OnPageEvent )
 	void deactivate();
 	// a render of this page ran without the posted message ( hm_page_show ):
 	// a request still pending is answered
@@ -60,6 +61,8 @@ private:
 	void _OnTimer( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
 	void _OnCaptureChanged( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
 	void _OnPageEvent( hm_keel_obj* pKeelObj, CWPSTRUCT* pWP, msg_sink_i::WNDPROCPARAM* pParamWndProc );
+	// the page controller whose post holds a dispatched event: this one, or a page behind's
+	hm_wmp_page* _OwnerOf( void* pEvent );
 	void _FireTap( hm_css_node* pTarget, const POINT& pt );
 	void _FireSelf( hm_css_node* pNode, const TCHAR* szEvent, const TCHAR* szDetail );
 	bool _Dispatch( hm_css_node* pNode, const TCHAR* szEvent, const TCHAR* szDetail, bool bCapture, bool& bMutFired );
@@ -96,7 +99,6 @@ private:
 	unsigned int m_uPageIndex;               // the page's slot of the number space
 	bool m_bRenderPending;
 	HWND m_hWndRenderPending;    // the window the pending render was posted to
-	bool m_bSyncDeliver;         // _Deliver hands the event to the host now ( deactivate's blur )
 };
 
 #endif //__HM_WMP_PAGE_H__

@@ -343,15 +343,15 @@ static LRESULT CALLBACK _wndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 
 int APIENTRY _tWinMain( HINSTANCE hInstance, HINSTANCE, LPTSTR lpCmdLine, int nCmdShow ) {
 	::SetProcessDPIAware();
-	// the command line is the layout scale. none = 1.5, the phone's pixel ratio: a 562 x 1000 window,
-	// the size the README screenshots show - a 375 x 667 window ( scale 1 ) is a bit small on a
-	// desktop; pass 1 for it, the tools\show_wcmp*.cmd launchers open that size. every length of
-	// the page is a logical px, the engine scales it, so fonts and boxes follow
-	double dblCmdScale = 1.5;
+	// the command line is the layout scale ( the engine's dpi = 96 x it ). none = 1: a 375 x 667
+	// window, the size the tools\show_wcmp*.cmd launchers open too; 2 is the dpi 192 of a
+	// high-density screen. every length of the page is a logical px, the engine scales it,
+	// so fonts and boxes follow
+	double dblCmdScale = 1.0;
 	if ( lpCmdLine && _stscanf_s( lpCmdLine, _T( "%lf" ), &dblCmdScale ) != 1 )
-		dblCmdScale = 1.5;
+		dblCmdScale = 1.0;
 	if ( dblCmdScale < 0.5 || dblCmdScale > 3.0 )
-		dblCmdScale = 1.5;
+		dblCmdScale = 1.0;
 	const int nDpi = (int)( 96.0 * dblCmdScale + 0.5 );
 	static page_host host;   // outlives the session: the events reach it until the shutdown
 

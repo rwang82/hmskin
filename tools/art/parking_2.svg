@@ -1,0 +1,48 @@
+<!-- parking_2 - an underground garage: ceiling lights, hazard-striped pillars, the P panel ( flat, the brand green #07C160 sampled from the page ); rendered by render.sh -->
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DCE3E8"/><stop offset="1" stop-color="#C8D2D9"/></linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#BFC9D0"/><stop offset="1" stop-color="#AAB5BD"/></linearGradient>
+    <linearGradient id="car" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A73"/><stop offset="1" stop-color="#EF5E48"/></linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF7D6" stop-opacity="0.9"/><stop offset="1" stop-color="#FFF7D6" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#wall)"/>
+  <rect width="400" height="58" fill="#8F9BA3"/>
+  <rect x="60" y="26" width="110" height="10" rx="5" fill="#FFF7D6"/>
+  <rect x="240" y="26" width="110" height="10" rx="5" fill="#FFF7D6"/>
+  <rect x="60" y="36" width="110" height="70" fill="url(#glow)" opacity="0.5"/>
+  <rect x="240" y="36" width="110" height="70" fill="url(#glow)" opacity="0.5"/>
+  <!-- back wall panel + P -->
+  <rect x="150" y="80" width="120" height="92" rx="12" fill="#E9EEF2"/>
+  <rect x="184" y="90" width="52" height="52" rx="10" fill="#2F80ED"/>
+  <text x="210" y="132" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="42" fill="#FFFFFF">P</text>
+  <rect x="166" y="152" width="88" height="8" rx="4" fill="#B4C0C8"/>
+  <!-- pillars with hazard stripes -->
+  <rect x="18" y="58" width="46" height="242" rx="6" fill="#E4EAEE"/>
+  <g clip-path="none">
+    <path d="M18 232 L64 214 L64 230 L18 248 Z" fill="#F5C542"/>
+    <path d="M18 250 L64 232 L64 246 L18 264 Z" fill="#2F3B3B"/>
+    <path d="M18 266 L64 248 L64 262 L18 280 Z" fill="#F5C542"/>
+  </g>
+  <rect x="336" y="58" width="46" height="242" rx="6" fill="#E4EAEE"/>
+  <path d="M336 232 L382 214 L382 230 L336 248 Z" fill="#F5C542"/>
+  <path d="M336 250 L382 232 L382 246 L336 264 Z" fill="#2F3B3B"/>
+  <path d="M336 266 L382 248 L382 262 L336 280 Z" fill="#F5C542"/>
+  <!-- floor -->
+  <rect y="208" width="400" height="92" fill="url(#floor)"/>
+  <path d="M96 300 L130 216 L138 216 L118 300 Z" fill="#FFFFFF" opacity="0.9"/>
+  <path d="M312 300 L286 216 L278 216 L296 300 Z" fill="#FFFFFF" opacity="0.9"/>
+  <path d="M130 216 L286 216 L286 224 L130 224 Z" fill="#FFFFFF" opacity="0.9"/>
+  <ellipse cx="200" cy="272" rx="150" ry="10" fill="#FFFFFF" opacity="0.25"/>
+  <!-- car -->
+  <ellipse cx="204" cy="266" rx="96" ry="9" fill="#1E2A30" opacity="0.28"/>
+  <path d="M134 236 L140 216 Q142 208 152 206 L170 186 Q176 180 186 180 L234 180 Q244 180 250 186 L268 206 Q278 208 280 216 L286 236 Q288 246 278 248 L142 248 Q132 246 134 236 Z" fill="url(#car)"/>
+  <path d="M174 188 Q178 184 186 184 L206 184 L206 208 L162 208 Z" fill="#2C3E46"/>
+  <path d="M214 184 L232 184 Q240 184 244 188 L262 208 L214 208 Z" fill="#2C3E46"/>
+  <rect x="274" y="216" width="12" height="9" rx="3" fill="#FFF6C9"/>
+  <rect x="132" y="216" width="12" height="9" rx="3" fill="#C43C3C"/>
+  <circle cx="166" cy="248" r="18" fill="#2B3535"/>
+  <circle cx="166" cy="248" r="8" fill="#C8D1D1"/>
+  <circle cx="256" cy="248" r="18" fill="#2B3535"/>
+  <circle cx="256" cy="248" r="8" fill="#C8D1D1"/>
+</svg>

@@ -5,10 +5,10 @@
   "isRefreshing": false,
   "marketList": [
     { "id": "y1", "title": "闲置平板电脑，屏幕无划痕，电池健康度 92%", "price": 999, "price_unit": "元", "status": 1,
-      "images": [ "/image/photo_parking_2.png" ], "block": "阳光花园", "building": "3", "room": "1203",
+      "images": [ "/image/parking_2.png" ], "block": "阳光花园", "building": "3", "room": "1203",
       "publish_time": "2025-12-20 10:30:00", "view_count": 42, "publisher_nick": "浮生若梦", "publisher_avatar": "/image/avatar.png" },
     { "id": "y2", "title": "旧沙发", "price": 0, "price_unit": "面议", "status": 4,
-      "images": [ "/image/photo_parking_1.png" ], "block": "", "building": "", "room": "",
+      "images": [ "/image/parking_1.png" ], "block": "", "building": "", "room": "",
       "publish_time": "2025-11-02 08:00:00", "view_count": 3, "publisher_nick": "我", "publisher_avatar": "" }
   ]
 }
