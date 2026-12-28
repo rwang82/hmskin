@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Toolset policy, kept in one place: no project names a PlatformToolset of its own.
+
+  v143 is the default because that is what most C++ developers have installed
+  ( Visual Studio 2022 ). Visual Studio 2026 installs it on demand as the optional
+  component "MSVC v143 - VS 2022 C++ x64/x86 build tools". A machine with only the
+  toolset it shipped with sets HMSKIN_TOOLSET=v145 first, and a command-line
+  /p:PlatformToolset=... wins over both.
+-->
+<Project>
+  <PropertyGroup>
+    <PlatformToolset Condition="'$(PlatformToolset)'=='' and '$(HMSKIN_TOOLSET)'!=''">$(HMSKIN_TOOLSET)</PlatformToolset>
+    <PlatformToolset Condition="'$(PlatformToolset)'==''">v143</PlatformToolset>
+  </PropertyGroup>
+</Project>

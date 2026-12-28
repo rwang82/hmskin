@@ -281,8 +281,9 @@ build.cmd all                ← 全 6 配置
 
 ### 前置
 
-- Visual Studio 2026，工作负载 "Desktop development with C++"
-- 组件 **"C++ ATL for v145 build tools"**（代码使用 `AtlConv.h`）
+- Visual Studio 2022 或 2026，工作负载 "Desktop development with C++"
+- 组件 **"C++ ATL for v143 build tools"**（代码使用 `AtlConv.h`；只有 VS 2026 的机器上读作 "v145"，
+  构建需先 `set HMSKIN_TOOLSET=v145`——见 `doc/BUILDING.zh-CN.md`）
 - Windows 10/11 SDK
 
 ### 冒烟测试
@@ -320,7 +321,7 @@ E2E 套件经 demo 内嵌 agent 服务驱动运行中的 demo——章节金图 
 
 - **语言**：C++ (Win32 API + GDI/GDI+)，无 MFC 依赖
 - **平台**：Win32 / x64 / **ARM64**（Windows 10/11 SDK）
-- **工具集**：Visual Studio 2026 (v145)
+- **工具集**：v143（Visual Studio 2022）；VS 2026 加 `HMSKIN_TOOLSET=v145` 也能编
 - **依赖**：gdiplus + jsoncpp 1.9.6（源码已内置 `hmskin/dependence/json/`）
 
 ## 注意事项

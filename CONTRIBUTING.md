@@ -8,8 +8,10 @@ and the docs still tell the truth.**
 
 ## Prerequisites
 
-- Visual Studio 2026 with the **"Desktop development with C++"** workload
-- The **"C++ ATL for v145 build tools"** component ( the code uses `AtlConv.h` )
+- Visual Studio 2022 or 2026 with the **"Desktop development with C++"** workload
+- The **"C++ ATL for v143 build tools"** component ( the code uses `AtlConv.h`;
+  named "v145" on a VS 2026-only machine, where the build needs
+  `set HMSKIN_TOOLSET=v145` first — see `doc/BUILDING.md` )
 - Windows 10/11 SDK
 - Python 3 with **Pillow** for the GUI suites ( `pip install pillow` ); the
   headless regression gate needs no Python packages

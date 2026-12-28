@@ -310,8 +310,10 @@ Open `hmskin.sln`; the configuration matrix is
 
 ### Prerequisites
 
-- Visual Studio 2026, workload "Desktop development with C++"
-- Component **"C++ ATL for v145 build tools"** (the code uses `AtlConv.h`)
+- Visual Studio 2022 or 2026, workload "Desktop development with C++"
+- Component **"C++ ATL for v143 build tools"** (the code uses `AtlConv.h`;
+  on a VS 2026-only machine it reads "v145" and the build needs
+  `set HMSKIN_TOOLSET=v145` — see `doc/BUILDING.md`)
 - Windows 10/11 SDK
 
 ### Smoke Tests
@@ -352,7 +354,7 @@ button/toggle/radio/menu interactions asserted by event log and pixel diff.
 
 - **Language**: C++ (Win32 API + GDI/GDI+), no MFC
 - **Platforms**: Win32 / x64 / **ARM64** (Windows 10/11 SDK)
-- **Toolset**: Visual Studio 2026 (v145)
+- **Toolset**: v143 (Visual Studio 2022); VS 2026 builds too with `HMSKIN_TOOLSET=v145`
 - **Dependencies**: gdiplus + jsoncpp 1.9.6 (source vendored in `hmskin/dependence/json/`) + nanosvg (`hmskin/dependence/nanosvg/`: the inline SVG icons of mini-program page skins)
 
 ## Notes

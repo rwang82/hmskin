@@ -41,6 +41,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # what does this image carry? the default build below needs v143
+      - name: Toolset on this image
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          "VS: $vs"
+          Get-ChildItem "$vs\VC\Tools\MSVC" -Name
+
       - name: Build
         shell: cmd
         run: build.cmd Release ${{ matrix.platform }}
@@ -66,3 +74,25 @@ jobs:
             demo/x64/Release/demo.hm.manifest
             demo/x64/Release/image/
           if-no-files-found: error
+
+  # the older toolset is the default for most of the audience ( VS 2022 );
+  # pin it here so a green run proves that path, whatever the image installed
+  build-v143:
+    name: Build x64 Release ( v143 pinned )
+    runs-on: windows-latest
+    env:
+      HMSKIN_TOOLSET: v143
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        shell: cmd
+        run: build.cmd Release x64
+
+      - name: Build log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-log-v143
+          path: build.log
+          if-no-files-found: ignore

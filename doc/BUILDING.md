@@ -6,13 +6,26 @@
 
 Confirm in the VS Installer:
 - the **Desktop development with C++** workload
-- **C++ ATL for v145 build tools** ( 6 files include AtlConv.h; missing it
-  breaks the build )
+- **C++ ATL for v143 build tools** ( 6 files include AtlConv.h; missing it
+  breaks the build; the component is named after the toolset, so it reads
+  "v145" on a VS 2026-only machine )
 - the latest Win10/11 SDK
+
+Visual Studio **2022 or 2026** both build the tree. `Directory.Build.props`
+names the toolset for all five projects ( none names one itself ): **v143**,
+because that is what most C++ developers have installed. VS 2026 offers it as
+the optional component "MSVC v143 - VS 2022 C++ x64/x86 build tools"; a
+machine with only the toolset it shipped with builds anyway:
+
+```
+set HMSKIN_TOOLSET=v145
+```
+
+( `/p:PlatformToolset=v145` on an msbuild command line does the same. )
 
 ## Command-line build ( recommended for CI / remote collaboration )
 
-Open a **Developer Command Prompt for VS 2026**, cd to the repo root:
+Open a **Developer Command Prompt for VS**, cd to the repo root:
 
 ```
 build.cmd                rem Debug ARM64 ( daily default )
@@ -54,6 +67,7 @@ files the demos and the gates link and copy; nothing else is published. Running 
 | Symptom | Cause |
 |---|---|
 | AtlConv.h not found | missing the ATL component ( see prerequisites ) |
+| build tools for v143 cannot be found | the machine has only the newer toolset: install the v143 component, or set `HMSKIN_TOOLSET=v145` |
 | .pch not found | the PCH conditions must be written per-platform on the stdafx.cpp entry ( historical pitfall ); Rebuild once |
 | ARM64 platform missing | an old sln; make sure you pulled the latest master |
 

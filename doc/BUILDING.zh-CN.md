@@ -6,12 +6,23 @@
 
 VS Installer 确认已装：
 - **Desktop development with C++** 工作负载
-- **C++ ATL for v145 build tools**（6 个文件 include AtlConv.h，缺了编译失败）
+- **C++ ATL for v143 build tools**（6 个文件 include AtlConv.h，缺了编译失败；组件名跟着工具集走，
+   只有 VS 2026 的机器上读作 "v145"）
 - 最新 Win10/11 SDK
+
+**VS 2022 和 2026 都能编**：`Directory.Build.props` 统一给五个工程定工具集（各工程不自带）——
+**v143**，因为多数 C++ 开发者装的是 VS 2022。VS 2026 把它当可选组件
+"MSVC v143 - VS 2022 C++ x64/x86 build tools" 提供；只有新工具集的机器也能编，先：
+
+```
+set HMSKIN_TOOLSET=v145
+```
+
+（msbuild 命令行上 `/p:PlatformToolset=v145` 同效。）
 
 ## 命令行构建（推荐给 CI / 远程协作）
 
-打开 **Developer Command Prompt for VS 2026**，cd 到仓库根：
+打开 **Developer Command Prompt for VS**，cd 到仓库根：
 
 ```
 build.cmd                rem Debug ARM64（日常默认）
@@ -49,6 +60,7 @@ HMSkinRegressionWcmp\{Platform}\{Configuration}\  HMSkinRegressionWcmp.exe + wcm
 | 症状 | 原因 |
 |---|---|
 | AtlConv.h 找不到 | 缺 ATL 组件（见前置） |
+| build tools for v143 cannot be found | 机器上只有更新的工具集：装 v143 组件，或 `set HMSKIN_TOOLSET=v145` |
 | .pch 找不到 | PCH 条件需逐平台写在 stdafx.cpp 条目（历史踩坑），Rebuild 一次 |
 | ARM64 平台不存在 | 旧 sln；确认拉了最新 master |
 

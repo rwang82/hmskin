@@ -9,7 +9,9 @@ rem   build.cmd Release             Release ARM64 ( one config word = override, 
 rem   build.cmd all                 build ALL 6 configs ( CI sweep )
 rem
 rem works from ANY cmd ( auto-locates msbuild via vswhere ) or from a
-rem "Developer Command Prompt for VS 2026" ( msbuild already on PATH ).
+rem "Developer Command Prompt" ( msbuild already on PATH ). VS 2022 is the
+rem default toolset ( v143 ); a machine with only the newer one sets
+rem HMSKIN_TOOLSET=v145 first, see Directory.Build.props.
 rem ==========================================================================
 setlocal enabledelayedexpansion
 
@@ -29,8 +31,8 @@ set VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe
 if not exist "%VSWHERE%" set VSWHERE=%ProgramW6432%\Microsoft Visual Studio\Installer\vswhere.exe
 if not exist "%VSWHERE%" (
     echo [build] ERROR: msbuild not on PATH and vswhere.exe not found.
-    echo [build]        open "Developer Command Prompt for VS 2026" and retry,
-    echo [build]        or install VS 2026 with the C++ workload.
+    echo [build]        open a "Developer Command Prompt for VS" and retry,
+    echo [build]        or install Visual Studio with the C++ workload.
     exit /b 1
 )
 
@@ -58,6 +60,7 @@ if /i "%~1"=="all" (
 echo [build] solution:  %SLN%
 echo [build] configs:   %CFGS%
 echo [build] platforms: %PLATS%
+if defined HMSKIN_TOOLSET ( echo [build] toolset:    %HMSKIN_TOOLSET% ) else echo [build] toolset:    v143 ( default )
 echo [build] log:       %LOG%
 
 set FAIL=0
