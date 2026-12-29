@@ -170,6 +170,9 @@ The engine itself stays network-free — it only provides the
 introspection interfaces; the host application chooses how to serve
 them ( see `tools/hmskin_mcp.py --selftest` ).
 
+Why structure beats pixels, the wire protocol and the limits of the thing:
+[`doc/AGENT.md`](doc/AGENT.md).
+
 ## Supported Controls
 
 | Control | WMP class | Notes |
@@ -367,7 +370,7 @@ button/toggle/radio/menu interactions asserted by event log and pixel diff.
 | `demo_wcmp/` | the page-skin sample: a mini program ( lllclient's parking / market / mine, the three "my" list pages, about / settings / the profile pages, one placeholder ) as the skin, ~400 lines of host code in five steps, `ReadMe.txt` explains them |
 | `HMSkinRegression/`, `HMSkinRegressionWcmp/` | the two headless gates ( JSON skins / page skins, the latter also the page preview host ) |
 | `tools/` | `smoke_test.py` + `e2e_test.py` GUI suites + `hmskin_mcp.py` agent bridge + `gen_skin.py` bitmap generator + `show_wcmp*.cmd` / `demo_wcmp.cmd` launchers + `cap_wcmp_readme.ps1` ( re-shoots the two demo_wcmp pictures above ) + `art/` ( the SVG sources of demo_wcmp's pictures ) ( `htmlskin.py`, a route set aside, stays for its selftest ) |
-| `doc/` | `INTEGRATION.md` host guide + `BUILDING.md` build guide + `Architecture.md` engine internals + `WCMP.md` the page-skin design log + `MsgOutEditor.md` the chat list spec + `img/` screenshots |
+| `doc/` | `INTEGRATION.md` host guide + `BUILDING.md` build guide + `Architecture.md` engine internals + `AGENT.md` the agent surface ( tree / shot / click ) + `WCMP.md` the page-skin design log + `MsgOutEditor.md` the chat list spec + `img/` screenshots |
 | `tools/golden/` | golden-image regression baseline (the appearance the smoke test guards) |
 | `DESIGN.md` | design system (palette / type scale / layout / component specs) |
 
