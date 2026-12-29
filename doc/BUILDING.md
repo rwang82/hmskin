@@ -6,10 +6,9 @@
 
 Confirm in the VS Installer:
 - the **Desktop development with C++** workload
-- **C++ ATL for v143 build tools** ( 6 files include AtlConv.h; missing it
-  breaks the build; the component is named after the toolset, so it reads
-  "v145" on a VS 2026-only machine )
 - the latest Win10/11 SDK
+
+( No ATL, no MFC: the engine is plain Win32 + GDI+. )
 
 Visual Studio **2022 or 2026** both build the tree. `Directory.Build.props`
 names the toolset for all five projects ( none names one itself ): **v143**,
@@ -66,7 +65,6 @@ files the demos and the gates link and copy; nothing else is published. Running 
 
 | Symptom | Cause |
 |---|---|
-| AtlConv.h not found | missing the ATL component ( see prerequisites ) |
 | build tools for v143 cannot be found | the machine has only the newer toolset: install the v143 component, or set `HMSKIN_TOOLSET=v145` |
 | .pch not found | the PCH conditions must be written per-platform on the stdafx.cpp entry ( historical pitfall ); Rebuild once |
 | ARM64 platform missing | an old sln; make sure you pulled the latest master |

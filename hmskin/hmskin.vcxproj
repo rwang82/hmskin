@@ -447,6 +447,7 @@
     <ClInclude Include="inc\common\hm_cmn_pattern_observer.h" />
     <ClInclude Include="inc\common\hm_cmn_patterns.h" />
     <ClInclude Include="inc\common\hm_cmn_refcnt.h" />
+    <ClInclude Include="inc\common\hm_cmn_strconv.h" />
     <ClInclude Include="inc\common\hm_wndmsg_publisher.h" />
     <ClInclude Include="inc\common\MemFuncPack.h" />
     <ClInclude Include="inc\win\loader\hm_loader_base.h" />

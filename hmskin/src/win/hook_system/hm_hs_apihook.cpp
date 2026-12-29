@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include <assert.h>
 #include "win\hook_system\hm_hs_apihook.h"
-#include "AtlConv.h"
+#include "common\hm_cmn_strconv.h"
 
 bool hm_hs_apihook::hookOn( const TCHAR* szAPIName, const TCHAR* szLibFileName, void* pfnReplacement ) {
 	if ( _isRegHook( szAPIName, szLibFileName ) ) 
@@ -34,10 +34,9 @@ bool hm_hs_apihook::_regHook( const TCHAR* szAPIName, const TCHAR* szLibFileName
 	void* pfnOrigin = NULL;
 	HMODULE hModule;
 
-	USES_CONVERSION;
 	hModule = LoadLibrary( szLibFileName ); // just increase a referrence count
 	if ( !hModule ) return false;
-	pfnOrigin = GetProcAddress( hModule, T2A(szAPIName) );
+	pfnOrigin = GetProcAddress( hModule, cmn::wideToAnsi( szAPIName ).c_str() );
 	if ( !pfnOrigin ) {
 		::FreeLibrary( hModule );
 		return false;

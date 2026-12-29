@@ -6,7 +6,6 @@
 #include "win\loader\hm_wcmp_runtime.h"
 #include "win\loader\hm_wmp_loader_depot.h"
 #include "win\loader\hm_wmp_loader_base.h"
-#include "AtlConv.h"
 #include <assert.h>
 
 hm_loader_wmp::hm_loader_wmp()

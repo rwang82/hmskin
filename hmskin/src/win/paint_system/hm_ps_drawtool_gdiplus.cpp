@@ -10,7 +10,6 @@
 #include "win\wcmp\hm_css_layout.h"   // the ellipsis cut ( DirectWrite advances, as the layout measured )
 #include <stdexcept>
 #include <math.h>
-#include <AtlConv.h>
 //
 hm_ps_drawtool_gdiplus::hm_ps_drawtool_gdiplus() {}
 
@@ -455,8 +454,7 @@ bool hm_ps_drawtool_gdiplus::draw( HDC hDC, const RECT& rcCanvas, hm_uires_text_
 //	                        DPI scales when the rect is a hair too short
 //	  NoClip    0x00004000   let glyphs overhang the layout rect
 
-	USES_CONVERSION;
-	graph.DrawString( T2W( pTextData ), (int)_tcslen( pTextData ), pRawResFont->getGPFont(), rcDraw, &strFormat, &brushTextClr );
+	graph.DrawString( pTextData, (int)_tcslen( pTextData ), pRawResFont->getGPFont(), rcDraw, &strFormat, &brushTextClr );
     //
 
 	return true;
@@ -483,8 +481,7 @@ bool hm_ps_drawtool_gdiplus::calcRect( HDC hDC, RECT& rcCanvas, const TCHAR* szT
 	if ( bMultiLine ) {
 		codepointsFitted = 0;
 		while( 1 ) {
-			USES_CONVERSION;
-			graphic.MeasureString( T2W( pTextData ), (int)_tcslen( pTextData ), pRawResFont->getGPFont(), rcDraw, &strFormat, &boundingBox, &codepointsFitted, &linesFilled );
+			graphic.MeasureString( pTextData, (int)_tcslen( pTextData ), pRawResFont->getGPFont(), rcDraw, &strFormat, &boundingBox, &codepointsFitted, &linesFilled );
 			if ( codepointsFitted != _tcslen( pTextData ) ) {
 				rcDraw.Height += 1;
 				continue;
@@ -495,8 +492,7 @@ bool hm_ps_drawtool_gdiplus::calcRect( HDC hDC, RECT& rcCanvas, const TCHAR* szT
 		codepointsFitted = 0;
 		linesFilled = 0;
 		while ( 1 ) {
-			USES_CONVERSION;
-			status = graphic.MeasureString( T2W( pTextData ), (int)_tcslen( pTextData ), pRawResFont->getGPFont(), rcDraw, &strFormat, &boundingBox, &codepointsFitted, &linesFilled );
+			status = graphic.MeasureString( pTextData, (int)_tcslen( pTextData ), pRawResFont->getGPFont(), rcDraw, &strFormat, &boundingBox, &codepointsFitted, &linesFilled );
 			if ( linesFilled != 1 
 			|| codepointsFitted != _tcslen( pTextData ) ) {
 				rcDraw.Width += 1;

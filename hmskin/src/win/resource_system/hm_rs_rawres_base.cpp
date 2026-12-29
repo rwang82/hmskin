@@ -2,7 +2,6 @@
 #include "win\resource_system\hm_rs_rawres_base.h"
 #include "common\FuncPack.h"
 #include <stdexcept>
-#include <AtlConv.h>
 #include <assert.h>
 
 IMPLEMENT_FACTORY( hm_rs_rawres_pic )
@@ -218,8 +217,7 @@ void hm_rs_rawres_font::doFirstRef( refres_id_type rrId ) {
 			_tcscpy_s( szFaceName, m_fontParam.m_strFaceName.c_str() );
 			hFontDC = ::GetDC( NULL );
 			CFuncPack fpkReleaseDC( ::ReleaseDC, (HWND)NULL, hFontDC );
-			USES_CONVERSION;
-			m_pGPFont = new Gdiplus::Font( T2W( szFaceName ), (Gdiplus::REAL)m_fontParam.m_uSize, FontStyle2GP( m_fontParam.m_uFlagStyle ), FontUnit2GP( m_fontParam.m_uFlagSizeUnit ) );
+			m_pGPFont = new Gdiplus::Font( szFaceName, (Gdiplus::REAL)m_fontParam.m_uSize, FontStyle2GP( m_fontParam.m_uFlagStyle ), FontUnit2GP( m_fontParam.m_uFlagSizeUnit ) );
 
 		}
 		break;

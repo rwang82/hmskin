@@ -282,8 +282,7 @@ build.cmd all                ← 全 6 配置
 ### 前置
 
 - Visual Studio 2022 或 2026，工作负载 "Desktop development with C++"
-- 组件 **"C++ ATL for v143 build tools"**（代码使用 `AtlConv.h`；只有 VS 2026 的机器上读作 "v145"，
-  构建需先 `set HMSKIN_TOOLSET=v145`——见 `doc/BUILDING.zh-CN.md`）
+- 不需要 ATL / MFC——裸 Win32 + GDI+
 - Windows 10/11 SDK
 
 ### 冒烟测试

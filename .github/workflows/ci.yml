@@ -75,13 +75,13 @@ jobs:
             demo/x64/Release/image/
           if-no-files-found: error
 
-  # the older toolset is the default for most of the audience ( VS 2022 );
-  # pin it here so a green run proves that path, whatever the image installed
-  build-v143:
-    name: Build x64 Release ( v143 pinned )
+  # the default is v143 ( VS 2022, most of the audience ); pin the newer
+  # toolset here so the escape hatch for VS 2026-only machines stays green
+  build-v145:
+    name: Build x64 Release ( v145 pinned )
     runs-on: windows-latest
     env:
-      HMSKIN_TOOLSET: v143
+      HMSKIN_TOOLSET: v145
     steps:
       - uses: actions/checkout@v7
 
@@ -93,6 +93,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: build-log-v143
+          name: build-log-v145
           path: build.log
           if-no-files-found: ignore

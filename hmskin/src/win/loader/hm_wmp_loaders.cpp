@@ -37,7 +37,6 @@
 #include "common\MemFuncPack.h"
 #include "json.h"
 #include <assert.h>
-#include <atlconv.h>
 //
 
 // DPI: posdecoder parse sites sit below the createWMP choke point and read

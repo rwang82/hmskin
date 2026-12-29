@@ -311,9 +311,7 @@ Open `hmskin.sln`; the configuration matrix is
 ### Prerequisites
 
 - Visual Studio 2022 or 2026, workload "Desktop development with C++"
-- Component **"C++ ATL for v143 build tools"** (the code uses `AtlConv.h`;
-  on a VS 2026-only machine it reads "v145" and the build needs
-  `set HMSKIN_TOOLSET=v145` — see `doc/BUILDING.md`)
+- No ATL, no MFC — plain Win32 + GDI+
 - Windows 10/11 SDK
 
 ### Smoke Tests
