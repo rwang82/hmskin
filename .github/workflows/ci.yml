@@ -116,11 +116,23 @@ jobs:
         shell: cmd
         run: make_release.cmd
 
+      # unsigned binaries: a checksum is the least a reader can verify
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $lines = Get-ChildItem dist\*.zip | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" }
+          [IO.File]::WriteAllLines( ( Join-Path $PWD.ProviderPath 'SHA256SUMS' ), $lines,
+                                    ( New-Object System.Text.UTF8Encoding $false ) )
+          Get-Content SHA256SUMS
+
       - name: Dist
         uses: actions/upload-artifact@v7
         with:
           name: dist
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            SHA256SUMS
           if-no-files-found: error
 
       - name: GitHub Release
@@ -129,5 +141,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $zips = ( Get-ChildItem dist\*.zip ).FullName
+          $assets = @( $zips ) + @( 'SHA256SUMS' )
           gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" `
-            --title "$env:GITHUB_REF_NAME" --notes-file CHANGELOG.md $zips
+            --title "$env:GITHUB_REF_NAME" --notes-file CHANGELOG.md $assets

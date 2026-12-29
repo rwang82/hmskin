@@ -56,6 +56,9 @@ hmskin 在引擎内部透明接管渲染与交互。
 （如果 Windows 提示缺 `VCRUNTIME140.dll`，装一下
 [VC++ 2015-2022 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)——多数机器上已经有了。）
 
+二进制没有签名（暂时没买证书），所以发布页上 zip 旁边放了 `SHA256SUMS`——
+`shasum -a 256 -c SHA256SUMS` 能确认你拿到的就是发布的那份。
+
 ## 核心特色
 
 ### 透明接管（Transparent Takeover）

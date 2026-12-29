@@ -67,6 +67,10 @@ WXML/WXSS project as written.
 [VC++ 2015-2022 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) — the
 one most machines already have. )
 
+The binaries are unsigned ( no certificate yet ), so `SHA256SUMS` sits next to
+the zips on the release page — `shasum -a 256 -c SHA256SUMS` tells you what you
+got is what was published.
+
 ## Highlights
 
 ### Transparent Takeover
