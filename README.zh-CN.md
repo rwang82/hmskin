@@ -37,6 +37,25 @@ hmskin 在引擎内部透明接管渲染与交互。
 > **菜单**（引擎画的弹出菜单标本 + 可现场打开的 `TrackPopupMenu` 接管）、
 > **滚动与容器**（自持滚动的消息列表）。标题栏、菜单栏、弹出菜单、Tab、滚动条——全部由引擎自绘。
 
+## 五分钟试一下
+
+下载 [`hmskin-demo-x64.zip`](https://github.com/rwang82/hmskin/releases/latest)
+（ARM64 机器取 `-ARM64` 那个），随便解压到哪儿，运行 `demo.exe`。不用编译、不用安装——
+这个 zip 本身就是程序。
+
+然后改点东西，看它变：
+
+1. `image\` 就是皮肤，全是普通 PNG，名字写在 `demo.hm.manifest` 里
+2. 重画 `image\btn_nor.png`，或者把 manifest 里的 `#FF5C1F` 改成别的颜色
+3. 再运行 `demo.exe` —— 改动就在屏幕上
+
+`demo.hm.manifest` 是 JSON：颜色、字体、布局和控件树全都可读。同一个 zip 里的 `sdk\`
+带 `hmskin.lib`、头文件和接入指南（把引擎挂进你自己的程序）；`hmskin-wcmp-*.zip`
+是小程序示例——同一套引擎直接读一个 WXML/WXSS 工程。
+
+（如果 Windows 提示缺 `VCRUNTIME140.dll`，装一下
+[VC++ 2015-2022 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)——多数机器上已经有了。）
+
 ## 核心特色
 
 ### 透明接管（Transparent Takeover）

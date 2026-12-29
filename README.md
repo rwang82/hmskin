@@ -44,6 +44,29 @@ takes over rendering and interaction inside the engine.
 > `TrackPopupMenu` takeover), **Scrolling** (a self-scrolling message list).
 > Title bar, menu bar, popup menus, tabs, scrollbars — all drawn by the engine.
 
+## Try it in five minutes
+
+Download [`hmskin-demo-x64.zip`](https://github.com/rwang82/hmskin/releases/latest)
+( ARM64 machines take the `-ARM64` one ), unzip it anywhere and run
+`demo.exe`. No build, no setup — the zip *is* the app.
+
+Then change something and watch it move:
+
+1. `image\` is the skin as plain PNGs, named in `demo.hm.manifest`.
+2. Repaint `image\btn_nor.png`, or change `#FF5C1F` in the manifest to another
+   colour.
+3. Run `demo.exe` again — your change is on screen.
+
+`demo.hm.manifest` is JSON: colours, fonts, layout and the control tree, all
+of it readable. `sdk\` in the same zip carries `hmskin.lib`, the headers and
+the integration guide for hooking the engine into your own app;
+`hmskin-wcmp-*.zip` is the mini-program demo — the same engine reading a
+WXML/WXSS project as written.
+
+( If Windows asks for `VCRUNTIME140.dll`, install the
+[VC++ 2015-2022 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) — the
+one most machines already have. )
+
 ## Highlights
 
 ### Transparent Takeover
