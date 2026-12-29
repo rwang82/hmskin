@@ -318,3 +318,10 @@ void onHKSkinEvent( unsigned int uEvent, void* p1, void* ) {
 
 `demo_wcmp/` 是完整的宿主——约 250 行、五段带注释的代码，`ReadMe.txt` 逐步讲解；
 `HMSkinRegressionWcmp`（`run_regression.cmd` 跑）是它背后的门禁，`tools\\show_wcmp.cmd` 是页面预览宿主。
+
+## 接入前请先读：风险与边界
+
+`doc/RISK.zh-CN.md` 把引擎到底改了什么（子类化、三个消息钩子、一个 inline hook 的
+`user32!TrackPopupMenu`）、崩了会怎样（同进程，没有异常隔离，会带死宿主）、
+怎么退回去（`hm_lib_startup` 失败就不接管，`hm_lib_shutdown` 还原全部钩子）、
+以及什么时候不该用，逐条摊开写了。要上生产之前，建议先看那一篇。
