@@ -96,3 +96,34 @@ jobs:
           name: build-log-v145
           path: build.log
           if-no-files-found: ignore
+
+  # a tag is a release: build Release x64 + ARM64 on the default toolset, pack
+  # the two demos, and publish the zips against the tag
+  release:
+    name: Release ${{ github.ref_name }}
+    if: startsWith( github.ref, 'refs/tags/v' )
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build + pack
+        shell: cmd
+        run: make_release.cmd
+
+      - name: Dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $zips = ( Get-ChildItem dist\*.zip ).FullName
+          gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" `
+            --title "$env:GITHUB_REF_NAME" --notes-file CHANGELOG.md $zips
